@@ -26,6 +26,7 @@ const att = (o: Partial<In> & { attemptId: string; candidateKey: string }): In =
   flags: [],
   isRedo: false,
   attemptDisqualifiedReason: null,
+  gradedAt: 5000,
   ...o,
 })
 const cand = (name: string, phoneNorm = '923001111111', dq: string | null = null) => ({
@@ -146,6 +147,102 @@ describe('buildResultRows', () => {
     ])
   })
 
+  it('puts ungraded counting attempts after the ranked rows, without shifting ranks', () => {
+    const rows = buildResultRows({
+      attempts: [
+        att({ attemptId: 'a1', candidateKey: 'k1', correctCount: 5 }),
+        att({
+          attemptId: 'a2',
+          candidateKey: 'k2',
+          correctCount: 99,
+          gradedAt: null,
+          flags: ['bank_reused'],
+        }),
+        att({
+          attemptId: 'a3',
+          candidateKey: 'k3',
+          correctCount: 9,
+          attemptDisqualifiedReason: 'cheat',
+        }),
+        att({ attemptId: 'a4', candidateKey: 'k4', correctCount: 2 }),
+      ],
+      candidates: { k1: cand('1'), k2: cand('2'), k3: cand('3'), k4: cand('4') },
+      settings,
+    })
+    expect(rows.map((r) => [r.candidateKey, r.rank])).toEqual([
+      ['k1', 1],
+      ['k4', 2],
+      ['k2', null],
+      ['k3', null],
+    ])
+    expect(rows[2]!.flags).toEqual(['bank_reused', 'not_graded'])
+    expect(rows[0]!.flags).toEqual([])
+    expect(rows[3]!.flags).toEqual([])
+  })
+
+  it('an ungraded redo is still the latest attempt and hides the older graded one', () => {
+    const rows = buildResultRows({
+      attempts: [
+        att({ attemptId: 'a1', candidateKey: 'k1', correctCount: 9, finishedAt: 100 }),
+        att({
+          attemptId: 'a2',
+          candidateKey: 'k1',
+          correctCount: 1,
+          finishedAt: 200,
+          gradedAt: null,
+          isRedo: true,
+        }),
+      ],
+      candidates: { k1: cand('1') },
+      settings,
+    })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ attemptId: 'a2', rank: null, flags: ['not_graded'] })
+  })
+
+  it('orders ungraded rows by score (with negative marking) then key, and still computes the score', () => {
+    const rows = buildResultRows({
+      attempts: [
+        att({
+          attemptId: 'a1',
+          candidateKey: 'k1',
+          correctCount: 4,
+          wrongCount: 4,
+          gradedAt: null,
+        }),
+        att({ attemptId: 'a2', candidateKey: 'k2', correctCount: 3, gradedAt: null }),
+        att({ attemptId: 'a3', candidateKey: 'k3', correctCount: 3, gradedAt: null }),
+        att({ attemptId: 'a4', candidateKey: 'k4', correctCount: 1, wrongCount: 1 }),
+      ],
+      candidates: { k1: cand('1'), k2: cand('2'), k3: cand('3'), k4: cand('4') },
+      settings: { marksPerQuestion: 1, negativeMarking: { enabled: true, penalty: 0.5 } },
+    })
+    expect(rows.map((r) => [r.candidateKey, r.score, r.rank])).toEqual([
+      ['k4', 0.5, 1],
+      ['k2', 3, null],
+      ['k3', 3, null],
+      ['k1', 2, null],
+    ])
+  })
+
+  it('an ungraded disqualified attempt stays among the disqualified rows', () => {
+    const rows = buildResultRows({
+      attempts: [
+        att({
+          attemptId: 'a1',
+          candidateKey: 'k1',
+          gradedAt: null,
+          attemptDisqualifiedReason: 'x',
+        }),
+        att({ attemptId: 'a2', candidateKey: 'k2', gradedAt: null }),
+      ],
+      candidates: { k1: cand('1'), k2: cand('2') },
+      settings,
+    })
+    expect(rows.map((r) => r.candidateKey)).toEqual(['k2', 'k1'])
+    expect(rows[1]!.disqualifiedReason).toBe('x')
+  })
+
   it('returns nothing for no attempts', () => {
     expect(buildResultRows({ attempts: [], candidates: {}, settings })).toEqual([])
   })
@@ -213,6 +310,18 @@ describe('filterResults', () => {
   it('requires every filter to hold and keeps ranks', () => {
     expect(ids({ windowId: 'w1', redo: true })).toEqual(['c'])
     expect(filterResults(rows, { language: 'en' })[0]!.rank).toBe(2)
+  })
+})
+
+describe('filterResults with ungraded rows', () => {
+  it('does not treat an ungraded row as disqualified', () => {
+    const rows = [
+      row({ attemptId: 'a', rank: null, flags: ['not_graded'] }),
+      row({ attemptId: 'b', rank: null, disqualifiedReason: 'x' }),
+    ]
+    expect(filterResults(rows, {}).map((r) => r.attemptId)).toEqual(['a'])
+    expect(filterResults(rows, { disqualified: 'only' }).map((r) => r.attemptId)).toEqual(['b'])
+    expect(filterResults(rows, { flagged: true }).map((r) => r.attemptId)).toEqual(['a'])
   })
 })
 
@@ -321,6 +430,16 @@ describe('resultsCsv', () => {
     const lines = csv.slice(1).split('\r\n')
     expect(lines[1]).toBe("1,'=SUM(A1),'+1,923001111111,ur,,-1.5,1,0,0,10,0,0,,no,'@x")
     expect(lines[2]!.split(',')[1]).toBe("'-2")
+  })
+
+  it('writes the not_graded flag with empty rank', () => {
+    const csv = resultsCsv(
+      [row({ attemptId: 'a', rank: null, flags: ['bank_reused', 'not_graded'] })],
+      {},
+    )
+    expect(csv.slice(1).split('\r\n')[1]).toBe(
+      ',N,F,923001111111,ur,,1,1,0,0,10,0,0,bank_reused; not_graded,no,',
+    )
   })
 
   it('writes just the header for no rows', () => {

@@ -41,6 +41,8 @@ export type ResultAttemptInput = AttemptSummary & {
   flags: string[]
   isRedo: boolean
   attemptDisqualifiedReason: string | null
+  /** Epoch ms of the last grading, null when not graded yet (F5.2). */
+  gradedAt: number | null
 }
 
 export type ResultCandidateInput = {
@@ -70,8 +72,14 @@ export function buildResultRows(input: {
       a.candidateDisqualified || (candidates[a.candidateKey]?.disqualifiedReason ?? null) !== null,
   }))
   const byAttempt = new Map(summaries.map((a) => [a.attemptId, a]))
+  // The latest finished attempt per candidate counts whether or not it is graded (FR-22);
+  // an ungraded one is kept out of the ranking so it cannot shift anyone else's rank.
   const counting = selectCountingAttempts(summaries)
-  const ranked = rankAttempts(counting, settings)
+  const isUngraded = (a: AttemptSummary) => byAttempt.get(a.attemptId)!.gradedAt === null
+  const ranked = rankAttempts(
+    counting.filter((a) => !isUngraded(a)),
+    settings,
+  )
   const rankedIds = new Set(ranked.map((r) => r.attemptId))
 
   const toRow = (s: AttemptSummary, rank: number | null): ResultRow => {
@@ -92,7 +100,7 @@ export function buildResultRows(input: {
       timeTakenSec: a.timeTakenSec,
       tabSwitchCount: a.tabSwitchCount,
       tabAwayMs: a.tabAwayMs,
-      flags: a.flags,
+      flags: a.gradedAt === null ? [...a.flags, 'not_graded'] : a.flags,
       isRedo: a.isRedo,
       disqualifiedReason: a.attemptDisqualifiedReason ?? c?.disqualifiedReason ?? null,
       score: computeScore(a, settings),
@@ -101,11 +109,19 @@ export function buildResultRows(input: {
   }
 
   const rankedRows = ranked.map((r) => toRow(r, r.rank))
-  const disqualifiedRows = counting
-    .filter((a) => !rankedIds.has(a.attemptId))
+  const rest = counting.filter((a) => !rankedIds.has(a.attemptId))
+  const byScore = (a: ResultRow, b: ResultRow) =>
+    b.score - a.score || byKey(a.candidateKey, b.candidateKey)
+  const isDq = (a: AttemptSummary) => a.attemptDisqualified || a.candidateDisqualified
+  const ungradedRows = rest
+    .filter((a) => !isDq(a))
     .map((a) => toRow(a, null))
-    .sort((a, b) => b.score - a.score || byKey(a.candidateKey, b.candidateKey))
-  return [...rankedRows, ...disqualifiedRows]
+    .sort(byScore)
+  const disqualifiedRows = rest
+    .filter(isDq)
+    .map((a) => toRow(a, null))
+    .sort(byScore)
+  return [...rankedRows, ...ungradedRows, ...disqualifiedRows]
 }
 
 export type ResultFilters = {
@@ -124,7 +140,9 @@ export type ResultFilters = {
 export function filterResults(rows: ResultRow[], filters: ResultFilters): ResultRow[] {
   const dq = filters.disqualified ?? 'exclude'
   return rows.filter((r) => {
-    const isDq = r.rank === null
+    // An ungraded row also has no rank, but it is not a disqualification.
+    const isDq =
+      r.rank === null && (r.disqualifiedReason !== null || !r.flags.includes('not_graded'))
     if (dq === 'exclude' && isDq) return false
     if (dq === 'only' && !isDq) return false
     if (filters.windowId !== undefined && r.windowId !== filters.windowId) return false
