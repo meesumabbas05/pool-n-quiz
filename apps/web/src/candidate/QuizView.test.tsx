@@ -1,0 +1,141 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../admin/api-error.js'
+import { createFlow } from './flow.js'
+import { QuizView } from './QuizView.js'
+import { createAttemptStore } from './store.js'
+import type { CandidateApi, QuizPublic } from './types.js'
+
+const info = (over: Partial<QuizPublic> = {}): QuizPublic => ({
+  quizId: 'q1',
+  title: 'Maths',
+  languages: ['en'],
+  open: true,
+  windowLabel: null,
+  durationSec: 600,
+  questionsPerAttempt: 2,
+  tabWarningText: {},
+  ...over,
+})
+const question = {
+  id: 'q0',
+  text: 'What is 2+2?',
+  options: ['3', '4', '5'],
+  image: null,
+}
+const started = {
+  status: 'started' as const,
+  attemptId: 'a.1',
+  attemptToken: 't',
+  deadlineAt: Date.now() + 600_000,
+  serverNow: Date.now(),
+  questionCount: 2,
+  questionIndex: 0,
+  question,
+}
+
+function mount(quiz: QuizPublic, over: Partial<CandidateApi> = {}) {
+  const store = new Map<string, string>()
+  const api: CandidateApi = {
+    getQuizPublic: vi.fn(async () => quiz),
+    startAttempt: vi.fn(async () => started),
+    getCurrentQuestion: vi.fn(),
+    saveAnswer: vi.fn(),
+    submitAttempt: vi.fn(),
+    logTabEvent: vi.fn(),
+    ...over,
+  }
+  const flow = createFlow({
+    slug: 's',
+    api,
+    store: createAttemptStore('s', {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => void store.set(k, v),
+      removeItem: (k) => void store.delete(k),
+    }),
+  })
+  const view = render(<QuizView flow={flow} />)
+  return { flow, api, root: () => view.container.querySelector('.cq') as HTMLElement }
+}
+
+beforeEach(() => document.head.replaceChildren())
+
+describe('QuizView', () => {
+  it('closed screen: title and the message in every enabled language, Urdu in its own rtl block', async () => {
+    const { root } = mount(info({ open: false, languages: ['ur', 'en'] }))
+    await screen.findByText('This quiz is not open right now')
+    expect(
+      screen.getByText('یہ کوئز ابھی کھلا نہیں ہے').closest('[dir]')!.getAttribute('dir'),
+    ).toBe('rtl')
+    expect(root().getAttribute('dir')).toBe('ltr')
+    expect(screen.getByText('Maths')).toBeTruthy()
+  })
+
+  it('language picker requests the Urdu font; an English-only quiz never does', async () => {
+    mount(info({ languages: ['ur', 'en', 'ro'] }))
+    await screen.findByText('اردو')
+    await waitFor(() => expect(document.getElementById('urdu-font')).not.toBeNull())
+
+    document.head.replaceChildren()
+    mount(info({ languages: ['en'] }))
+    await screen.findByText('Your details')
+    expect(document.getElementById('urdu-font')).toBeNull()
+  })
+
+  it('choosing Urdu switches the page to rtl with lang=ur', async () => {
+    const { root } = mount(info({ languages: ['ur', 'en'] }))
+    fireEvent.click(await screen.findByText('اردو'))
+    await screen.findByText('آپ کی تفصیلات')
+    expect(root().getAttribute('dir')).toBe('rtl')
+    expect(root().getAttribute('lang')).toBe('ur')
+  })
+
+  it('shows a server field error next to its field, in the chosen language', async () => {
+    mount(info(), {
+      startAttempt: vi.fn(async () => {
+        throw new ApiError('validation_failed', [{ field: 'phone', code: 'phone_invalid' }])
+      }),
+    })
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    const msg = await screen.findByText('This phone number is not valid.')
+    expect(msg.closest('label')!.querySelector('input')!.getAttribute('name')).toBe('phone')
+  })
+
+  it('question screen: options as radios, progress, no Back button, Next enabled without a selection', async () => {
+    mount(info())
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    await screen.findByText('What is 2+2?')
+    expect(screen.getByText('1 / 2')).toBeTruthy()
+    expect(screen.getAllByRole('radio')).toHaveLength(3)
+    expect((screen.getByText('Next') as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText(/back/i)).toBeNull()
+    fireEvent.click(screen.getByText('4'))
+    expect(screen.getByText('4').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('shows the Reconnecting banner and disables Next while a save retries', async () => {
+    const saveAnswer = vi.fn(async () => {
+      throw new ApiError('unavailable')
+    })
+    mount(info(), { saveAnswer })
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    await screen.findByText('What is 2+2?')
+    fireEvent.click(screen.getByText('Next'))
+    await screen.findByText('Reconnecting…')
+    await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy())
+    expect((screen.getByText('Saving…') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('tab warning uses the quiz text when set, else the built-in one', async () => {
+    const { flow } = mount(info({ tabWarningText: { en: 'No peeking!' } }))
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    await screen.findByText('What is 2+2?')
+    flow.tabLeave()
+    flow.tabBack()
+    await screen.findByText('No peeking!')
+  })
+})

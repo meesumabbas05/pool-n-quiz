@@ -1,0 +1,188 @@
+/* Candidate page: mobile first (320 px and up), logical properties so rtl just works. */
+.cq {
+  box-sizing: border-box;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 1rem;
+  min-height: 100vh;
+  font:
+    16px/1.5 system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  color: #1b1f23;
+  overflow-wrap: anywhere;
+}
+.cq *,
+.cq *::before,
+.cq *::after {
+  box-sizing: inherit;
+}
+.cq[lang='ur'],
+.cq .ur {
+  font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Noto Naskh Arabic', serif;
+  line-height: 2.4;
+  font-size: 1.12em;
+}
+.cq h1 {
+  font-size: 1.4rem;
+  margin: 0.5rem 0 1rem;
+  line-height: 1.5;
+}
+.cq[lang='ur'] h1,
+.cq .ur h1 {
+  line-height: 2.2;
+}
+.cq p {
+  margin: 0.5rem 0 1rem;
+}
+.cq-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  font-weight: 600;
+}
+.cq-time {
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+}
+.cq-time.low {
+  color: #b00020;
+}
+.cq-qtext {
+  font-size: 1.15rem;
+  margin: 0.5rem 0 1rem;
+}
+.cq-img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 0 1rem;
+}
+.cq-opts {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+.cq button {
+  font: inherit;
+  cursor: pointer;
+}
+.cq-opt {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.6rem 0.9rem;
+  text-align: start;
+  background: #fff;
+  color: inherit;
+  border: 2px solid #9aa4b0;
+  border-radius: 0.6rem;
+}
+.cq-opt[aria-checked='true'] {
+  border-color: #0b5bd3;
+  background: #e8f0fe;
+}
+.cq-opt:disabled {
+  opacity: 0.7;
+}
+.cq-btn {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.6rem 1rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: #0b5bd3;
+  color: #fff;
+  font-weight: 600;
+}
+.cq-btn:disabled {
+  background: #8da4c9;
+  cursor: default;
+}
+.cq-btn.alt {
+  background: #fff;
+  color: #0b5bd3;
+  border: 2px solid #0b5bd3;
+}
+.cq-lang {
+  display: grid;
+  gap: 0.6rem;
+}
+.cq-field {
+  display: block;
+  margin: 0 0 1rem;
+}
+.cq-field span.lbl {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+.cq-field span.opt {
+  font-weight: 400;
+  color: #586069;
+}
+.cq-field input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.5rem 0.7rem;
+  font: inherit;
+  font-size: 16px;
+  border: 2px solid #9aa4b0;
+  border-radius: 0.5rem;
+}
+.cq-field input[aria-invalid='true'] {
+  border-color: #b00020;
+}
+.cq-field input.ltr {
+  direction: ltr;
+  text-align: start;
+}
+.cq[dir='rtl'] .cq-field input.ltr {
+  text-align: right;
+}
+.cq-err {
+  color: #b00020;
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+}
+.cq-banner {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -1rem 1rem;
+  padding: 0.6rem 1rem;
+  background: #fff4ce;
+  border-bottom: 2px solid #c9a100;
+  font-weight: 600;
+}
+.cq-banner.warn {
+  background: #fde7e9;
+  border-color: #b00020;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.cq-banner.warn button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 2px solid #b00020;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #b00020;
+}
+.cq-closed section {
+  border-top: 1px solid #d0d7de;
+  padding-top: 0.5rem;
+  margin-top: 0.5rem;
+}
+.cq-small {
+  color: #586069;
+  font-size: 0.9rem;
+}
