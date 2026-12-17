@@ -35,6 +35,7 @@ export type AttemptRecord = {
   isRedo: boolean
   flags: string[]
   createdAt: number
+  startedAt: number | null
   /** Submit or time-out moment, null before that. */
   finishedAt: number | null
   gradedAt: number | null
@@ -62,6 +63,7 @@ export function toAttemptRecord(attemptId: string, d: Obj): AttemptRecord {
     isRedo: d.isRedo === true,
     flags: Array.isArray(d.flags) ? d.flags.filter((f): f is string => typeof f === 'string') : [],
     createdAt: ms(d.createdAt) ?? 0,
+    startedAt: ms(d.startedAt),
     finishedAt: ms(d.submittedAt),
     gradedAt: ms(d.gradedAt),
     timeTakenSec: num(d.timeTakenSec),
@@ -231,4 +233,43 @@ export function dqLevels(
     attempt: attempt?.attemptDisqualifiedReason ?? null,
     candidate: candidate?.disqualifiedReason ?? null,
   }
+}
+
+export type ActiveItem = {
+  attemptId: string
+  candidateKey: string
+  name: string
+  fatherName: string
+  phoneNorm: string
+  status: 'in_progress' | 'approved'
+  /** Start time of a running attempt, else when it was created. */
+  since: number
+}
+
+/**
+ * Attempts that are running or approved-but-not-started. A running attempt on a lost device
+ * locks the candidate out (`attempt_in_progress_elsewhere`), so the admin must be able to void it.
+ */
+export function activeAttempts(
+  records: AttemptRecord[],
+  candidates: Record<string, CandidateRecord>,
+): ActiveItem[] {
+  return records
+    .filter(
+      (a): a is AttemptRecord & { status: 'in_progress' | 'approved' } =>
+        a.status === 'in_progress' || a.status === 'approved',
+    )
+    .map((a) => {
+      const c = candidates[a.candidateKey]
+      return {
+        attemptId: a.attemptId,
+        candidateKey: a.candidateKey,
+        name: c?.name || '(unknown)',
+        fatherName: c?.fatherName ?? '',
+        phoneNorm: c?.phoneNorm || a.phoneNorm,
+        status: a.status,
+        since: a.startedAt ?? a.createdAt,
+      }
+    })
+    .sort((a, b) => a.since - b.since || (a.attemptId < b.attemptId ? -1 : 1))
 }

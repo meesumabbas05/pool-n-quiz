@@ -8,6 +8,7 @@ export type Fallback = { attemptId: string; when: number | null } | null
 
 export type ActionSpec =
   | { kind: 'void'; attemptId: string; name: string; fallback: Fallback }
+  | { kind: 'voidActive'; attemptId: string; name: string }
   | {
       kind: 'voidAndGrant'
       attemptId: string
@@ -71,6 +72,14 @@ export function describeAction(spec: ActionSpec): ActionView {
         body:
           'Voiding removes this attempt from the results. It does not use up an attempt, so the candidate is free to start again with the same link. ' +
           afterVoid(spec.fallback),
+        reason: 'required',
+        reasonLabel: 'Reason for voiding (kept in the audit log)',
+        confirmLabel: 'Void attempt',
+      }
+    case 'voidActive':
+      return {
+        title: `Void the running attempt of ${spec.name}?`,
+        body: 'Use this when the candidate is locked out because an attempt is still open, for example on another device. The attempt is closed and its answers are discarded. It does not use up an attempt, so the candidate can start again with the same link straight away.',
         reason: 'required',
         reasonLabel: 'Reason for voiding (kept in the audit log)',
         confirmLabel: 'Void attempt',
@@ -196,6 +205,7 @@ export async function runAction(
   const reason = rawReason.trim()
   switch (spec.kind) {
     case 'void':
+    case 'voidActive':
       await calls.voidAttempt(quizId, spec.attemptId, reason)
       return
     case 'voidAndGrant':

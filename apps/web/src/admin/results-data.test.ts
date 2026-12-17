@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  activeAttempts,
   dqLevels,
   fallbackAfterVoid,
   loadAllPages,
@@ -212,5 +213,27 @@ describe('disqualification levels', () => {
     const c = toCandidateRecord('k1', { disqualified: { reason: 'fake' } })
     expect(dqLevels(a, c)).toEqual({ attempt: 'cheat', candidate: 'fake' })
     expect(dqLevels(undefined, undefined)).toEqual({ attempt: null, candidate: null })
+  })
+})
+
+describe('activeAttempts', () => {
+  it('lists running and approved attempts, oldest first, with candidate names', () => {
+    const cands = {
+      k1: toCandidateRecord('k1', { name: 'Ali', fatherName: 'B', phoneNorm: '+92' }),
+    }
+    const records = [
+      toAttemptRecord('r2', attemptDoc({ status: 'in_progress', startedAt: ts(300) })),
+      toAttemptRecord(
+        'r1',
+        attemptDoc({ status: 'approved', startedAt: null, createdAt: ts(100) }),
+      ),
+      toAttemptRecord('s', attemptDoc()),
+      toAttemptRecord('p', attemptDoc({ status: 'pending' })),
+    ]
+    const out = activeAttempts(records, cands)
+    expect(out.map((o) => [o.attemptId, o.status, o.since, o.name])).toEqual([
+      ['r1', 'approved', 100, 'Ali'],
+      ['r2', 'in_progress', 300, 'Ali'],
+    ])
   })
 })

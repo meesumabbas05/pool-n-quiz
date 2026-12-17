@@ -22,6 +22,7 @@ const voidSpec: ActionSpec = { kind: 'void', attemptId: 'q.a1', name: 'Ali', fal
 describe('describeAction', () => {
   it('asks for a reason where the contract requires one', () => {
     const need = (s: ActionSpec) => describeAction(s).reason
+    expect(need({ kind: 'voidActive', attemptId: 'a', name: 'Ali' })).toBe('required')
     expect(need(voidSpec)).toBe('required')
     expect(
       need({
@@ -207,5 +208,15 @@ describe('runAction', () => {
     await runAction('q', { kind: 'negativeMarking', enabled: true, penalty: 0.5 }, '', c)
     expect(c.grantExtraAttempt).toHaveBeenCalledWith('q', 'k')
     expect(c.setNegativeMarking).toHaveBeenCalledWith({ enabled: true, penalty: 0.5 })
+  })
+})
+
+describe('voiding a running attempt', () => {
+  it('explains the lock-out and voids with the reason', async () => {
+    const spec: ActionSpec = { kind: 'voidActive', attemptId: 'q.r1', name: 'Ali' }
+    expect(describeAction(spec).body).toMatch(/locked out/i)
+    const c = calls()
+    await runAction('q', spec, 'lost phone', c)
+    expect(c.voidAttempt).toHaveBeenCalledWith('q', 'q.r1', 'lost phone')
   })
 })

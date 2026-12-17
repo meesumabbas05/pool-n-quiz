@@ -12,6 +12,10 @@ import { navigate, usePath } from '../router.js'
 
 // The import wizard (and SheetJS, which it loads on demand) is only fetched on its own route.
 const ImportPage = lazy(() => import('./ImportWizard.js').then((m) => ({ default: m.ImportPage })))
+// Results (grading UI, export, drawer) and SheetJS for the XLSX export stay out of the main admin chunk.
+const ResultsRoute = lazy(() =>
+  import('./ResultsPage.js').then((m) => ({ default: m.ResultsPage })),
+)
 
 const STYLE = `.error{color:#b00020}.badge{background:#eee;border-radius:4px;padding:0 .4em;font-size:.85em}
 .sum.bad{color:#b00020}.sum.ok{color:#1b6e2d}.note{color:#555}form label{display:block;margin:.4em 0}
@@ -33,7 +37,9 @@ export default function AdminApp() {
   if (!route || route.page === 'redirect') return <p>Loading…</p>
 
   return (
-    <main style="max-width:48rem;margin:0 auto;padding:1rem">
+    <main
+      style={`max-width:${route.page === 'results' ? '96rem' : '48rem'};margin:0 auto;padding:1rem`}
+    >
       <style>{STYLE}</style>
       {user && (
         <p>
@@ -50,6 +56,11 @@ export default function AdminApp() {
       {route.page === 'edit' && <EditQuiz quizId={route.quizId} />}
       {route.page === 'questions' && <QuestionBank quizId={route.quizId} />}
       {route.page === 'link' && <QuizLink quizId={route.quizId} />}
+      {route.page === 'results' && (
+        <Suspense fallback={<p>Loading…</p>}>
+          <ResultsRoute quizId={route.quizId} />
+        </Suspense>
+      )}
       {route.page === 'import' && (
         <Suspense fallback={<p>Loading…</p>}>
           <ImportPage quizId={route.quizId} />

@@ -1,0 +1,339 @@
+import { act } from 'preact/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
+import { ApiError } from './api-error.js'
+import { toAttemptRecord, toCandidateRecord } from './results-data.js'
+import { toAttemptDetail, toBankQuestion } from './results-detail.js'
+
+vi.mock('./firebase.js', () => ({ firestore: {}, auth: {}, functions: {} }))
+vi.mock('./api.js', () => ({
+  gradeQuiz: vi.fn(),
+  decidePending: vi.fn(),
+  grantExtraAttempt: vi.fn(),
+  voidAttempt: vi.fn(),
+  setDisqualified: vi.fn(),
+  updateQuiz: vi.fn(),
+}))
+vi.mock('./results-store.js', () => ({
+  loadResultsData: vi.fn(),
+  loadBank: vi.fn(),
+  loadAttemptDetail: vi.fn(),
+}))
+const state = vi.hoisted(() => ({ listeners: {} as Record<string, (s: never) => void> }))
+vi.mock('firebase/firestore', () => ({
+  doc: (_db: unknown, ...p: string[]) => p.join('/'),
+  collection: (_db: unknown, path: string) => path,
+  onSnapshot: (path: string, next: (s: never) => void) => {
+    state.listeners[path] = next
+    return () => undefined
+  },
+}))
+
+const api = await import('./api.js')
+const store = await import('./results-store.js')
+const { ResultsPage } = await import('./ResultsPage.js')
+
+const ts = (ms: number) => ({ toMillis: () => ms })
+const att = (id: string, over: Record<string, unknown> = {}) =>
+  toAttemptRecord(`quiz1.${id}`, {
+    candidateKey: id,
+    phoneNorm: `+92${id}`,
+    status: 'submitted',
+    language: 'en',
+    submittedAt: ts(1000),
+    gradedAt: ts(2000),
+    timeTakenSec: 60,
+    correctCount: 5,
+    wrongCount: 0,
+    unansweredCount: 0,
+    ...over,
+  })
+const cand = (key: string, name: string, phone = `+92${key}`) =>
+  [key, toCandidateRecord(key, { name, fatherName: 'F', phoneNorm: phone })] as const
+
+function data(records = [att('a', { correctCount: 9 }), att('b', { correctCount: 7 })]) {
+  return {
+    records,
+    candidates: Object.fromEntries([
+      cand('a', 'Ali'),
+      cand('b', 'Bilal'),
+      cand('p', 'Pending Pat'),
+    ]),
+  }
+}
+
+const quizSnap = {
+  exists: () => true,
+  id: 'quiz1',
+  data: () => ({
+    title: 'Audition',
+    slug: 'ramzan-1',
+    durationSec: 600,
+    questionsPerAttempt: 10,
+    categories: [{ id: 'c', name: 'C', count: 10 }],
+    languages: ['en', 'ur'],
+    marksPerQuestion: 1,
+    negativeMarking: { enabled: false, penalty: 0.25 },
+    rules: { newNameOnSamePhone: 'auto', autoNamesPerPhone: 3, defaultCountryCode: '92' },
+    display: { shuffleOptions: false, autoSubmitAfterSwitches: 0, tabWarningText: {} },
+  }),
+}
+
+async function open(d = data()) {
+  vi.mocked(store.loadResultsData).mockResolvedValue(d)
+  render(<ResultsPage quizId="quiz1" />)
+  await act(() => state.listeners['quizzes/quiz1']!(quizSnap as never))
+  await act(() => state.listeners['quizzes/quiz1/windows']!({ docs: [] } as never))
+  await screen.findByRole('heading', { name: /Results: Audition/ })
+}
+const rowOf = (name: string) => screen.getByText(new RegExp(name)).closest('tr')!
+
+beforeEach(() => {
+  state.listeners = {}
+  vi.mocked(api.gradeQuiz).mockReset().mockResolvedValue({ graded: 2, missingQuestionIds: [] })
+  vi.mocked(api.voidAttempt).mockReset().mockResolvedValue({ ok: true })
+  vi.mocked(api.grantExtraAttempt).mockReset().mockResolvedValue({ extraAttemptsGranted: 1 })
+  vi.mocked(api.decidePending).mockReset().mockResolvedValue({ status: 'approved' })
+  vi.mocked(api.setDisqualified).mockReset().mockResolvedValue({ ok: true })
+  vi.mocked(api.updateQuiz).mockReset().mockResolvedValue({ ok: true })
+  vi.mocked(store.loadResultsData).mockReset()
+  vi.mocked(store.loadBank).mockReset()
+  vi.mocked(store.loadAttemptDetail).mockReset()
+})
+
+describe('ResultsPage', () => {
+  it('grades first, then shows ranked rows', async () => {
+    await open()
+    await screen.findByText('Graded 2 attempts.')
+    expect(api.gradeQuiz).toHaveBeenCalledWith('quiz1')
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(within(rows[0]!).getByText(/Ali/)).toBeTruthy()
+    expect(within(rows[0]!).getAllByText('9').length).toBeGreaterThan(0)
+    expect(within(rows[1]!).getByText(/Bilal/)).toBeTruthy()
+  })
+
+  it('shows the grading error but still shows what could be read', async () => {
+    vi.mocked(api.gradeQuiz).mockRejectedValue(new ApiError('deadline-exceeded'))
+    await open()
+    await screen.findByText(/Grading failed/)
+    expect(screen.getByText(/press Re-grade/i)).toBeTruthy()
+    expect(screen.getByText(/Ali/)).toBeTruthy()
+  })
+
+  it('shows a notice when a row is not graded', async () => {
+    await open(data([att('a'), att('b', { gradedAt: null })]))
+    const notice = await screen.findByText(/1 result\(s\) are not graded yet/)
+    expect(notice).toBeTruthy()
+  })
+
+  it('re-grades on the Re-grade button', async () => {
+    await open()
+    await screen.findByText('Graded 2 attempts.')
+    fireEvent.click(screen.getByRole('button', { name: 'Re-grade' }))
+    await waitFor(() => expect(api.gradeQuiz).toHaveBeenCalledTimes(2))
+  })
+
+  it('filters by language and hides disqualified rows by default', async () => {
+    await open(
+      data([
+        att('a', { language: 'ur', correctCount: 9 }),
+        att('b', { language: 'en', correctCount: 7 }),
+        att('c', { disqualified: { reason: 'cheat' } }),
+      ]),
+    )
+    await screen.findByText('Graded 2 attempts.')
+    expect(screen.queryByText(/^Ali/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'en' } })
+    expect(screen.queryByText(/Ali/)).toBeNull()
+    expect(screen.getByText(/Bilal/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Disqualified'), { target: { value: 'only' } })
+    expect(screen.queryByText(/Bilal/)).toBeNull()
+  })
+
+  it('shows the shortlist count and refuses a shortlist export without a rule', async () => {
+    await open()
+    await screen.findByText('Graded 2 attempts.')
+    expect(
+      (screen.getByRole('button', { name: 'Export shortlist (CSV)' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+    fireEvent.input(screen.getByLabelText('Top N'), { target: { value: '1' } })
+    expect(await screen.findByText(/1 shortlisted/)).toBeTruthy()
+  })
+
+  it('voids only after a reason is given, then reloads', async () => {
+    await open()
+    await screen.findByText('Graded 2 attempts.')
+    fireEvent.click(within(rowOf('Ali')).getByRole('button', { name: 'Void' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/start again/i)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Void attempt' }))
+    expect(api.voidAttempt).not.toHaveBeenCalled()
+    expect(within(dialog).getByRole('alert').textContent).toMatch(/reason/i)
+    fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'wrong device' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Void attempt' }))
+    await waitFor(() =>
+      expect(api.voidAttempt).toHaveBeenCalledWith('quiz1', 'quiz1.a', 'wrong device'),
+    )
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(store.loadResultsData).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows a readable message when the callable fails and keeps the dialog open', async () => {
+    vi.mocked(api.voidAttempt).mockRejectedValue(new ApiError('attempt_not_found'))
+    await open()
+    fireEvent.click(within(rowOf('Ali')).getByRole('button', { name: 'Void' }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'x' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Void attempt' }))
+    expect(await within(dialog).findByText(/no longer exists/i)).toBeTruthy()
+  })
+
+  it('grants an extra attempt after confirmation', async () => {
+    await open()
+    fireEvent.click(within(rowOf('Ali')).getByRole('button', { name: 'Extra attempt' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Grant extra attempt' }))
+    await waitFor(() => expect(api.grantExtraAttempt).toHaveBeenCalledWith('quiz1', 'a'))
+  })
+
+  it('disqualifies a candidate with a reason and offers undo for disqualified ones', async () => {
+    await open()
+    fireEvent.click(within(rowOf('Ali')).getByRole('button', { name: 'Disqualify candidate' }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'impostor' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Disqualify' }))
+    await waitFor(() =>
+      expect(api.setDisqualified).toHaveBeenCalledWith(
+        'quiz1',
+        { candidateKey: 'a' },
+        true,
+        'impostor',
+      ),
+    )
+  })
+
+  it('lists pending names and approves one', async () => {
+    const d = data([
+      att('a'),
+      toAttemptRecord('quiz1.p', {
+        candidateKey: 'p',
+        phoneNorm: '+92a',
+        status: 'pending',
+        createdAt: ts(5),
+      }),
+    ])
+    d.candidates.p = toCandidateRecord('p', {
+      name: 'Pending Pat',
+      fatherName: 'F',
+      phoneNorm: '+92a',
+    })
+    await open(d)
+    const row = await screen.findByText(/Pending Pat/)
+    expect(within(row.closest('tr')!).getByText(/Ali \(F\)/)).toBeTruthy()
+    fireEvent.click(within(row.closest('tr')!).getByRole('button', { name: 'Approve' }))
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Approve' }),
+    )
+    await waitFor(() =>
+      expect(api.decidePending).toHaveBeenCalledWith('quiz1', 'quiz1.p', 'approve', undefined),
+    )
+  })
+
+  it('offers Void for a running attempt, in its own list', async () => {
+    const d = data([
+      att('a'),
+      toAttemptRecord('quiz1.r', { candidateKey: 'a', status: 'in_progress', startedAt: ts(5) }),
+    ])
+    await open(d)
+    const section = screen.getByRole('region', { name: 'Running attempts' })
+    fireEvent.click(within(section).getByRole('button', { name: 'Void' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/locked out/i)).toBeTruthy()
+  })
+
+  it('negative marking: confirms, saves the full config, and re-grades', async () => {
+    await open()
+    await screen.findByText('Graded 2 attempts.')
+    fireEvent.click(screen.getByLabelText('Negative marking'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save and re-rank' }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save and re-rank' }))
+    await waitFor(() => expect(api.updateQuiz).toHaveBeenCalled())
+    const [id, config] = vi.mocked(api.updateQuiz).mock.calls[0]!
+    expect(id).toBe('quiz1')
+    expect(config).toMatchObject({
+      title: 'Audition',
+      negativeMarking: { enabled: true, penalty: 0.25 },
+    })
+    await waitFor(() => expect(api.gradeQuiz).toHaveBeenCalledTimes(2))
+  })
+
+  it('rejects a bad penalty before asking', async () => {
+    await open()
+    fireEvent.input(screen.getByLabelText('Penalty per wrong answer'), { target: { value: '-3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save and re-rank' }))
+    expect(screen.getByText(/Penalty must be a number/)).toBeTruthy()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('same phone view groups rows by phone', async () => {
+    const d = {
+      records: [att('a', { phoneNorm: '+92X' }), att('b', { phoneNorm: '+92X' })],
+      candidates: Object.fromEntries([cand('a', 'Ali', '+92X'), cand('b', 'Bilal', '+92X')]),
+    }
+    await open(d)
+    fireEvent.click(screen.getByLabelText('Same phone view'))
+    const group = await screen.findByRole('heading', { name: '+92X' })
+    expect(group).toBeTruthy()
+  })
+
+  it('re-grades before every export and cancels it when grading fails', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    await open()
+    await screen.findByText('Graded 2 attempts.')
+    fireEvent.click(screen.getByRole('button', { name: 'Export current view (CSV)' }))
+    await screen.findByText(/Exported 2 rows to results-ramzan-1.csv/)
+    expect(api.gradeQuiz).toHaveBeenCalledTimes(2)
+    vi.mocked(api.gradeQuiz).mockRejectedValue(new ApiError('unavailable'))
+    fireEvent.click(screen.getByRole('button', { name: 'Export current view (CSV)' }))
+    await screen.findByText(/Export cancelled/)
+  })
+})
+
+describe('attempt drawer', () => {
+  it('shows the question in the attempt language with chosen and correct options', async () => {
+    const d = data([att('a', { language: 'ur' })])
+    vi.mocked(store.loadAttemptDetail).mockResolvedValue(
+      toAttemptDetail('quiz1.a', {
+        language: 'ur',
+        questionIds: ['q1'],
+        optionOrder: { q1: [1, 0] },
+        answers: { q1: { selectedIndex: 0, result: 'wrong' } },
+        tabEvents: [{ leftAt: 1, returnedAt: 4000, awayMs: 3999 }],
+        tabSwitchCount: 1,
+      }),
+    )
+    vi.mocked(store.loadBank).mockResolvedValue(
+      new Map([
+        [
+          'q1',
+          toBankQuestion('q1', {
+            text: { ur: 'سوال', en: 'Q' },
+            options: { ur: ['غلط', 'صحیح'], en: ['wrong', 'right'] },
+            correctIndex: 1,
+          }),
+        ],
+      ]),
+    )
+    await open(d)
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    const q = await screen.findByText('سوال')
+    expect(q).toBeTruthy()
+    const items = document.querySelectorAll('.opts li')
+    expect(items[0]!.textContent).toMatch(/صحیح.*\(correct\)/)
+    expect(items[1]!.textContent).toMatch(/غلط.*\(chosen\)/)
+    expect(items[1]!.getAttribute('data-chosen')).toBe('yes')
+    expect(screen.getByText('Tab switches (1)')).toBeTruthy()
+  })
+})
