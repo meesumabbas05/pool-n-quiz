@@ -9,6 +9,7 @@ Everything below is exported from `@quiz/shared` (`packages/shared/src/index.ts`
 - `functions/` and `apps/web` exist as minimal packages that build (a `health` HTTPS function returning `{ ok: true }`; a Preact page that renders "Quiz").
 - `firebase.json` with hosting (`apps/web/dist`, SPA rewrite to `/index.html`), functions (`functions`), firestore rules (`firestore.rules`) and indexes, emulator ports as in CLAUDE.md. `.firebaserc` default project `demo-quiz`.
 - `firestore.rules`: deny all reads and writes for now, plus a rules test proving it.
+- `@quiz/shared` must be importable from `functions` and `apps/web` on a fresh clone without a prior build, in typecheck, tests and Vite dev (e.g. a `source` export condition or aliases to `src`). Deployed functions must not depend on the unpublished workspace package at install time: bundle `functions` (esbuild/tsup) so `@quiz/shared` is inlined, and give `firebase.json` a functions `predeploy` that builds it. The emulator must run the bundled output.
 - `.env.example` documenting every environment variable used (none required yet beyond the Firebase project id).
 
 ## A1. Types (`types.ts`)
@@ -23,12 +24,13 @@ normalizePhone(input: string, defaultCountryCode?: string /* default '92' */): s
 - With a country code: if it is followed by a trunk `0` (e.g. `+92 0300…`), drop that `0`.
 - Without one: a leading trunk `0` is replaced by `defaultCountryCode`; a number with no leading `0` gets `defaultCountryCode` prepended **unless** it already starts with `defaultCountryCode` and is long enough to be a full international number (for `92`: 12 digits).
 - Output: digits only, no `+`.
+- `defaultCountryCode` must be 1–4 digits not starting with 0 (`^[1-9]\d{0,3}$`); a leading `+` or `00` on it is tolerated and stripped first. Anything else → return `null`.
 - Returns `null` when the input has letters, is empty, or the result is not a plausible number: for country code `92` the result must be exactly 12 digits; for other codes 8–15 digits.
 
 ```ts
 normalizeName(input: string): string
 ```
-Unicode NFKC, lowercase, then remove every whitespace character, punctuation, symbol and invisible/format character (zero-width space, ZWNJ, ZWJ, BOM, RTL/LTR marks). Letters and digits of any script (including Urdu) are kept. May return `''`.
+Unicode NFKC, lowercase, NFKC again, then remove every whitespace character, punctuation, symbol, invisible/format character (zero-width space, ZWNJ, ZWJ, BOM, RTL/LTR marks) and combining mark (`\p{M}`, which covers Arabic harakat and U+0670). Then fold Arabic-script variants so the same name typed on an Arabic or an Urdu keyboard matches: remove tatweel U+0640; map U+064A (Arabic yeh) and U+0649 (alef maksura) → U+06CC (Farsi yeh); U+0643 (Arabic kaf) → U+06A9 (keheh); U+0647 (Arabic heh) → U+06C1 (heh goal); U+0629 (teh marbuta) → U+06C3; U+06C0 → U+06C1; U+0623, U+0625, U+0622 (alef with hamza/madda) → U+0627. Letters and digits of any script are kept. May return `''`.
 
 ```ts
 candidateKey(phoneNorm: string, nameNorm: string, fatherNorm: string): Promise<string>
@@ -53,6 +55,9 @@ Reports every problem, not just the first. Codes (field in brackets):
 - `marks_invalid` (marksPerQuestion) — must be > 0.
 - `penalty_invalid` (negativeMarking.penalty) — must be ≥ 0.
 - `auto_names_invalid` (rules.autoNamesPerPhone) — integer ≥ 1.
+- `country_code_invalid` (rules.defaultCountryCode) — must match `^[1-9]\d{0,3}$` (digits only, no `+`).
+- `category_id_invalid` (`categories[i].id`) — must match `^[A-Za-z0-9_-]{1,64}$`.
+- `duplicate_category_id` (`categories[i].id`) — same id as an earlier category.
 - `auto_submit_invalid` (display.autoSubmitAfterSwitches) — integer ≥ 0.
 
 ```ts
