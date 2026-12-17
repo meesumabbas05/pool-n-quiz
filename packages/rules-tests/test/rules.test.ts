@@ -3,10 +3,21 @@ import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, it } from 'vitest'
 import {
   assertFails,
+  assertSucceeds,
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, deleteDoc, getDocs, collection } from 'firebase/firestore'
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore'
 
 let env: RulesTestEnvironment
 
@@ -20,9 +31,21 @@ beforeAll(async () => {
       rules: readFileSync(resolve(__dirname, '../../../firestore.rules'), 'utf8'),
     },
   })
-  // Seed a document with rules bypassed so read denial is meaningful.
+  // Seed with rules bypassed so read denial is meaningful.
   await env.withSecurityRulesDisabled(async (ctx) => {
-    await setDoc(doc(ctx.firestore(), 'quizzes/q1'), { title: 'Seed', ownerUid: 'owner' })
+    const db = ctx.firestore()
+    await setDoc(doc(db, 'quizzes/q1'), { title: 'Mine', ownerUid: 'owner' })
+    await setDoc(doc(db, 'quizzes/q2'), { title: 'Theirs', ownerUid: 'other' })
+    for (const q of ['q1', 'q2']) {
+      await setDoc(doc(db, `quizzes/${q}/questions/x`), { correctIndex: 1 })
+      await setDoc(doc(db, `quizzes/${q}/attempts/a1/answers/b`), { selectedIndex: 0 })
+      await setDoc(doc(db, `quizzes/${q}/candidates/c1`), { name: 'n' })
+    }
+    await setDoc(doc(db, 'admins/owner'), { name: 'Owner', role: 'creator' })
+    await setDoc(doc(db, 'admins/owner/mappingPresets/p1'), { name: 'preset' })
+    await setDoc(doc(db, 'admins/other'), { name: 'Other', role: 'creator' })
+    await setDoc(doc(db, 'slugs/my-quiz'), { quizId: 'q1' })
+    await setDoc(doc(db, 'auditLog/e1'), { actorUid: 'owner', action: 'quiz_created' })
   })
 })
 
@@ -30,28 +53,81 @@ afterAll(async () => {
   await env?.cleanup()
 })
 
-describe('deny-all firestore rules', () => {
-  it.each([
-    ['anonymous', () => env.unauthenticatedContext()],
-    ['signed-in', () => env.authenticatedContext('owner')],
-  ])('%s user cannot read a document', async (_label, ctx) => {
-    await assertFails(getDoc(doc(ctx().firestore(), 'quizzes/q1')))
+const owner = () => env.authenticatedContext('owner').firestore()
+const anon = () => env.unauthenticatedContext().firestore()
+
+describe('owner-only reads (B3)', () => {
+  it('owner reads own quiz and every nested document', async () => {
+    await assertSucceeds(getDoc(doc(owner(), 'quizzes/q1')))
+    await assertSucceeds(getDoc(doc(owner(), 'quizzes/q1/questions/x')))
+    await assertSucceeds(getDoc(doc(owner(), 'quizzes/q1/attempts/a1/answers/b')))
+    await assertSucceeds(getDocs(collection(owner(), 'quizzes/q1/candidates')))
   })
 
-  it('cannot list a collection', async () => {
-    await assertFails(getDocs(collection(env.authenticatedContext('owner').firestore(), 'quizzes')))
+  it('owner can list own quizzes with an ownerUid filter, but not unfiltered', async () => {
+    await assertSucceeds(
+      getDocs(query(collection(owner(), 'quizzes'), where('ownerUid', '==', 'owner'))),
+    )
+    await assertFails(getDocs(collection(owner(), 'quizzes')))
+    await assertFails(
+      getDocs(query(collection(owner(), 'quizzes'), where('ownerUid', '==', 'other'))),
+    )
   })
 
-  it('cannot write or delete, even as the owner', async () => {
-    const db = env.authenticatedContext('owner').firestore()
-    await assertFails(setDoc(doc(db, 'quizzes/q2'), { title: 'x', ownerUid: 'owner' }))
-    await assertFails(setDoc(doc(db, 'quizzes/q1'), { title: 'changed' }))
-    await assertFails(deleteDoc(doc(db, 'quizzes/q1')))
+  it("a signed-in non-owner cannot read another's quiz or subcollections", async () => {
+    await assertFails(getDoc(doc(owner(), 'quizzes/q2')))
+    await assertFails(getDoc(doc(owner(), 'quizzes/q2/questions/x')))
+    await assertFails(getDoc(doc(owner(), 'quizzes/q2/attempts/a1/answers/b')))
+    await assertFails(getDocs(collection(owner(), 'quizzes/q2/candidates')))
   })
 
-  it('denies nested subcollections and top-level collections alike', async () => {
-    const db = env.authenticatedContext('owner').firestore()
-    await assertFails(getDoc(doc(db, 'quizzes/q1/questions/x')))
-    await assertFails(setDoc(doc(db, 'admins/owner'), { name: 'a' }))
+  it('a missing quiz or its subdocuments are unreadable', async () => {
+    await assertFails(getDoc(doc(owner(), 'quizzes/nope/questions/x')))
+  })
+
+  it('unauthenticated clients read nothing', async () => {
+    for (const path of [
+      'quizzes/q1',
+      'quizzes/q1/questions/x',
+      'admins/owner',
+      'slugs/my-quiz',
+      'auditLog/e1',
+    ]) {
+      await assertFails(getDoc(doc(anon(), path)))
+    }
+  })
+})
+
+describe('admins (B3)', () => {
+  it('a user reads only their own admin doc and its subcollections', async () => {
+    await assertSucceeds(getDoc(doc(owner(), 'admins/owner')))
+    await assertSucceeds(getDoc(doc(owner(), 'admins/owner/mappingPresets/p1')))
+    await assertFails(getDoc(doc(owner(), 'admins/other')))
+    await assertFails(getDocs(collection(owner(), 'admins')))
+  })
+})
+
+describe('no client reads of slugs, auditLog or anything else', () => {
+  it.each(['slugs/my-quiz', 'auditLog/e1', 'somethingelse/x'])('denies %s', async (path) => {
+    await assertFails(getDoc(doc(owner(), path)))
+  })
+})
+
+describe('no client writes at all', () => {
+  const attempts: [string, (db: ReturnType<typeof owner>) => Promise<unknown>][] = [
+    ['create own quiz', (db) => setDoc(doc(db, 'quizzes/new'), { title: 'x', ownerUid: 'owner' })],
+    ['update own quiz', (db) => updateDoc(doc(db, 'quizzes/q1'), { title: 'changed' })],
+    ['delete own quiz', (db) => deleteDoc(doc(db, 'quizzes/q1'))],
+    ['write own subcollection', (db) => setDoc(doc(db, 'quizzes/q1/questions/y'), { a: 1 })],
+    ['update own subcollection', (db) => updateDoc(doc(db, 'quizzes/q1/questions/x'), { a: 1 })],
+    ['write own admin doc', (db) => setDoc(doc(db, 'admins/owner'), { name: 'a', role: 'admin' })],
+    ['write slugs', (db) => setDoc(doc(db, 'slugs/new-slug'), { quizId: 'q1' })],
+    ['write auditLog', (db) => setDoc(doc(db, 'auditLog/e2'), { a: 1 })],
+  ]
+  it.each(attempts)('owner cannot %s', async (_label, run) => {
+    await assertFails(run(owner()))
+  })
+  it.each(attempts)('anonymous cannot %s', async (_label, run) => {
+    await assertFails(run(anon()))
   })
 })

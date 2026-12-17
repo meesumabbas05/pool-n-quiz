@@ -1,10 +1,32 @@
 rules_version = '2';
 
-// Closed by default: every read and write is denied.
-// All candidate and admin access goes through Cloud Functions (Admin SDK)
-// until later stages add owner-only rules.
+// Stage B: no client may write anything; all writes go through Cloud Functions
+// (Admin SDK, which bypasses these rules). A signed-in creator may read only
+// their own quizzes (and everything under them) and their own admins/{uid} doc.
+// Everything else (slugs, auditLog, other collections) is closed to clients.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isOwnerOf(quizId) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/quizzes/$(quizId)).data.ownerUid == request.auth.uid;
+    }
+
+    match /quizzes/{quizId} {
+      allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+
+      match /{path=**} {
+        allow read: if isOwnerOf(quizId);
+      }
+    }
+
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+
+      match /{path=**} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
