@@ -17,6 +17,7 @@ import {
   SubmitScreen,
 } from './screens.js'
 import { attachTabListeners } from './tabs.js'
+import { createWakeLock } from './wakelock.js'
 import type { Lang } from './types.js'
 
 /** Renders a flow and wires the page's visibility/focus events and the Urdu font to it. */
@@ -38,6 +39,14 @@ export function QuizView({ flow }: { flow: Flow }) {
   }, [flow])
 
   const s = flow.state()
+  // keep the screen on during the quiz so it turning off is not counted as leaving (E7.7)
+  const holdScreen = s.screen === 'question' || s.screen === 'submit'
+  useEffect(() => {
+    if (!holdScreen) return
+    const lock = createWakeLock()
+    void lock.acquire()
+    return () => void lock.release()
+  }, [holdScreen])
   const lang: Lang = s.lang ?? 'en'
   const info = s.info
   const needsUrdu =

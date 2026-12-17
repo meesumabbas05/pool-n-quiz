@@ -180,4 +180,28 @@ describe('QuizView', () => {
     await screen.findByText('You have answered all the questions')
     expect(screen.getByText(/Time left/)).toBeTruthy()
   })
+
+  it('holds a screen wake lock on the question screen and releases it when done', async () => {
+    const release = vi.fn(async () => {})
+    const request = vi.fn(async () => ({ released: false, release }))
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+    try {
+      mount(info({ questionsPerAttempt: 2 }), {
+        saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
+        submitAttempt: vi.fn(async () => ({ status: 'submitted' as const })),
+      })
+      await screen.findByText('Your details')
+      expect(request).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByText('Start quiz'))
+      await screen.findByText('What is 2+2?')
+      await waitFor(() => expect(request).toHaveBeenCalledWith('screen'))
+      fireEvent.click(screen.getByText('Next'))
+      fireEvent.click(await screen.findByText('Submit'))
+      await screen.findByText('Submitted')
+      await waitFor(() => expect(release).toHaveBeenCalled())
+      expect(request).toHaveBeenCalledTimes(1) // held across question -> Submit
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).wakeLock
+    }
+  })
 })
