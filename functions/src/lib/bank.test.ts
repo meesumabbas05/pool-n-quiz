@@ -100,6 +100,25 @@ describe('BankCache', () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 
+  it('get() loads the bank once and serves later calls from the cache until the TTL passes', async () => {
+    const { load, cache } = make()
+    const a = await cache.get('quiz', 1000)
+    await cache.get('quiz', 1001)
+    await cache.get('quiz', 61_000)
+    expect(a.size).toBe(1)
+    expect(load).toHaveBeenCalledTimes(1)
+    await cache.get('quiz', 61_001)
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('invalidate() makes the next get() reload', async () => {
+    const { load, cache } = make()
+    await cache.get('quiz', 1000)
+    cache.invalidate('quiz')
+    await cache.get('quiz', 1001)
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
   it('does not cache a failed load', async () => {
     const load = vi
       .fn<() => Promise<Map<string, BankQuestion>>>()

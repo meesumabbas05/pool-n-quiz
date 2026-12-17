@@ -44,9 +44,21 @@ export class BankCache {
     return p
   }
 
-  /** Always reads the bank from Firestore (used when starting an attempt) and caches it. */
+  /** Always reads the bank from Firestore and caches it. */
   async fresh(quizId: string, now: number): Promise<Map<string, BankQuestion>> {
     return (await this.refresh(quizId, now)).questions
+  }
+
+  /** The whole bank, from the cache when it is at most the TTL old, else reloaded (used when starting an attempt). */
+  async get(quizId: string, now: number): Promise<Map<string, BankQuestion>> {
+    const entry = this.entries.get(quizId)
+    if (entry && now - entry.at <= this.ttlMs) return entry.questions
+    return (await this.refresh(quizId, now)).questions
+  }
+
+  /** Forgets a quiz's cached bank so the next read reloads it. */
+  invalidate(quizId: string): void {
+    this.entries.delete(quizId)
   }
 
   /**

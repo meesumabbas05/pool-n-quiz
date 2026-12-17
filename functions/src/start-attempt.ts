@@ -165,7 +165,9 @@ export const startAttempt = onCall(candidateOptions(), async (request): Promise<
   }
 
   // 6 + 7. one transaction
+  const bank = await bankCache.get(quizId, Date.now())
   const result = await runStart({
+    bank,
     quizId,
     quizData,
     durationSec,
@@ -198,6 +200,8 @@ type StartParams = {
   windowId: string | null
   identity: Identity | null
   approved: { attemptId: string; data: DocumentData } | null
+  /** The quiz's bank from the per-instance cache, loaded before the transaction opens (D7). */
+  bank: Map<string, BankQuestion>
 }
 
 /**
@@ -216,8 +220,6 @@ async function runStart(p: StartParams): Promise<TxResult> {
   const attemptsCol = quizRef.collection('attempts')
   const rules = (p.quizData.rules ?? {}) as Record<string, unknown>
   const needLock = p.quizData.lockedAt == null
-  let bank: Map<string, BankQuestion> | undefined
-  const getBank = async () => (bank ??= await bankCache.fresh(p.quizId, Date.now()))
 
   return firestore.runTransaction(async (tx): Promise<TxResult> => {
     // ---- reads ----
@@ -337,7 +339,7 @@ async function runStart(p: StartParams): Promise<TxResult> {
     }
 
     // ---- start (step 7) ----
-    const all = await getBank()
+    const all = p.bank
     const usable = [...all.values()].filter((q) => q.active && hasLanguage(q, p.lang))
     let assigned: { questionIds: string[]; reusedCategoryIds: string[] }
     try {
@@ -349,6 +351,8 @@ async function runStart(p: StartParams): Promise<TxResult> {
       })
     } catch (e) {
       if (e instanceof Error && e.message === 'bank_too_small') {
+        // The bank may have been topped up since it was cached: reload it for the next try.
+        bankCache.invalidate(p.quizId)
         return refuse('bank_too_small', 'Not enough questions in the bank')
       }
       throw e
