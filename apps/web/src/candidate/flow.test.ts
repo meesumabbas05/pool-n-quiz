@@ -1,0 +1,663 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../admin/api-error.js'
+import { createFlow, type Flow } from './flow.js'
+import { createAttemptStore } from './store.js'
+import type { CandidateApi, Credentials, Progress, QuizPublic } from './types.js'
+
+const NOW = 1_700_000_000_000
+const info = (over: Partial<QuizPublic> = {}): QuizPublic => ({
+  quizId: 'q1',
+  title: 'Maths',
+  languages: ['en'],
+  open: true,
+  windowLabel: null,
+  durationSec: 600,
+  questionsPerAttempt: 3,
+  tabWarningText: {},
+  ...over,
+})
+const q = (i: number) => ({
+  id: `q${i}`,
+  text: `Question ${i}`,
+  options: ['a', 'b', 'c'],
+  image: null,
+})
+const progress = (index: number, over: Partial<Progress> = {}): Progress => ({
+  deadlineAt: NOW + 600_000,
+  serverNow: NOW,
+  questionCount: 3,
+  questionIndex: index,
+  question: index < 3 ? q(index) : null,
+  ...over,
+})
+const creds: Credentials = { attemptId: 'a.1', attemptToken: 'tok' }
+const err = (code: string, errors: { field: string; code: string }[] = []) =>
+  new ApiError(code, errors)
+
+function memoryStorage() {
+  const m = new Map<string, string>()
+  return {
+    m,
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  }
+}
+
+function setup(over: Partial<CandidateApi> = {}, quiz: QuizPublic = info()) {
+  const storage = memoryStorage()
+  const api: CandidateApi = {
+    getQuizPublic: vi.fn(async () => quiz),
+    startAttempt: vi.fn(async () => ({ status: 'started' as const, ...creds, ...progress(0) })),
+    getCurrentQuestion: vi.fn(async () => ({ status: 'in_progress' as const, ...progress(1) })),
+    saveAnswer: vi.fn(async (r) => ({
+      status: 'in_progress' as const,
+      questionIndex: r.questionIndex + 1,
+      question: q(r.questionIndex + 1),
+      deadlineAt: NOW + 600_000,
+      serverNow: NOW,
+      questionCount: 3,
+    })),
+    submitAttempt: vi.fn(async () => ({ status: 'submitted' as const })),
+    logTabEvent: vi.fn(async () => ({ tabSwitchCount: 1, autoSubmitted: false })),
+    ...over,
+  }
+  const flow = createFlow({
+    slug: 'maths',
+    api,
+    store: createAttemptStore('maths', storage),
+    random: () => 0,
+  })
+  return { flow, api, storage }
+}
+
+const fill = (flow: Flow) =>
+  flow.setIdentity({ name: 'Ali', fatherName: 'Ahmed', phone: '0300 1234567' })
+const flush = () => vi.advanceTimersByTimeAsync(0)
+
+/** Starts a one-language quiz and answers nothing yet: the question screen at index 0. */
+async function atQuestion(over: Partial<CandidateApi> = {}) {
+  const s = setup(over)
+  await s.flow.init()
+  fill(s.flow)
+  await s.flow.submitIdentity()
+  expect(s.flow.state().screen).toBe('question')
+  return s
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+})
+afterEach(() => vi.useRealTimers())
+
+describe('opening the page (E2 1–3)', () => {
+  it('unknown slug → not found', async () => {
+    const { flow } = setup({
+      getQuizPublic: vi.fn(async () => {
+        throw err('quiz_not_found')
+      }),
+    })
+    await flow.init()
+    expect(flow.state().screen).toBe('not_found')
+  })
+
+  it('closed quiz → closed screen with the info', async () => {
+    const { flow } = setup({}, info({ open: false, languages: ['ur', 'en'] }))
+    await flow.init()
+    expect(flow.state().screen).toBe('closed')
+    expect(flow.state().info?.languages).toEqual(['ur', 'en'])
+  })
+
+  it('a network failure → error screen that retry() recovers from', async () => {
+    let fail = true
+    const { flow } = setup({
+      getQuizPublic: vi.fn(async () => {
+        if (fail) throw err('unavailable')
+        return info()
+      }),
+    })
+    await flow.init()
+    expect(flow.state()).toMatchObject({ screen: 'error', errorCode: 'network' })
+    fail = false
+    await flow.retry()
+    expect(flow.state().screen).toBe('identity')
+  })
+
+  it('one language skips the picker; several show it', async () => {
+    const one = setup()
+    await one.flow.init()
+    expect(one.flow.state()).toMatchObject({ screen: 'identity', lang: 'en' })
+
+    const many = setup({}, info({ languages: ['ur', 'en', 'ro'] }))
+    await many.flow.init()
+    expect(many.flow.state().screen).toBe('language')
+    many.flow.chooseLanguage('ur')
+    expect(many.flow.state()).toMatchObject({ screen: 'identity', lang: 'ur' })
+    expect(many.storage.m.get('quiz-lang:maths')).toBe('ur')
+  })
+})
+
+describe('identity and starting (E2 3, 7)', () => {
+  it('sends the identity and language, stores the attempt, shows question 1', async () => {
+    const { flow, api, storage } = setup()
+    await flow.init()
+    flow.setIdentity({ name: ' Ali ', fatherName: 'Ahmed', phone: '0300', email: '' })
+    await flow.submitIdentity()
+    expect(api.startAttempt).toHaveBeenCalledWith({
+      slug: 'maths',
+      language: 'en',
+      name: 'Ali',
+      fatherName: 'Ahmed',
+      phone: '0300',
+    })
+    expect(JSON.parse(storage.m.get('quiz-attempt:maths')!)).toEqual(creds)
+    expect(flow.state()).toMatchObject({
+      screen: 'question',
+      question: { index: 0, count: 3, deadlineAt: NOW + 600_000 },
+    })
+    expect(flow.state().question!.view.text).toBe('Question 0')
+  })
+
+  it('sends optional fields only when filled', async () => {
+    const { flow, api } = setup()
+    await flow.init()
+    flow.setIdentity({
+      name: 'Ali',
+      fatherName: 'Ahmed',
+      phone: '1',
+      backupPhone: '2',
+      email: 'a@b.co',
+    })
+    await flow.submitIdentity()
+    expect(vi.mocked(api.startAttempt).mock.calls[0]![0]).toMatchObject({
+      backupPhone: '2',
+      email: 'a@b.co',
+    })
+  })
+
+  it('validation_failed puts each code next to its field and stays on the form', async () => {
+    const { flow } = setup({
+      startAttempt: vi.fn(async () => {
+        throw err('validation_failed', [
+          { field: 'name', code: 'name_required' },
+          { field: 'phone', code: 'phone_invalid' },
+        ])
+      }),
+    })
+    await flow.init()
+    await flow.submitIdentity()
+    expect(flow.state()).toMatchObject({
+      screen: 'identity',
+      starting: false,
+      fieldErrors: { name: 'name_required', phone: 'phone_invalid' },
+    })
+    flow.setIdentity({ name: 'x' })
+    expect(flow.state().fieldErrors.name).toBeUndefined() // editing a field clears its error
+    expect(flow.state().fieldErrors.phone).toBe('phone_invalid')
+  })
+
+  it.each([
+    'quiz_closed',
+    'already_attempted',
+    'attempt_in_progress_elsewhere',
+    'pending_approval',
+    'pending_rejected',
+    'bank_too_small',
+  ])('%s → its own error screen', async (code) => {
+    const { flow } = setup({
+      startAttempt: vi.fn(async () => {
+        throw err(code)
+      }),
+    })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state()).toMatchObject({ screen: 'error', errorCode: code })
+  })
+
+  it.each(['deadline_passed', 'attempt_finished'])('%s → done screen', async (code) => {
+    const { flow } = setup({
+      startAttempt: vi.fn(async () => {
+        throw err(code)
+      }),
+    })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state().screen).toBe('done')
+  })
+
+  it('a pending attempt shows the pending screen; "check again" resumes with the token', async () => {
+    const startAttempt = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'pending', ...creds })
+      .mockResolvedValueOnce({ status: 'pending', ...creds })
+      .mockResolvedValueOnce({ status: 'started', ...creds, ...progress(0) })
+    const { flow, storage } = setup({ startAttempt })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state().screen).toBe('pending')
+    expect(storage.m.has('quiz-attempt:maths')).toBe(true)
+
+    await flow.checkPending()
+    expect(flow.state().screen).toBe('pending')
+    expect(startAttempt.mock.calls[1]![0]).toMatchObject({
+      slug: 'maths',
+      language: 'en',
+      name: '',
+      fatherName: '',
+      phone: '',
+      attemptId: 'a.1',
+      attemptToken: 'tok',
+    })
+    await flow.checkPending()
+    expect(flow.state().screen).toBe('question')
+  })
+
+  it('every question already answered (question null, index = count) → submit screen', async () => {
+    const { flow } = setup({
+      startAttempt: vi.fn(async () => ({ status: 'resumed' as const, ...creds, ...progress(3) })),
+    })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state().screen).toBe('submit')
+  })
+})
+
+describe('rate_limited on start (E2 7)', () => {
+  it('shows "busy", retries after a random 3–8 s up to 5 times, then offers Retry', async () => {
+    const startAttempt = vi.fn(async () => {
+      throw err('rate_limited')
+    })
+    const { flow } = setup({ startAttempt })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state()).toMatchObject({ screen: 'busy', busyExhausted: false })
+    expect(startAttempt).toHaveBeenCalledTimes(1)
+
+    for (let i = 2; i <= 6; i++) {
+      await vi.advanceTimersByTimeAsync(2999)
+      expect(startAttempt).toHaveBeenCalledTimes(i - 1) // random() = 0 → 3 s exactly
+      await vi.advanceTimersByTimeAsync(1)
+      expect(startAttempt).toHaveBeenCalledTimes(i)
+    }
+    expect(flow.state()).toMatchObject({ screen: 'busy', busyExhausted: true })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(startAttempt).toHaveBeenCalledTimes(6) // no more automatic tries
+
+    await flow.submitIdentity() // the Retry button
+    expect(startAttempt).toHaveBeenCalledTimes(7)
+    expect(flow.state()).toMatchObject({ screen: 'busy', busyExhausted: false })
+  })
+
+  it('goes on to the question when a retry gets through', async () => {
+    const startAttempt = vi
+      .fn()
+      .mockRejectedValueOnce(err('rate_limited'))
+      .mockResolvedValueOnce({ status: 'started', ...creds, ...progress(0) })
+    const { flow } = setup({ startAttempt })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(flow.state().screen).toBe('question')
+  })
+})
+
+describe('answering (E2 5, E4)', () => {
+  it('Next sends the selection, shows the next question and clears the selection', async () => {
+    const { flow, api } = await atQuestion()
+    flow.select(2)
+    expect(flow.state().selected).toBe(2)
+    await flow.next()
+    expect(api.saveAnswer).toHaveBeenCalledWith({ ...creds, questionIndex: 0, selectedIndex: 2 })
+    expect(flow.state().question).toMatchObject({ index: 1, count: 3 })
+    expect(flow.state().selected).toBeNull()
+    expect(flow.state().saving).toBe(false)
+  })
+
+  it('a candidate may skip: Next without a selection sends null', async () => {
+    const { flow, api } = await atQuestion()
+    await flow.next()
+    expect(api.saveAnswer).toHaveBeenCalledWith({ ...creds, questionIndex: 0, selectedIndex: null })
+  })
+
+  it('ignores a second Next while one is in flight', async () => {
+    let release!: () => void
+    const saveAnswer = vi.fn(
+      () =>
+        new Promise<never>((_res, rej) => {
+          release = () => rej(err('attempt_finished'))
+        }),
+    )
+    const { flow } = await atQuestion({ saveAnswer })
+    const first = flow.next()
+    void flow.next()
+    expect(saveAnswer).toHaveBeenCalledTimes(1)
+    release()
+    await first
+  })
+
+  it('last_answered → submit screen', async () => {
+    const { flow } = await atQuestion({
+      saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
+    })
+    await flow.next()
+    expect(flow.state().screen).toBe('submit')
+  })
+
+  it('Submit calls submitAttempt and shows done; the stored attempt stays for a reload', async () => {
+    const { flow, api, storage } = await atQuestion({
+      saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
+    })
+    await flow.next()
+    await flow.submit()
+    expect(api.submitAttempt).toHaveBeenCalledWith(creds)
+    expect(flow.state().screen).toBe('done')
+    expect(storage.m.has('quiz-attempt:maths')).toBe(true)
+  })
+
+  it('a failed save retries with the same payload at 0.5, 1, 2, then every 3 s, with a banner', async () => {
+    const saveAnswer = vi.fn()
+    saveAnswer.mockRejectedValue(err('unavailable'))
+    const { flow } = await atQuestion({ saveAnswer })
+    flow.select(1)
+    const pending = flow.next()
+    await flush()
+    expect(flow.state()).toMatchObject({ reconnecting: true, saving: true, selected: 1 })
+    expect(saveAnswer).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(saveAnswer).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(saveAnswer).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(saveAnswer).toHaveBeenCalledTimes(4)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(saveAnswer).toHaveBeenCalledTimes(5)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(saveAnswer).toHaveBeenCalledTimes(6)
+    for (const call of saveAnswer.mock.calls) {
+      expect(call[0]).toEqual({ ...creds, questionIndex: 0, selectedIndex: 1 })
+    }
+    // the connection returns
+    saveAnswer.mockResolvedValue({
+      status: 'in_progress',
+      questionIndex: 1,
+      question: q(1),
+      deadlineAt: NOW + 600_000,
+      serverNow: NOW,
+      questionCount: 3,
+    })
+    await vi.advanceTimersByTimeAsync(3000)
+    await pending
+    expect(flow.state()).toMatchObject({
+      reconnecting: false,
+      saving: false,
+      question: { index: 1 },
+    })
+  })
+
+  it('a non-retryable error stops the retries and re-enables Next', async () => {
+    const saveAnswer = vi.fn(async () => {
+      throw err('selected_invalid')
+    })
+    const { flow } = await atQuestion({ saveAnswer })
+    await flow.next()
+    expect(flow.state()).toMatchObject({
+      saving: false,
+      reconnecting: false,
+      saveError: 'selected_invalid',
+    })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(saveAnswer).toHaveBeenCalledTimes(1)
+  })
+
+  it('deadline_passed / attempt_finished from a save → done', async () => {
+    const { flow } = await atQuestion({
+      saveAnswer: vi.fn(async () => {
+        throw err('deadline_passed')
+      }),
+    })
+    await flow.next()
+    expect(flow.state().screen).toBe('done')
+  })
+
+  it('not_current_question resyncs from getCurrentQuestion', async () => {
+    const { flow, api } = await atQuestion({
+      saveAnswer: vi.fn(async () => {
+        throw err('not_current_question')
+      }),
+      getCurrentQuestion: vi.fn(async () => ({ status: 'in_progress' as const, ...progress(2) })),
+    })
+    await flow.next()
+    expect(api.getCurrentQuestion).toHaveBeenCalledWith(creds)
+    expect(flow.state()).toMatchObject({ screen: 'question', question: { index: 2 } })
+  })
+})
+
+describe('server timer (FR-30)', () => {
+  it('submits by itself when the countdown reaches zero, using the server clock', async () => {
+    // phone clock is 100 s behind the server: the deadline is only 500 s away on the phone
+    const startAttempt = vi.fn(async () => ({
+      status: 'started' as const,
+      ...creds,
+      ...progress(0, { serverNow: NOW + 100_000 }),
+    }))
+    const { flow, api } = setup({ startAttempt })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    await vi.advanceTimersByTimeAsync(499_999)
+    expect(api.submitAttempt).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(api.submitAttempt).toHaveBeenCalledWith(creds)
+    expect(flow.state().screen).toBe('done')
+  })
+
+  it('stops a save that is still retrying when the deadline hits', async () => {
+    const saveAnswer = vi.fn(async () => {
+      throw err('unavailable')
+    })
+    const { flow, api } = await atQuestion({ saveAnswer })
+    void flow.next()
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(api.submitAttempt).toHaveBeenCalledTimes(1)
+    expect(flow.state().screen).toBe('done')
+    const calls = saveAnswer.mock.calls.length
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(saveAnswer).toHaveBeenCalledTimes(calls)
+  })
+
+  it('retries a failed submit until it gets through', async () => {
+    const submitAttempt = vi
+      .fn()
+      .mockRejectedValueOnce(err('unavailable'))
+      .mockResolvedValueOnce({ status: 'submitted' })
+    const { flow } = await atQuestion({
+      saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
+      submitAttempt,
+    })
+    await flow.next()
+    const p = flow.submit()
+    await flush()
+    expect(flow.state()).toMatchObject({ submitting: true, reconnecting: true })
+    await vi.advanceTimersByTimeAsync(500)
+    await p
+    expect(flow.state().screen).toBe('done')
+  })
+})
+
+describe('resume on load (E3)', () => {
+  const stored = (storage: ReturnType<typeof memoryStorage>) =>
+    storage.m.set('quiz-attempt:maths', JSON.stringify(creds))
+
+  it('in_progress → the question screen at the server index, even if the quiz is now closed', async () => {
+    const s = setup({}, info({ open: false }))
+    stored(s.storage)
+    await s.flow.init()
+    expect(s.api.getCurrentQuestion).toHaveBeenCalledWith(creds)
+    expect(s.flow.state()).toMatchObject({ screen: 'question', question: { index: 1 } })
+  })
+
+  it('all answered (question null) → submit screen', async () => {
+    const s = setup({
+      getCurrentQuestion: vi.fn(async () => ({ status: 'in_progress' as const, ...progress(3) })),
+    })
+    stored(s.storage)
+    await s.flow.init()
+    expect(s.flow.state().screen).toBe('submit')
+  })
+
+  it.each(['submitted', 'timed_out', 'void'] as const)('%s → done', async (status) => {
+    const s = setup({ getCurrentQuestion: vi.fn(async () => ({ status })) })
+    stored(s.storage)
+    await s.flow.init()
+    expect(s.flow.state().screen).toBe('done')
+  })
+
+  it.each(['pending', 'approved'] as const)(
+    '%s → startAttempt with the token and empty identity',
+    async (status) => {
+      const s = setup({ getCurrentQuestion: vi.fn(async () => ({ status })) })
+      s.storage.m.set('quiz-lang:maths', 'en')
+      stored(s.storage)
+      await s.flow.init()
+      expect(s.api.startAttempt).toHaveBeenCalledWith({
+        slug: 'maths',
+        language: 'en',
+        name: '',
+        fatherName: '',
+        phone: '',
+        ...creds,
+      })
+      expect(s.flow.state().screen).toBe('question')
+    },
+  )
+
+  it('bad_token clears storage and starts normally', async () => {
+    const s = setup({
+      getCurrentQuestion: vi.fn(async () => {
+        throw err('bad_token')
+      }),
+    })
+    stored(s.storage)
+    await s.flow.init()
+    expect(s.storage.m.has('quiz-attempt:maths')).toBe(false)
+    expect(s.flow.state().screen).toBe('identity')
+  })
+
+  it('bad_token on a closed quiz → the closed screen', async () => {
+    const s = setup(
+      {
+        getCurrentQuestion: vi.fn(async () => {
+          throw err('bad_token')
+        }),
+      },
+      info({ open: false }),
+    )
+    stored(s.storage)
+    await s.flow.init()
+    expect(s.flow.state().screen).toBe('closed')
+  })
+
+  it('a network failure while resuming keeps the stored attempt and shows retry', async () => {
+    const s = setup({
+      getCurrentQuestion: vi.fn(async () => {
+        throw err('unavailable')
+      }),
+    })
+    stored(s.storage)
+    await s.flow.init()
+    expect(s.flow.state()).toMatchObject({ screen: 'error', errorCode: 'network' })
+    expect(s.storage.m.has('quiz-attempt:maths')).toBe(true)
+  })
+})
+
+describe('tab tracking (E5)', () => {
+  it('on return, warns and sends logTabEvent with the leave/return times', async () => {
+    const { flow, api } = await atQuestion()
+    flow.tabLeave()
+    vi.setSystemTime(NOW + 7000)
+    flow.tabBack()
+    expect(flow.state().tabWarning).toBe(true)
+    await flush()
+    expect(api.logTabEvent).toHaveBeenCalledWith({ ...creds, leftAt: NOW, returnedAt: NOW + 7000 })
+    flow.dismissTabWarning()
+    expect(flow.state().tabWarning).toBe(false)
+  })
+
+  it('counts a blur+hidden / visible+focus burst once', async () => {
+    const { flow, api } = await atQuestion()
+    flow.tabLeave()
+    flow.tabLeave()
+    flow.tabBack()
+    flow.tabBack()
+    await flush()
+    expect(api.logTabEvent).toHaveBeenCalledTimes(1)
+  })
+
+  it('queues events when the send fails and sends them in order', async () => {
+    const seen: number[] = []
+    let fail = true
+    const logTabEvent = vi.fn(async (r: { leftAt: number }) => {
+      seen.push(r.leftAt)
+      if (fail) throw err('unavailable')
+      return { tabSwitchCount: 1, autoSubmitted: false }
+    })
+    const { flow } = await atQuestion({ logTabEvent })
+    flow.tabLeave()
+    vi.setSystemTime(NOW + 1000)
+    flow.tabBack()
+    vi.setSystemTime(NOW + 2000)
+    flow.tabLeave()
+    vi.setSystemTime(NOW + 3000)
+    flow.tabBack()
+    await flush()
+    expect(seen).toEqual([NOW])
+    fail = false
+    await vi.advanceTimersByTimeAsync(500)
+    expect(seen).toEqual([NOW, NOW, NOW + 2000])
+  })
+
+  it('autoSubmitted → done screen', async () => {
+    const { flow } = await atQuestion({
+      logTabEvent: vi.fn(async () => ({ tabSwitchCount: 3, autoSubmitted: true })),
+    })
+    flow.tabLeave()
+    flow.tabBack()
+    await flush()
+    expect(flow.state().screen).toBe('done')
+  })
+
+  it('does not track before an attempt is running', async () => {
+    const { flow, api } = setup()
+    await flow.init()
+    flow.tabLeave()
+    flow.tabBack()
+    await flush()
+    expect(api.logTabEvent).not.toHaveBeenCalled()
+    expect(flow.state().tabWarning).toBe(false)
+  })
+})
+
+describe('pending check failures', () => {
+  it('a busy or offline "check again" stays on the pending screen', async () => {
+    const startAttempt = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'pending', ...creds })
+      .mockRejectedValueOnce(err('rate_limited'))
+      .mockRejectedValueOnce(err('unavailable'))
+    const { flow } = setup({ startAttempt })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    await flow.checkPending()
+    expect(flow.state()).toMatchObject({ screen: 'pending', checking: false })
+    await flow.checkPending()
+    expect(flow.state()).toMatchObject({ screen: 'pending', checking: false })
+  })
+})

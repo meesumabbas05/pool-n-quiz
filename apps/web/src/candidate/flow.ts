@@ -1,0 +1,494 @@
+import { toApiError } from '../admin/api-error.js'
+import { createServerClock, type ServerClock } from './clock.js'
+import { MAX_RATE_LIMIT_RETRIES, isRetryableSave, rateLimitDelay, retryDelay } from './retry.js'
+import type { AttemptStore } from './store.js'
+import {
+  createTabEventQueue,
+  createTabTracker,
+  type TabEventQueue,
+  type TabTracker,
+} from './tabs.js'
+import {
+  EMPTY_IDENTITY,
+  type CandidateApi,
+  type Credentials,
+  type Identity,
+  type Lang,
+  type Progress,
+  type QuestionView,
+  type QuizPublic,
+  type StartResult,
+} from './types.js'
+
+export type Screen =
+  | 'loading'
+  | 'not_found'
+  | 'closed'
+  | 'language'
+  | 'identity'
+  | 'busy'
+  | 'pending'
+  | 'question'
+  | 'submit'
+  | 'done'
+  | 'error'
+
+export type FlowState = {
+  screen: Screen
+  info: QuizPublic | null
+  lang: Lang | null
+  identity: Identity
+  /** field → server error code, from `validation_failed`. */
+  fieldErrors: Record<string, string>
+  starting: boolean
+  busyExhausted: boolean
+  checking: boolean
+  question: { view: QuestionView; index: number; count: number; deadlineAt: number } | null
+  /** Display index of the highlighted option, null = none (skip). */
+  selected: number | null
+  saving: boolean
+  submitting: boolean
+  reconnecting: boolean
+  saveError: string | null
+  tabWarning: boolean
+  errorCode: string | null
+}
+
+export type Flow = {
+  state(): FlowState
+  subscribe(fn: () => void): () => void
+  /** Server clock the countdown is computed with. */
+  clock: ServerClock
+  init(): Promise<void>
+  retry(): Promise<void>
+  chooseLanguage(lang: Lang): void
+  setIdentity(patch: Partial<Identity>): void
+  submitIdentity(): Promise<void>
+  checkPending(): Promise<void>
+  select(index: number): void
+  next(): Promise<void>
+  submit(): Promise<void>
+  tabLeave(): void
+  tabBack(): void
+  dismissTabWarning(): void
+  dispose(): void
+}
+
+export type FlowDeps = {
+  slug: string
+  api: CandidateApi
+  store: AttemptStore
+  clock?: ServerClock
+  random?: () => number
+}
+
+/** Start errors that get a screen of their own (E2 item 7). */
+const START_ERROR_SCREENS = new Set([
+  'quiz_closed',
+  'already_attempted',
+  'attempt_in_progress_elsewhere',
+  'pending_approval',
+  'pending_rejected',
+  'bank_too_small',
+])
+const NETWORK_CODES = new Set(['unavailable', 'deadline-exceeded', 'internal'])
+const FINISHED_CODES = new Set(['deadline_passed', 'attempt_finished'])
+
+const initialState = (): FlowState => ({
+  screen: 'loading',
+  info: null,
+  lang: null,
+  identity: { ...EMPTY_IDENTITY },
+  fieldErrors: {},
+  starting: false,
+  busyExhausted: false,
+  checking: false,
+  question: null,
+  selected: null,
+  saving: false,
+  submitting: false,
+  reconnecting: false,
+  saveError: null,
+  tabWarning: false,
+  errorCode: null,
+})
+
+/**
+ * The candidate flow as a plain state machine over injected collaborators (API, storage, clock), so it
+ * can be driven in tests with fake timers. Components only render `state()` and call the actions.
+ */
+export function createFlow(deps: FlowDeps): Flow {
+  const { slug, api, store } = deps
+  const clock = deps.clock ?? createServerClock()
+  const random = deps.random ?? Math.random
+
+  let state = initialState()
+  const listeners = new Set<() => void>()
+  let creds: Credentials | null = null
+  let errorFrom: 'init' | 'start' = 'init'
+  let busyRetries = 0
+  let busyTimer: ReturnType<typeof setTimeout> | undefined
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined
+  /** Bumped to cancel a running save/submit retry loop. */
+  let saveGen = 0
+  let tracker: TabTracker | null = null
+  let queue: TabEventQueue | null = null
+  let disposed = false
+
+  const set = (patch: Partial<FlowState>) => {
+    state = { ...state, ...patch }
+    listeners.forEach((fn) => fn())
+  }
+  const sleep = (ms: number) => new Promise<void>((res) => setTimeout(res, ms))
+  const codeOf = (err: unknown) => toApiError(err).code
+
+  function stopRunning() {
+    saveGen++
+    clearTimeout(deadlineTimer)
+    clearTimeout(busyTimer)
+    queue?.stop()
+    queue = null
+    tracker = null
+  }
+
+  function goDone() {
+    stopRunning()
+    set({
+      screen: 'done',
+      question: null,
+      saving: false,
+      submitting: false,
+      reconnecting: false,
+      starting: false,
+      checking: false,
+      tabWarning: false,
+    })
+  }
+
+  function showError(code: string, from: 'init' | 'start') {
+    errorFrom = from
+    set({ screen: 'error', errorCode: code, starting: false, checking: false })
+  }
+
+  function startTracking(c: Credentials) {
+    queue?.stop()
+    queue = createTabEventQueue({
+      send: (e) => api.logTabEvent({ ...c, ...e }),
+      onAutoSubmitted: goDone,
+      onFatal: (code) => {
+        if (code === 'attempt_finished' || code === 'deadline_passed') goDone()
+      },
+    })
+    const q = queue
+    tracker = createTabTracker((e) => {
+      set({ tabWarning: true })
+      q.push(e)
+    })
+  }
+
+  function armDeadline(deadlineAt: number) {
+    clearTimeout(deadlineTimer)
+    deadlineTimer = setTimeout(() => void submit(), clock.remainingMs(deadlineAt))
+  }
+
+  /** An attempt is running: show its question (or the Submit screen when all are answered). */
+  function applyProgress(c: Credentials, p: Progress) {
+    creds = c
+    clock.sync(p.serverNow)
+    startTracking(c)
+    armDeadline(p.deadlineAt)
+    const base = {
+      starting: false,
+      checking: false,
+      saving: false,
+      reconnecting: false,
+      selected: null,
+    }
+    if (p.question) {
+      set({
+        ...base,
+        screen: 'question',
+        question: {
+          view: p.question,
+          index: p.questionIndex,
+          count: p.questionCount,
+          deadlineAt: p.deadlineAt,
+        },
+      })
+    } else if (p.questionIndex === p.questionCount) {
+      set({ ...base, screen: 'submit', question: null })
+    } else {
+      showError('generic', 'start')
+    }
+  }
+
+  function afterNoAttempt() {
+    const info = state.info!
+    if (!info.open) return set({ screen: 'closed' })
+    if (info.languages.length > 1) return set({ screen: 'language' })
+    set({ screen: 'identity', lang: info.languages[0] ?? null })
+  }
+
+  function handleStartResult(res: StartResult) {
+    const c = { attemptId: res.attemptId, attemptToken: res.attemptToken }
+    store.saveAttempt(c)
+    if (state.lang) store.saveLang(state.lang)
+    if (res.status === 'pending') {
+      creds = c
+      set({ screen: 'pending', starting: false, checking: false })
+    } else {
+      applyProgress(c, res)
+    }
+  }
+
+  function handleStartError(err: unknown) {
+    const apiErr = toApiError(err)
+    const code = apiErr.code
+    if (code === 'validation_failed') {
+      const fieldErrors: Record<string, string> = {}
+      for (const e of apiErr.errors) fieldErrors[e.field] = e.code
+      set({ screen: 'identity', starting: false, checking: false, fieldErrors })
+    } else if (code === 'rate_limited') {
+      if (busyRetries < MAX_RATE_LIMIT_RETRIES) {
+        busyRetries++
+        set({ screen: 'busy', starting: true, busyExhausted: false })
+        busyTimer = setTimeout(() => void startNow(), rateLimitDelay(random))
+      } else {
+        set({ screen: 'busy', starting: false, busyExhausted: true })
+      }
+    } else if (code === 'quiz_not_found') {
+      set({ screen: 'not_found', starting: false })
+    } else if (FINISHED_CODES.has(code)) {
+      goDone()
+    } else if (START_ERROR_SCREENS.has(code)) {
+      showError(code, 'start')
+    } else if (NETWORK_CODES.has(code)) {
+      showError('network', 'start')
+    } else {
+      showError('generic', 'start')
+    }
+  }
+
+  async function startNow() {
+    const id = state.identity
+    const trim = (s: string) => s.trim()
+    set({ starting: true, fieldErrors: {} })
+    try {
+      const res = await api.startAttempt({
+        slug,
+        language: state.lang!,
+        name: trim(id.name),
+        fatherName: trim(id.fatherName),
+        phone: trim(id.phone),
+        ...(trim(id.backupPhone) ? { backupPhone: trim(id.backupPhone) } : {}),
+        ...(trim(id.email) ? { email: trim(id.email) } : {}),
+      })
+      handleStartResult(res)
+    } catch (err) {
+      if (!disposed) handleStartError(err)
+    }
+  }
+
+  async function resume(c: Credentials) {
+    const info = state.info!
+    const stored = store.loadLang()
+    const lang = stored && info.languages.includes(stored) ? stored : (info.languages[0] ?? null)
+    set({ lang })
+    try {
+      const cur = await api.getCurrentQuestion(c)
+      if (cur.status === 'in_progress') return applyProgress(c, cur)
+      if (cur.status === 'pending' || cur.status === 'approved') {
+        creds = c
+        const res = await api.startAttempt({
+          slug,
+          language: lang!,
+          name: '',
+          fatherName: '',
+          phone: '',
+          ...c,
+        })
+        return handleStartResult(res)
+      }
+      goDone() // submitted, timed_out, void
+    } catch (err) {
+      if (codeOf(err) === 'bad_token') {
+        store.clearAttempt()
+        creds = null
+        return afterNoAttempt()
+      }
+      if (NETWORK_CODES.has(codeOf(err))) return showError('network', 'init')
+      handleStartError(err)
+    }
+  }
+
+  async function init() {
+    stopRunning()
+    set({ ...initialState(), identity: state.identity })
+    try {
+      const info = await api.getQuizPublic(slug)
+      set({ info })
+    } catch (err) {
+      const code = codeOf(err)
+      if (code === 'quiz_not_found' || code === 'not-found') return set({ screen: 'not_found' })
+      return showError('network', 'init')
+    }
+    const c = store.loadAttempt()
+    if (c) return resume(c)
+    afterNoAttempt()
+  }
+
+  async function resync() {
+    if (!creds) return
+    try {
+      const cur = await api.getCurrentQuestion(creds)
+      if (cur.status === 'in_progress') applyProgress(creds, cur)
+      else if (cur.status === 'submitted' || cur.status === 'timed_out' || cur.status === 'void')
+        goDone()
+      else set({ saving: false, saveError: 'generic' })
+    } catch (err) {
+      set({ saving: false, reconnecting: false, saveError: codeOf(err) })
+    }
+  }
+
+  async function saveLoop(
+    req: {
+      attemptId: string
+      attemptToken: string
+      questionIndex: number
+      selectedIndex: number | null
+    },
+    gen: number,
+    n: number,
+  ): Promise<void> {
+    let res
+    try {
+      res = await api.saveAnswer(req)
+    } catch (err) {
+      if (gen !== saveGen) return
+      const code = codeOf(err)
+      if (isRetryableSave(code)) {
+        set({ reconnecting: true })
+        await sleep(retryDelay(n))
+        if (gen !== saveGen) return
+        return saveLoop(req, gen, n + 1)
+      }
+      if (FINISHED_CODES.has(code)) return goDone()
+      if (code === 'not_current_question') return resync()
+      return set({ saving: false, reconnecting: false, saveError: code })
+    }
+    if (gen !== saveGen) return
+    set({ saving: false, reconnecting: false, saveError: null, selected: null })
+    if (res.status === 'last_answered') {
+      set({ screen: 'submit', question: null })
+      return
+    }
+    clock.sync(res.serverNow)
+    armDeadline(res.deadlineAt)
+    set({
+      question: {
+        view: res.question,
+        index: res.questionIndex,
+        count: res.questionCount,
+        deadlineAt: res.deadlineAt,
+      },
+    })
+  }
+
+  async function next() {
+    const s = state
+    if (s.screen !== 'question' || !s.question || s.saving || s.submitting || !creds) return
+    const req = { ...creds, questionIndex: s.question.index, selectedIndex: s.selected }
+    set({ saving: true, saveError: null })
+    await saveLoop(req, ++saveGen, 0)
+  }
+
+  async function submitLoop(c: Credentials, gen: number, n: number): Promise<void> {
+    try {
+      await api.submitAttempt(c)
+    } catch (err) {
+      if (gen !== saveGen) return
+      const code = codeOf(err)
+      if (isRetryableSave(code)) {
+        set({ reconnecting: true })
+        await sleep(retryDelay(n))
+        if (gen !== saveGen) return
+        return submitLoop(c, gen, n + 1)
+      }
+      if (FINISHED_CODES.has(code)) return goDone()
+      return set({ submitting: false, reconnecting: false, saveError: code })
+    }
+    if (gen === saveGen) goDone()
+  }
+
+  async function submit() {
+    if (!creds || state.submitting || (state.screen !== 'question' && state.screen !== 'submit'))
+      return
+    clearTimeout(deadlineTimer)
+    set({ submitting: true, saving: false, reconnecting: false, saveError: null })
+    await submitLoop(creds, ++saveGen, 0)
+  }
+
+  return {
+    state: () => state,
+    subscribe(fn) {
+      listeners.add(fn)
+      return () => void listeners.delete(fn)
+    },
+    clock,
+    init,
+    async retry() {
+      if (errorFrom === 'init') return init()
+      set({ screen: 'identity', errorCode: null })
+    },
+    chooseLanguage(lang) {
+      store.saveLang(lang)
+      set({ lang, screen: 'identity' })
+    },
+    setIdentity(patch) {
+      const fieldErrors = { ...state.fieldErrors }
+      for (const k of Object.keys(patch)) delete fieldErrors[k]
+      set({ identity: { ...state.identity, ...patch }, fieldErrors })
+    },
+    async submitIdentity() {
+      if (state.starting && state.screen !== 'busy') return
+      clearTimeout(busyTimer)
+      busyRetries = 0
+      await startNow()
+    },
+    async checkPending() {
+      if (!creds || state.checking || !state.lang) return
+      set({ checking: true })
+      try {
+        handleStartResult(
+          await api.startAttempt({
+            slug,
+            language: state.lang,
+            name: '',
+            fatherName: '',
+            phone: '',
+            ...creds,
+          }),
+        )
+      } catch (err) {
+        if (disposed) return
+        // still waiting: a busy or failed check just leaves the pending screen to press again
+        if (codeOf(err) === 'rate_limited' || NETWORK_CODES.has(codeOf(err)))
+          set({ checking: false })
+        else handleStartError(err)
+      }
+    },
+    select(index) {
+      if (state.screen === 'question' && !state.saving) set({ selected: index })
+    },
+    next,
+    submit,
+    tabLeave: () => tracker?.leave(),
+    tabBack: () => tracker?.back(),
+    dismissTabWarning: () => set({ tabWarning: false }),
+    dispose() {
+      disposed = true
+      stopRunning()
+      listeners.clear()
+    },
+  }
+}
