@@ -43,6 +43,19 @@ beforeAll(async () => {
       await setDoc(doc(db, `quizzes/${q}/importBatches/b1`), { fileName: 'f.csv', undone: false })
       await setDoc(doc(db, `quizzes/${q}/importBatches/b1/previous/x`), { correctIndex: 0 })
     }
+    for (const q of ['q1', 'q2']) {
+      await setDoc(doc(db, `quizzes/${q}/attempts/a1`), {
+        status: 'in_progress',
+        candidateKey: 'k1',
+        phoneNorm: '923001234567',
+        attemptTokenHash: 'h',
+        questionIds: ['x'],
+        answers: { x: { selectedIndex: 1 } },
+      })
+      await setDoc(doc(db, `quizzes/${q}/phones/923001234567`), { candidateKeys: ['k1'] })
+      await setDoc(doc(db, `quizzes/${q}/windows/w1`), { label: 'Hall', startAt: 1, endAt: 2 })
+    }
+    await setDoc(doc(db, 'rateLimits/start_abc_1'), { count: 1 })
     await setDoc(doc(db, 'admins/owner'), { name: 'Owner', role: 'creator' })
     await setDoc(doc(db, 'admins/owner/mappingPresets/p1'), { name: 'preset' })
     await setDoc(doc(db, 'admins/other'), { name: 'Other', role: 'creator' })
@@ -160,5 +173,61 @@ describe('no client writes at all', () => {
   })
   it.each(attempts)('anonymous cannot %s', async (_label, run) => {
     await assertFails(run(anon()))
+  })
+})
+
+describe('attempt engine paths (Stage D)', () => {
+  const paths = ['attempts/a1', 'candidates/c1', 'phones/923001234567', 'windows/w1']
+  const candidate = () => env.authenticatedContext('some-candidate').firestore()
+
+  it.each(paths)('the owner reads own quizzes/q1/%s', async (p) => {
+    await assertSucceeds(getDoc(doc(owner(), `quizzes/q1/${p}`)))
+  })
+  it('the owner lists own attempts, candidates, phones and windows', async () => {
+    for (const c of ['attempts', 'candidates', 'phones', 'windows']) {
+      await assertSucceeds(getDocs(collection(owner(), `quizzes/q1/${c}`)))
+    }
+    await assertSucceeds(
+      getDocs(
+        query(collection(owner(), 'quizzes/q1/attempts'), where('status', '==', 'in_progress')),
+      ),
+    )
+  })
+  it.each(paths)('another signed-in user cannot read quizzes/q2/%s', async (p) => {
+    await assertFails(getDoc(doc(owner(), `quizzes/q2/${p}`)))
+  })
+  it.each(paths)('candidates (signed in or not) have no access to quizzes/q1/%s', async (p) => {
+    await assertFails(getDoc(doc(candidate(), `quizzes/q1/${p}`)))
+    await assertFails(getDoc(doc(anon(), `quizzes/q1/${p}`)))
+  })
+  it('candidates cannot list attempts, phones or windows either', async () => {
+    for (const c of ['attempts', 'candidates', 'phones', 'windows']) {
+      await assertFails(getDocs(collection(candidate(), `quizzes/q1/${c}`)))
+      await assertFails(getDocs(collection(anon(), `quizzes/q1/${c}`)))
+    }
+  })
+  it.each(paths)('nobody can write quizzes/q1/%s', async (p) => {
+    for (const db of [owner(), candidate(), anon()]) {
+      await assertFails(setDoc(doc(db, `quizzes/q1/${p}`), { a: 1 }))
+      await assertFails(updateDoc(doc(db, `quizzes/q1/${p}`), { a: 1 }))
+      await assertFails(deleteDoc(doc(db, `quizzes/q1/${p}`)))
+    }
+  })
+  it('nobody can write an answer or the attempt status from the client', async () => {
+    for (const db of [owner(), candidate(), anon()]) {
+      await assertFails(updateDoc(doc(db, 'quizzes/q1/attempts/a1'), { status: 'submitted' }))
+      await assertFails(
+        updateDoc(doc(db, 'quizzes/q1/attempts/a1'), { 'answers.x.selectedIndex': 0 }),
+      )
+      await assertFails(setDoc(doc(db, 'quizzes/q1/attempts/new'), { status: 'in_progress' }))
+    }
+  })
+  it('rateLimits are closed to every client', async () => {
+    for (const db of [owner(), candidate(), anon()]) {
+      await assertFails(getDoc(doc(db, 'rateLimits/start_abc_1')))
+      await assertFails(getDocs(collection(db, 'rateLimits')))
+      await assertFails(setDoc(doc(db, 'rateLimits/start_abc_1'), { count: 0 }))
+      await assertFails(deleteDoc(doc(db, 'rateLimits/start_abc_1')))
+    }
   })
 })
