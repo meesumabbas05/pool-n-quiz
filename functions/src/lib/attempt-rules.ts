@@ -1,6 +1,6 @@
 // Pure rules for attempts: tokens, ids, deadlines, time taken, tab-event bookkeeping.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import type { TabEvent } from '@quiz/shared'
+import { isValidQuestionId, type TabEvent } from '@quiz/shared'
 
 /** FR-30: answers arriving up to this long after the deadline are still accepted. */
 export const GRACE_MS = 10_000
@@ -37,7 +37,10 @@ export function parseAttemptId(id: string): { quizId: string } | null {
   if (id.includes('/')) return null
   const dot = id.lastIndexOf('.')
   if (dot <= 0 || dot === id.length - 1) return null
-  return { quizId: id.slice(0, dot) }
+  const quizId = id.slice(0, dot)
+  // Both parts must be usable as Firestore document ids, or the lookup would fail `internal`.
+  if (!isValidQuestionId(quizId) || !isValidQuestionId(id.slice(dot + 1))) return null
+  return { quizId }
 }
 
 /** True when `now` is strictly past deadline + grace. */

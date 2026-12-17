@@ -40,7 +40,19 @@ describe('attempt ids', () => {
     expect(parseAttemptId('my.quiz.AUTOID')).toEqual({ quizId: 'my.quiz' })
   })
   it('rejects ids that cannot name an attempt', () => {
-    for (const bad of ['', 'nodot', '.x', 'x.', 'a/b.c', 'q.a/b']) {
+    for (const bad of [
+      '',
+      'nodot',
+      '.x',
+      'x.',
+      'a/b.c',
+      'q.a/b',
+      '..a', // quiz id '.'
+      '__x__.y', // reserved quiz id
+      'a.__z__', // reserved attempt id
+      'a. b',
+      `${'q'.repeat(101)}.a`,
+    ]) {
       expect(parseAttemptId(bad)).toBeNull()
     }
   })

@@ -39,6 +39,11 @@ describe('bad tokens (D4)', () => {
       { attemptId: s.attemptId, attemptToken: {} },
       { attemptId: s.attemptId, attemptToken: 'x'.repeat(201) },
       { attemptId: 'a/b.c', attemptToken: 't' },
+      // parts Firestore would reject as document ids: bad_token, never internal
+      { attemptId: '..a', attemptToken: 't' },
+      { attemptId: '__x__.y', attemptToken: 't' },
+      { attemptId: 'a.', attemptToken: 't' },
+      { attemptId: `${q.quizId}.__z__`, attemptToken: 't' },
       {},
       null,
       'x',
