@@ -21,23 +21,19 @@ describe('missingFirebaseEnv', () => {
 describe('resolveFirebaseSetup', () => {
   it('production: requires real config and never uses emulators', () => {
     expect(() => resolveFirebaseSetup({}, false)).toThrow(/VITE_FIREBASE_API_KEY/)
-    const s = resolveFirebaseSetup({ ...full, VITE_USE_EMULATORS: 'true' }, false)
+    const s = resolveFirebaseSetup(full, false)
     expect(s.emulators).toBe(false)
     expect(s.config.projectId).toBe('p')
   })
 
-  it('dev: uses emulators with demo config by default', () => {
-    const s = resolveFirebaseSetup({}, true)
+  it('emulator build or dev: uses emulators with demo config by default', () => {
+    const s = resolveFirebaseSetup({ ...full, VITE_FIREBASE_PROJECT_ID: 'demo-quiz' }, true)
     expect(s.emulators).toBe(true)
     expect(s.config.projectId).toBe('demo-quiz')
   })
 
-  it('dev with VITE_USE_EMULATORS=false needs real config', () => {
-    expect(() => resolveFirebaseSetup({ VITE_USE_EMULATORS: 'false' }, true)).toThrow(
-      /VITE_FIREBASE/,
-    )
-    expect(resolveFirebaseSetup({ ...full, VITE_USE_EMULATORS: 'false' }, true).emulators).toBe(
-      false,
-    )
+  it('opting out of emulators needs real config', () => {
+    expect(() => resolveFirebaseSetup({}, true, true)).toThrow(/VITE_FIREBASE/)
+    expect(resolveFirebaseSetup(full, true, true).emulators).toBe(false)
   })
 })

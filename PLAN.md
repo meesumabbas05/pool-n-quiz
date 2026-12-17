@@ -13,6 +13,7 @@ Each **commit** line below is one checkpoint: it builds, its tests pass, and it 
 | `apps/web` | Vite + Preact (+ preact/compat), two lazy route groups: `/q/:slug` (candidate) and `/admin` | Candidate bundle must stay < 300 KB; Preact keeps it ~10× smaller than React |
 | Admin UI libs | Loaded only in `/admin` chunk: `papaparse`, `xlsx` (SheetJS), `qrcode` | Never reach the candidate bundle |
 | Local dev | Firebase Emulator Suite (Auth, Firestore, Functions, Hosting) | Rules + functions tested without a live project |
+| Web build flavours | `pnpm build` = emulator bundle (`vite build --mode emulator`, demo config, for hosting emulator/E2E/k6/size checks); `pnpm build:prod` = production bundle (needs `VITE_FIREBASE_*`, no emulator code; hosting predeploy runs it) | A deploy can never ship an emulator bundle; see `.env.example` |
 | Load test | k6 script against emulators / a staging project | 1,000-concurrent target |
 
 ## Phase 1 — before 12 Rajab

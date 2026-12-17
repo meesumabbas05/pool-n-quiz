@@ -19,27 +19,20 @@ export type FirebaseSetup = {
 }
 
 /**
- * Emulator mode exists only in dev (`dev` = import.meta.env.DEV) and is on there unless
- * VITE_USE_EMULATORS=false. Production always needs the real VITE_FIREBASE_* values and
+ * Emulator mode exists only where `allowed` (import.meta.env.DEV or MODE === 'emulator') and is
+ * on there unless `optOut` (VITE_USE_EMULATORS=false, read by the caller only in those builds so
+ * the variable never reaches a production bundle). Production always needs the real VITE_FIREBASE_* values and
  * throws a clear error otherwise; it never falls back to demo credentials.
  */
-export function resolveFirebaseSetup(env: Env, dev: boolean): FirebaseSetup {
-  const emulators = dev && env.VITE_USE_EMULATORS !== 'false'
-  if (emulators) {
-    return {
-      emulators,
-      config: {
-        apiKey: (env.VITE_FIREBASE_API_KEY as string) || 'demo-key',
-        projectId: (env.VITE_FIREBASE_PROJECT_ID as string) || 'demo-quiz',
-      },
-    }
-  }
+export function resolveFirebaseSetup(env: Env, allowed: boolean, optOut = false): FirebaseSetup {
+  const emulators = allowed && !optOut
   const missing = missingFirebaseEnv(env)
+  // Emulator builds get demo values from .env.development / .env.emulator; they must be present too.
   if (missing.length > 0) {
     throw new Error(`Missing Firebase configuration: set ${missing.join(', ')} (see .env.example).`)
   }
   return {
-    emulators: false,
+    emulators,
     config: {
       apiKey: env.VITE_FIREBASE_API_KEY as string,
       authDomain: env.VITE_FIREBASE_AUTH_DOMAIN as string,

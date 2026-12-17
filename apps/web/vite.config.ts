@@ -4,10 +4,10 @@ import preact from '@preact/preset-vite'
 import { missingFirebaseEnv } from './src/admin/firebase-env.js'
 
 // "source" export condition: resolve @quiz/shared from src (dev, build and tests).
-// envDir: the repo-root .env files (see .env.example) configure the web app too.
+// Env files live in apps/web (.env.development, .env.emulator, your own .env / .env.local).
 export default defineConfig(({ command, mode }) => {
-  if (command === 'build') {
-    const missing = missingFirebaseEnv(loadEnv(mode, '../..', 'VITE_'))
+  if (command === 'build' && mode !== 'emulator') {
+    const missing = missingFirebaseEnv(loadEnv(mode, process.cwd(), 'VITE_'))
     if (missing.length > 0) {
       throw new Error(
         `Production build needs the Firebase web config: set ${missing.join(', ')} (see .env.example).`,
@@ -16,7 +16,6 @@ export default defineConfig(({ command, mode }) => {
   }
   return {
     plugins: [preact()],
-    envDir: '../..',
     resolve: { conditions: [...defaultClientConditions, 'source'] },
     ssr: { resolve: { conditions: ['source'] } },
     test: {

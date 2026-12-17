@@ -12,6 +12,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "build": "pnpm -r build",
+    "build:prod": "pnpm --filter @quiz/shared build && pnpm --filter @quiz/functions build && pnpm --filter @quiz/web build:prod",
     "emulators": "pnpm --filter @quiz/functions build && firebase emulators:start --project demo-quiz"
   },
   "devDependencies": {
