@@ -15,14 +15,25 @@ export function createWakeLock(
 ): WakeLock {
   let wanted = false
   let sentinel: Sentinel | null = null
+  /** The request that is on its way, so a second one is never sent and a late result is not lost. */
+  let inflight: Promise<void> | null = null
 
-  const request = async () => {
-    if (!nav.wakeLock || (sentinel && !sentinel.released)) return
-    try {
-      sentinel = await nav.wakeLock.request('screen')
-    } catch {
-      sentinel = null // refused (battery saver, no permission): the quiz works without it
-    }
+  const request = (): Promise<void> => {
+    if (inflight) return inflight
+    if (!nav.wakeLock || (sentinel && !sentinel.released)) return Promise.resolve()
+    const wakeLock = nav.wakeLock
+    inflight = (async () => {
+      try {
+        const got = await wakeLock.request('screen')
+        if (wanted) sentinel = got
+        else await got.release().catch(() => {}) // released while the request was pending
+      } catch {
+        sentinel = null // refused (battery saver, no permission): the quiz works without it
+      } finally {
+        inflight = null
+      }
+    })()
+    return inflight
   }
   const onVisible = () => {
     if (wanted && doc.visibilityState === 'visible') void request()
@@ -46,6 +57,7 @@ export function createWakeLock(
       } catch {
         // already released
       }
+      await inflight // a pending request is released by its own continuation
     },
   }
 }

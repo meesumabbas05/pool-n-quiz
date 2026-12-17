@@ -69,4 +69,45 @@ describe('screen wake lock (E7.7)', () => {
     )
     await expect(denied.acquire()).resolves.toBeUndefined()
   })
+
+  function deferred() {
+    const sentinel = {
+      released: false,
+      release: vi.fn(async () => void (sentinel.released = true)),
+    }
+    let resolve!: () => void
+    const request = vi.fn(
+      () =>
+        new Promise<typeof sentinel>((res) => {
+          resolve = () => res(sentinel)
+        }),
+    )
+    return { sentinel, request, resolve: () => resolve() }
+  }
+
+  it('a visibility event while the first request is pending does not send a second one', async () => {
+    const d = deferred()
+    const { doc, listeners } = fake()
+    const w = createWakeLock({ wakeLock: { request: d.request } } as never, doc as never)
+    const first = w.acquire()
+    listeners.get('visibilitychange')!()
+    listeners.get('visibilitychange')!()
+    expect(d.request).toHaveBeenCalledTimes(1)
+    d.resolve()
+    await first
+    await w.release()
+    expect(d.sentinel.released).toBe(true)
+  })
+
+  it('release() while a request is pending lets the result go as soon as it arrives', async () => {
+    const d = deferred()
+    const { doc } = fake()
+    const w = createWakeLock({ wakeLock: { request: d.request } } as never, doc as never)
+    const acquiring = w.acquire()
+    const releasing = w.release()
+    d.resolve()
+    await Promise.all([acquiring, releasing])
+    expect(d.sentinel.release).toHaveBeenCalledTimes(1)
+    expect(d.sentinel.released).toBe(true)
+  })
 })
