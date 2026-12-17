@@ -488,6 +488,60 @@ describe('startAttempt: second attempts (step 6)', () => {
   })
 })
 
+describe('startAttempt: rejected pending attempts count (D3 step 6)', () => {
+  const rejected = { status: 'void', rejectedPending: true }
+  const at = (ms: number) => Timestamp.fromMillis(ms)
+
+  it('a rejected pending attempt blocks the identity with pending_rejected, even with its old token', async () => {
+    const q = await seedQuiz()
+    const id = identity()
+    const s = await start(q.slug, id)
+    await setStatus(q.quizId, s.attemptId, rejected)
+    for (const extra of [{}, { attemptId: s.attemptId, attemptToken: s.attemptToken }]) {
+      const r = await callStart(q.slug, id, extra)
+      expect(errorOf(r)).toEqual({
+        status: 'FAILED_PRECONDITION',
+        details: { code: 'pending_rejected' },
+      })
+    }
+    expect((await db().collection(`quizzes/${q.quizId}/attempts`).get()).size).toBe(1)
+  })
+
+  it('a void attempt without rejectedPending still does not count', async () => {
+    const q = await seedQuiz()
+    const id = identity()
+    const s = await start(q.slug, id)
+    await setStatus(q.quizId, s.attemptId, { status: 'void', rejectedPending: false })
+    expect((await callStart(q.slug, id)).error).toBeUndefined()
+  })
+
+  it('an extra attempt lets a rejected candidate start, marked as a redo', async () => {
+    const q = await seedQuiz({ fiqh: 12, seerah: 4 })
+    const id = identity()
+    const s1 = await start(q.slug, id)
+    await setStatus(q.quizId, s1.attemptId, rejected)
+    const key = await keyOf(id)
+    await db().doc(`quizzes/${q.quizId}/candidates/${key}`).update({ extraAttemptsGranted: 1 })
+    const s2 = await start(q.slug, id)
+    expect((await attemptDoc(q.quizId, s2.attemptId))!.isRedo).toBe(true)
+  })
+
+  it('reports the most recent used attempt: rejected last -> pending_rejected, else already_attempted', async () => {
+    const q = await seedQuiz({ fiqh: 12, seerah: 4 })
+    const id = identity()
+    const s1 = await start(q.slug, id)
+    await setStatus(q.quizId, s1.attemptId, { status: 'submitted', submittedAt: at(1_000) })
+    const key = await keyOf(id)
+    await db().doc(`quizzes/${q.quizId}/candidates/${key}`).update({ extraAttemptsGranted: 1 })
+    const s2 = await start(q.slug, id)
+    await setStatus(q.quizId, s2.attemptId, { ...rejected, submittedAt: at(2_000) })
+    expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'pending_rejected' })
+    // now the submitted one is the more recent
+    await setStatus(q.quizId, s1.attemptId, { submittedAt: at(3_000) })
+    expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'already_attempted' })
+  })
+})
+
 describe('startAttempt: names per phone (FR-16, FR-17, Decision 5)', () => {
   it('auto: names up to autoNamesPerPhone go through, the next waits as pending', async () => {
     const q = await seedQuiz({

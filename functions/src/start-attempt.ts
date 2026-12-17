@@ -254,6 +254,15 @@ async function runStart(p: StartParams): Promise<TxResult> {
     const now = Date.now()
     const docs = attemptSnaps.docs.map((d) => ({ ref: d.ref, id: d.id, data: d.data() }))
     let finished = 0
+    // The most recent used attempt (submitted, timed out or a rejected pending one).
+    let lastUsed: { at: number; id: string; rejected: boolean } | null = null
+    const markUsed = (d: { id: string; data: DocumentData }, rejected: boolean) => {
+      finished++
+      const at = usedAt(d.data)
+      if (!lastUsed || at > lastUsed.at || (at === lastUsed.at && d.id > lastUsed.id)) {
+        lastUsed = { at, id: d.id, rejected }
+      }
+    }
     let expiredWritten = false
     let inProgress = false
     const pending: typeof docs = []
@@ -264,9 +273,12 @@ async function runStart(p: StartParams): Promise<TxResult> {
         if (isExpired(d.data, now)) {
           tx.update(d.ref, expirePatch(d.data, p.durationSec))
           expiredWritten = true
-          finished++
+          markUsed(d, false)
         } else inProgress = true
-      } else if (status === 'submitted' || status === 'timed_out') finished++
+      } else if (status === 'submitted' || status === 'timed_out') markUsed(d, false)
+      // A pending attempt the admin rejected still uses up the candidate's attempt, else
+      // the phone (which knows the key) could simply start again. Other void ones never count.
+      else if (status === 'void' && d.data.rejectedPending === true) markUsed(d, true)
       else if (status === 'pending') pending.push(d)
       else if (status === 'approved') approvedDocs.push(d)
     }
@@ -291,7 +303,10 @@ async function runStart(p: StartParams): Promise<TxResult> {
       return refuse('already_attempted', 'This attempt can no longer be started')
     }
     if (!toStart && finished >= 1 + extra) {
-      return refuse('already_attempted', 'This candidate has already attempted this quiz')
+      const rejected = (lastUsed as { rejected: boolean } | null)?.rejected === true
+      return rejected
+        ? refuse('pending_rejected', 'This request was rejected')
+        : refuse('already_attempted', 'This candidate has already attempted this quiz')
     }
 
     const storedKeys = phoneSnap.get('candidateKeys')
@@ -411,6 +426,11 @@ async function runStart(p: StartParams): Promise<TxResult> {
       lang: p.lang,
     }
   })
+}
+
+/** When a used attempt ended (a rejected pending one: when it was decided or created). */
+function usedAt(a: DocumentData): number {
+  return tsMs(a.submittedAt) ?? tsMs(a.decidedAt) ?? tsMs(a.createdAt) ?? 0
 }
 
 /** An attempt document with every field at its initial value (D3). */
