@@ -322,6 +322,32 @@ describe('voidAttempt (F2, Decision 1)', () => {
     expect(await audit(a.quizId, 'attempt_voided')).toHaveLength(1)
   })
 
+  it('refuses to void a pending attempt, so the new name cannot slip past approval', async () => {
+    const q = await seedQuiz({
+      fiqh: 12,
+      seerah: 4,
+      config: {
+        rules: { newNameOnSamePhone: 'approval', autoNamesPerPhone: 3, defaultCountryCode: '92' },
+      },
+    })
+    const first = identity()
+    await start(q.slug, first)
+    const second = identity({ phone: first.phone })
+    const held = await call('startAttempt', { slug: q.slug, ...second })
+    expect(held.result).toMatchObject({ status: 'pending' })
+    const attemptId = (held.result as any).attemptId as string
+
+    const r = await call('voidAttempt', { quizId: q.quizId, attemptId, reason: 'x' }, q.owner.token)
+    expect(errorOf(r)).toEqual({ status: 'FAILED_PRECONDITION', details: { code: 'not_voidable' } })
+    expect((await attemptDoc(q.quizId, attemptId))!.status).toBe('pending')
+    expect(await audit(q.quizId, 'attempt_voided')).toHaveLength(0)
+    // the same person is still held, not started
+    const again = await call('startAttempt', { slug: q.slug, ...second })
+    expect(again.error?.details ?? again.result).toMatchObject(
+      again.error ? { code: 'pending_approval' } : { status: 'pending' },
+    )
+  })
+
   it('needs a non-empty reason of at most 500 characters', async () => {
     const a = await withAttempt('in_progress')
     const t = a.owner.token

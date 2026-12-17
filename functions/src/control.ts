@@ -120,6 +120,11 @@ export const voidAttempt = onCall(async (request) => {
     const attempt = await readAttempt(tx, quizId, data.attemptId)
     // Already void (including a rejected pending one): nothing to change, nothing to audit.
     if (attempt.data.status === 'void') return
+    // A pending attempt has already made its key known to the phone; voiding it would let the
+    // same person start without approval. It must be decided with decidePending instead.
+    if (attempt.data.status === 'pending') {
+      throw fail('failed-precondition', 'not_voidable', 'Use decidePending for a pending attempt')
+    }
     tx.update(attempt.ref, {
       status: 'void',
       voidReason: reason,
