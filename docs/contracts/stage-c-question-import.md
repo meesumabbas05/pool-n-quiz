@@ -69,14 +69,15 @@ Per row, collect **all** errors (a row with any error yields no question). Error
 - Different option counts between enabled languages → `option_count_mismatch` (no field).
 - Two identical options (after cleaning, case-sensitive) in one language → `duplicate_option` (the later option's field).
 - `correct_option` empty → `missing_correct`. Letter/number that points past the last option → `correct_out_of_range`. A value that doesn't fit the chosen format (e.g. `G`, `7`, `x` for letter) → `correct_invalid`. Text format: no option in `correctTextLang` equals the value (after cleaning, case-insensitive) → `correct_text_not_found`.
-- `question_id` must match `^[A-Za-z0-9_.-]{1,100}$` if given → `invalid_id`. The same id on an earlier row in this file → `duplicate_id` on the later row.
+- `question_id` must match `^[A-Za-z0-9_.-]{1,100}$` and must not be `.`, `..` or of the form `__…__` (Firestore reserves these) if given → `invalid_id`. The servers apply the same rule. The same id on an earlier row in this file → `duplicate_id` on the later row.
 - `active`: empty → true; `yes/true/1/y` → true; `no/false/0/n` → false (case-insensitive); anything else → `invalid_active`.
 - `image`: empty → null; otherwise kept as given.
+- Size limits (same as the server's, exported as `QUESTION_LIMITS`): question text over 2000 characters → `text_too_long` (`question_{lang}`), an option over 500 → `option_too_long` (that option's field), image over 1000 → `image_too_long` (image). These rows become problem rows, so a file never fails on the server for a reason the client could have reported.
 
 ```ts
 problemRowsCsv(headers: string[], rows: string[][], problems: RowProblem[]): string
 ```
-CSV text (no BOM, CRLF row ends, RFC 4180 quoting) of the header plus an extra last column `errors`, then each problem row's original cells plus its error codes joined with `; `, in row order.
+CSV text (no BOM, CRLF row ends, RFC 4180 quoting) of the header plus an extra last column `errors`, then each problem row's original cells plus its error codes joined with `; `, in row order. Each row is padded with empty cells to the header's length before the codes are added, so the codes are always in the `errors` column; if a row is longer than the header, the header is extended with empty names first.
 
 ## C2. Functions
 Data: questions are stored at `quizzes/{quizId}/questions/{questionId}` with `{ externalId, categoryId, text, options, correctIndex, image, active, importBatchId: string | null, createdAt, updatedAt }`. `questionId` = `externalId` when given, else a generated id (and `externalId` is then set to that id).
