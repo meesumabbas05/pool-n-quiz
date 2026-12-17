@@ -21,6 +21,22 @@ const fakeEnv = {
   VITE_FIREBASE_APP_ID: 'app',
 }
 
+/** Static import graph of the page's entry script: what a candidate downloads up front. */
+function entryGraph(out: string): string[] {
+  const html = readFileSync(join(out, 'index.html'), 'utf8')
+  const entry = /<script[^>]+src="\/assets\/([^"]+)"/.exec(html)![1]!
+  const seen = new Set<string>()
+  const visit = (file: string) => {
+    if (seen.has(file)) return
+    seen.add(file)
+    const src = readFileSync(join(out, 'assets', file), 'utf8')
+    // static imports only: `import ... from"./x.js"` and `import"./x.js"`; dynamic import("./x") is not matched
+    for (const m of src.matchAll(/(?:\bfrom|\bimport)\s*"\.\/([^"]+\.js)"/g)) visit(m[1]!)
+  }
+  visit(entry)
+  return [...seen]
+}
+
 function build(mode: string | null, env: Record<string, string>) {
   const out = mkdtempSync(join(tmpdir(), 'quiz-web-'))
   outDirs.push(out)
@@ -36,12 +52,39 @@ function build(mode: string | null, env: Record<string, string>) {
   const assets = join(out, 'assets')
   const js =
     r.status === 0 ? readdirSync(assets).map((f) => readFileSync(join(assets, f), 'utf8')) : []
-  return { status: r.status, output: r.stdout + r.stderr, js: js.join('\n') }
+  return { status: r.status, output: r.stdout + r.stderr, js: js.join('\n'), out }
 }
 
 afterAll(() => outDirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 describe('web build modes', () => {
+  it('keeps SheetJS and the import wizard out of the first-load bundle (candidate page)', () => {
+    const r = build('emulator', {})
+    expect(r.status).toBe(0)
+    const assets = join(r.out, 'assets')
+    const all = readdirSync(assets)
+    const sheetjs = all.filter((f) => readFileSync(join(assets, f), 'utf8').includes('!merges'))
+    expect(sheetjs).toHaveLength(1)
+    const graph = entryGraph(r.out)
+    expect(graph.length).toBeGreaterThan(0)
+    // the entry chunk and everything it imports statically carry no SheetJS, no admin code
+    for (const f of graph) {
+      const src = readFileSync(join(assets, f), 'utf8')
+      expect(src).not.toContain('!merges')
+      expect(src).not.toContain('Import questions')
+      expect(src).not.toContain('firebase')
+    }
+    expect(graph).not.toContain(sheetjs[0])
+    // and the admin chunk reaches SheetJS only through a dynamic import
+    const adminChunks = all.filter((f) =>
+      readFileSync(join(assets, f), 'utf8').includes('Import questions'),
+    )
+    expect(adminChunks.length).toBeGreaterThan(0)
+    for (const f of adminChunks) {
+      expect(readFileSync(join(assets, f), 'utf8')).not.toContain('!merges')
+    }
+  }, 60000)
+
   it('emulator mode builds with no env and talks to the emulators', () => {
     const r = build('emulator', {})
     expect(r.status).toBe(0)

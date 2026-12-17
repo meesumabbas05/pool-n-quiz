@@ -68,6 +68,9 @@ export function QuizList({ uid }: { uid: string }) {
               <a href={`/admin/quizzes/${r.id}/edit`} onClick={link}>
                 Edit
               </a>{' '}
+              <a href={`/admin/quizzes/${r.id}/questions`} onClick={link}>
+                Questions
+              </a>{' '}
               <button type="button" onClick={() => duplicate(r)}>
                 Duplicate
               </button>{' '}

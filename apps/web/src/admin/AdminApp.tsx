@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth'
 import { auth } from './firebase.js'
@@ -5,11 +6,16 @@ import { resolveRoute } from './routes.js'
 import { SignIn, SignUp } from './Auth.js'
 import { QuizList } from './QuizList.js'
 import { EditQuiz, NewQuiz } from './QuizEditor.js'
+import { QuestionBank } from './QuestionBank.js'
 import { navigate, usePath } from '../router.js'
+
+// The import wizard (and SheetJS, which it loads on demand) is only fetched on its own route.
+const ImportPage = lazy(() => import('./ImportWizard.js').then((m) => ({ default: m.ImportPage })))
 
 const STYLE = `.error{color:#b00020}.badge{background:#eee;border-radius:4px;padding:0 .4em;font-size:.85em}
 .sum.bad{color:#b00020}.sum.ok{color:#1b6e2d}.note{color:#555}form label{display:block;margin:.4em 0}
-fieldset{margin:1em 0}.category{margin:.3em 0}`
+fieldset{margin:1em 0}.category{margin:.3em 0}.badge.warn{background:#fde7e9;color:#b00020}
+.correct{background:#d6f5dc}table{border-collapse:collapse}td,th{padding:.2em .5em;text-align:start}`
 
 /** Entry point of the lazily loaded /admin chunk. */
 export default function AdminApp() {
@@ -41,6 +47,12 @@ export default function AdminApp() {
       {user && route.page === 'list' && <QuizList uid={user.uid} />}
       {route.page === 'new' && <NewQuiz />}
       {route.page === 'edit' && <EditQuiz quizId={route.quizId} />}
+      {route.page === 'questions' && <QuestionBank quizId={route.quizId} />}
+      {route.page === 'import' && (
+        <Suspense fallback={<p>Loading…</p>}>
+          <ImportPage quizId={route.quizId} />
+        </Suspense>
+      )}
     </main>
   )
 }
