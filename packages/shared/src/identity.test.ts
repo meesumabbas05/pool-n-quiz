@@ -105,6 +105,34 @@ describe('normalizePhone default country code validation (R-A3)', () => {
   })
 })
 
+describe('normalizeName Arabic/Urdu folding (R-A4)', () => {
+  it.each([
+    ['علي', 'علی'], // Arabic yeh vs Farsi yeh
+    ['على', 'علی'], // alef maksura
+    ['كامران', 'کامران'], // Arabic kaf vs keheh
+    ['محـــمد', 'محمد'], // tatweel
+    ['مُحَمَّد', 'محمد'], // harakat
+    ['محمّد', 'محمد'], // shadda
+    ['İbrahim', 'ibrahim'], // dotted capital I
+    ['ہاشم', 'هاشم'], // heh goal vs Arabic heh
+    ['فاطمة', 'فاطمۃ'], // teh marbuta
+    ['أحمد', 'احمد'], // alef hamza above
+    ['إبراهيم', 'ابراہیم'],
+    ['آمنہ', 'امنہ'], // alef madda
+    ['ہۀ', 'ہہ'], // U+06C0
+    ['اَ\u0670', 'ا'], // superscript alef
+  ])('%s matches %s', (a, b) => {
+    expect(normalizeName(a)).toBe(normalizeName(b))
+  })
+  it('produces the canonical Urdu forms', () => {
+    expect(normalizeName('كاره')).toBe('\u06a9\u0627\u0631\u06c1')
+    expect(normalizeName('ي')).toBe('\u06cc')
+  })
+  it('keeps distinct names distinct', () => {
+    expect(normalizeName('علی')).not.toBe(normalizeName('عمر'))
+  })
+})
+
 describe('normalizeName', () => {
   it('lowercases and removes whitespace and punctuation', () => {
     expect(normalizeName('  Muhammad   Ali ')).toBe('muhammadali')

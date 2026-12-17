@@ -61,14 +61,33 @@ function isPlausible(digits: string): boolean {
 }
 
 /**
- * NFKC, lowercase, then drop whitespace, punctuation, symbols and invisible/format
- * characters. Letters, digits and combining marks of any script are kept.
+ * NFKC, lowercase, NFKC again; drop whitespace, punctuation, symbols, invisible/format
+ * characters, combining marks and tatweel; then fold Arabic-keyboard letter variants
+ * to their Urdu forms. Letters and digits of any script are kept.
  */
 export function normalizeName(input: string): string {
-  return input
+  const stripped = input
     .normalize('NFKC')
     .toLowerCase()
-    .replace(/[\p{White_Space}\p{Z}\p{P}\p{S}\p{C}]/gu, '')
+    .normalize('NFKC')
+    .replace(/[\p{White_Space}\p{Z}\p{P}\p{S}\p{C}\p{M}\u0640]/gu, '')
+  return stripped.replace(
+    /[\u064a\u0649\u0643\u0647\u0629\u06c0\u0623\u0625\u0622]/g,
+    (ch) => FOLD[ch]!,
+  )
+}
+
+// Arabic-keyboard variants folded to their Urdu forms.
+const FOLD: Record<string, string> = {
+  '\u064a': '\u06cc', // yeh -> Farsi yeh
+  '\u0649': '\u06cc', // alef maksura -> Farsi yeh
+  '\u0643': '\u06a9', // kaf -> keheh
+  '\u0647': '\u06c1', // heh -> heh goal
+  '\u0629': '\u06c3', // teh marbuta
+  '\u06c0': '\u06c1',
+  '\u0623': '\u0627', // alef variants -> alef
+  '\u0625': '\u0627',
+  '\u0622': '\u0627',
 }
 
 /** Lowercase hex SHA-256 of `${phoneNorm}|${nameNorm}|${fatherNorm}` (UTF-8). */
