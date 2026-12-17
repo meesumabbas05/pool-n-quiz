@@ -1,0 +1,163 @@
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import type { QuizConfig } from '@quiz/shared'
+import { ApiError } from './api-error.js'
+import { QuizForm } from './QuizForm.js'
+import { defaultConfig } from './quiz-form.js'
+
+function filled(over: Partial<QuizConfig> = {}): QuizConfig {
+  return {
+    ...defaultConfig(),
+    title: 'Audition',
+    slug: 'audition',
+    questionsPerAttempt: 4,
+    categories: [
+      { id: 'a', name: 'Fiqh', count: 3 },
+      { id: 'b', name: 'Seerah', count: 1 },
+    ],
+    ...over,
+  }
+}
+
+const save = () => screen.getByRole('button', { name: /save/i }) as HTMLButtonElement
+
+describe('QuizForm category sum indicator', () => {
+  it('shows the sum against the total and enables Save when they match', () => {
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={vi.fn()} />)
+    expect(screen.getByTestId('category-sum').textContent).toMatch(/4 of 4/)
+    expect(save().disabled).toBe(false)
+  })
+
+  it('blocks Save while the counts differ from the total and updates live', () => {
+    render(
+      <QuizForm
+        mode="create"
+        initial={filled({ questionsPerAttempt: 5 })}
+        locked={false}
+        onSave={vi.fn()}
+      />,
+    )
+    expect(screen.getByTestId('category-sum').textContent).toMatch(/4 of 5/)
+    expect(save().disabled).toBe(true)
+    fireEvent.input(screen.getByLabelText('Count for category 2'), { target: { value: '2' } })
+    expect(screen.getByTestId('category-sum').textContent).toMatch(/5 of 5/)
+    expect(save().disabled).toBe(false)
+  })
+
+  it('does not call onSave when blocked', () => {
+    const onSave = vi.fn()
+    render(
+      <QuizForm
+        mode="create"
+        initial={filled({ questionsPerAttempt: 9 })}
+        locked={false}
+        onSave={onSave}
+      />,
+    )
+    fireEvent.submit(save().closest('form')!)
+    expect(onSave).not.toHaveBeenCalled()
+  })
+})
+
+describe('QuizForm saving and server errors', () => {
+  it('passes the edited config to onSave', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.input(screen.getByLabelText('Title'), { target: { value: 'New title' } })
+    fireEvent.click(save())
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0]![0]).toMatchObject({ title: 'New title', slug: 'audition' })
+  })
+
+  it('shows validation_failed errors next to the matching fields', async () => {
+    const onSave = vi.fn().mockRejectedValue(
+      new ApiError('validation_failed', [
+        { field: 'title', code: 'title_required' },
+        { field: 'categories[1].name', code: 'category_name_required' },
+        { field: 'rules.defaultCountryCode', code: 'country_code_invalid' },
+      ]),
+    )
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.click(save())
+    expect(await screen.findByText('Enter a title.')).toBeTruthy()
+    const titleErr = screen.getByText('Enter a title.')
+    expect(titleErr.closest('[data-field="title"]')).toBeTruthy()
+    expect(
+      screen.getByText('Enter a category name.').closest('[data-field="categories[1].name"]'),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(/Digits only/).closest('[data-field="rules.defaultCountryCode"]'),
+    ).toBeTruthy()
+  })
+
+  it('shows slug_taken next to the slug field', async () => {
+    const onSave = vi.fn().mockRejectedValue(new ApiError('slug_taken'))
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.click(save())
+    const msg = await screen.findByText(/already used/)
+    expect(msg.closest('[data-field="slug"]')).toBeTruthy()
+  })
+
+  it('lists locked fields reported by the server', async () => {
+    const onSave = vi.fn().mockRejectedValue(new ApiError('locked_fields', [], ['durationSec']))
+    render(<QuizForm mode="edit" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.click(save())
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(/locked/i)
+    expect(alert.textContent).toMatch(/Duration/)
+  })
+
+  it('shows a generic message for unexpected failures', async () => {
+    const onSave = vi.fn().mockRejectedValue(new Error('boom'))
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.click(save())
+    expect((await screen.findByRole('alert')).textContent).toMatch(/could not save/i)
+  })
+})
+
+describe('QuizForm locked quizzes', () => {
+  it('makes scoring and count fields read-only with a note, but not negative marking', () => {
+    render(<QuizForm mode="edit" initial={filled()} locked={true} onSave={vi.fn()} />)
+    expect(screen.getByText(/locked because/i)).toBeTruthy()
+    for (const label of ['Duration (minutes)', 'Questions per candidate', 'Marks per question']) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).readOnly).toBe(true)
+    }
+    expect((screen.getByLabelText('Count for category 1') as HTMLInputElement).readOnly).toBe(true)
+    expect((screen.getByLabelText('Name for category 1') as HTMLInputElement).readOnly).toBe(true)
+    expect(screen.queryByRole('button', { name: /add category/i })).toBeNull()
+    expect((screen.getByLabelText('Negative marking') as HTMLInputElement).disabled).toBe(false)
+    expect((screen.getByLabelText('Title') as HTMLInputElement).readOnly).toBe(false)
+  })
+
+  it('keeps the slug read-only when editing', () => {
+    render(<QuizForm mode="edit" initial={filled()} locked={false} onSave={vi.fn()} />)
+    expect((screen.getByLabelText('Link name (slug)') as HTMLInputElement).readOnly).toBe(true)
+  })
+})
+
+describe('QuizForm settings', () => {
+  it('shows tab warning text only for enabled languages', () => {
+    render(
+      <QuizForm
+        mode="create"
+        initial={filled({ languages: ['ur', 'en'] })}
+        locked={false}
+        onSave={vi.fn()}
+      />,
+    )
+    expect(screen.getByLabelText('Tab warning text (Urdu)')).toBeTruthy()
+    expect(screen.getByLabelText('Tab warning text (English)')).toBeTruthy()
+    expect(screen.queryByLabelText('Tab warning text (Roman Urdu)')).toBeNull()
+  })
+
+  it('disables the penalty input while negative marking is off', () => {
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={vi.fn()} />)
+    expect((screen.getByLabelText('Penalty per wrong answer') as HTMLInputElement).disabled).toBe(
+      true,
+    )
+    fireEvent.click(screen.getByLabelText('Negative marking'))
+    expect((screen.getByLabelText('Penalty per wrong answer') as HTMLInputElement).disabled).toBe(
+      false,
+    )
+  })
+})

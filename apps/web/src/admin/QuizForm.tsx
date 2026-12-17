@@ -1,0 +1,386 @@
+import { useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
+import type { Lang, QuizConfig } from '@quiz/shared'
+import { toApiError } from './api-error.js'
+import {
+  categorySum,
+  FIELD_LABELS,
+  messageFor,
+  newCategoryId,
+  sumMatches,
+  type FieldError,
+} from './quiz-form.js'
+
+type Props = {
+  mode: 'create' | 'edit'
+  initial: QuizConfig
+  /** True once the quiz has started: scoring and count fields become read-only. */
+  locked: boolean
+  onSave: (config: QuizConfig) => Promise<void>
+}
+
+const LANGS: { id: Lang; label: string }[] = [
+  { id: 'ur', label: 'Urdu' },
+  { id: 'en', label: 'English' },
+  { id: 'ro', label: 'Roman Urdu' },
+]
+
+/** Number text box that keeps what the user typed ("0.") while reporting the parsed value. */
+function NumberInput(props: {
+  label: string
+  value: number
+  onChange: (n: number) => void
+  readOnly?: boolean
+  disabled?: boolean
+  step?: string
+}) {
+  const [text, setText] = useState(Number.isNaN(props.value) ? '' : String(props.value))
+  // Re-sync when the parent changes the value to something the text no longer represents.
+  const parsed = text.trim() === '' ? NaN : Number(text)
+  const shown =
+    Object.is(parsed, props.value) || parsed === props.value ? text : String(props.value)
+  return (
+    <input
+      type="number"
+      aria-label={props.label}
+      step={props.step ?? 'any'}
+      value={Number.isNaN(props.value) && text.trim() === '' ? '' : shown}
+      readOnly={props.readOnly}
+      disabled={props.disabled}
+      onInput={(e) => {
+        const t = (e.currentTarget as HTMLInputElement).value
+        setText(t)
+        props.onChange(t.trim() === '' ? NaN : Number(t))
+      }}
+    />
+  )
+}
+
+export function QuizForm({ mode, initial, locked, onSave }: Props) {
+  const [config, setConfig] = useState<QuizConfig>(initial)
+  const [errors, setErrors] = useState<FieldError[]>([])
+  const [banner, setBanner] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  const patch = (p: Partial<QuizConfig>) => setConfig((c) => ({ ...c, ...p }))
+  const sum = categorySum(config.categories)
+  const matches = sumMatches(config)
+  const frozen = locked
+
+  const errs = (field: string) =>
+    errors
+      .filter((e) => e.field === field)
+      .map((e) => (
+        <p class="error" data-field={field} key={e.code}>
+          {messageFor(e.code)}
+        </p>
+      ))
+
+  async function submit(e: Event) {
+    e.preventDefault()
+    if (!matches || saving) return
+    setErrors([])
+    setBanner(null)
+    setSaved(false)
+    setSaving(true)
+    try {
+      await onSave(config)
+      setSaved(true)
+    } catch (err) {
+      const api = toApiError(err)
+      if (api.code === 'validation_failed') {
+        setErrors(api.errors)
+        setBanner('Some fields need fixing.')
+      } else if (api.code === 'slug_taken') {
+        setErrors([{ field: 'slug', code: 'slug_taken' }])
+      } else if (api.code === 'locked_fields') {
+        const names = api.fields.map((f) => FIELD_LABELS[f] ?? f).join(', ')
+        setBanner(`These fields are locked because attempts have started: ${names}.`)
+      } else if (api.code === 'unknown' || api.code === 'internal') {
+        setBanner('Could not save. Check your connection and try again.')
+      } else {
+        setBanner(`Could not save (${api.code}).`)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const field = (label: string, input: ComponentChildren, errorField?: string) => (
+    <div class="field">
+      <label>
+        <span>{label}</span> {input}
+      </label>
+      {errorField && errs(errorField)}
+    </div>
+  )
+
+  return (
+    <form onSubmit={submit} noValidate>
+      {frozen && (
+        <p class="note">
+          Duration, question counts, categories and marks are locked because attempts have started.
+          Negative marking can still change.
+        </p>
+      )}
+
+      <fieldset>
+        <legend>Basics</legend>
+        {field(
+          'Title',
+          <input value={config.title} onInput={(e) => patch({ title: e.currentTarget.value })} />,
+          'title',
+        )}
+        {field(
+          'Link name (slug)',
+          <input
+            value={config.slug}
+            readOnly={mode === 'edit'}
+            onInput={(e) => patch({ slug: e.currentTarget.value })}
+          />,
+          'slug',
+        )}
+        {mode === 'edit' ? (
+          <p class="note">The quiz link never changes after creation.</p>
+        ) : (
+          <p class="note">The quiz will be available at /q/{config.slug || 'your-link-name'}.</p>
+        )}
+        {field(
+          'Duration (minutes)',
+          <NumberInput
+            label="Duration (minutes)"
+            value={config.durationSec / 60}
+            readOnly={frozen}
+            onChange={(m) => patch({ durationSec: Math.round(m * 60) })}
+          />,
+          'durationSec',
+        )}
+        {field(
+          'Questions per candidate',
+          <NumberInput
+            label="Questions per candidate"
+            value={config.questionsPerAttempt}
+            readOnly={frozen}
+            onChange={(n) => patch({ questionsPerAttempt: n })}
+          />,
+          'questionsPerAttempt',
+        )}
+      </fieldset>
+
+      <fieldset>
+        <legend>Languages</legend>
+        {LANGS.map((l) => (
+          <label key={l.id}>
+            <input
+              type="checkbox"
+              checked={config.languages.includes(l.id)}
+              onChange={(e) =>
+                patch({
+                  languages: LANGS.map((x) => x.id).filter((id) =>
+                    id === l.id ? e.currentTarget.checked : config.languages.includes(id),
+                  ),
+                })
+              }
+            />{' '}
+            {l.label}
+          </label>
+        ))}
+        {errs('languages')}
+      </fieldset>
+
+      <fieldset>
+        <legend>Categories</legend>
+        {config.categories.map((c, i) => (
+          <div class="category" key={c.id}>
+            <input
+              aria-label={`Name for category ${i + 1}`}
+              placeholder="Category name"
+              value={c.name}
+              readOnly={frozen}
+              onInput={(e) => {
+                const name = e.currentTarget.value
+                patch({
+                  categories: config.categories.map((x, j) => (j === i ? { ...x, name } : x)),
+                })
+              }}
+            />
+            <NumberInput
+              label={`Count for category ${i + 1}`}
+              value={c.count}
+              readOnly={frozen}
+              step="1"
+              onChange={(count) =>
+                patch({
+                  categories: config.categories.map((x, j) => (j === i ? { ...x, count } : x)),
+                })
+              }
+            />
+            {!frozen && (
+              <button
+                type="button"
+                aria-label={`Remove category ${i + 1}`}
+                onClick={() => patch({ categories: config.categories.filter((_, j) => j !== i) })}
+              >
+                Remove
+              </button>
+            )}
+            {errs(`categories[${i}].name`)}
+            {errs(`categories[${i}].count`)}
+            {errs(`categories[${i}].id`)}
+          </div>
+        ))}
+        {!frozen && (
+          <button
+            type="button"
+            onClick={() =>
+              patch({
+                categories: [...config.categories, { id: newCategoryId(), name: '', count: 1 }],
+              })
+            }
+          >
+            Add category
+          </button>
+        )}
+        <p data-testid="category-sum" class={matches ? 'sum ok' : 'sum bad'}>
+          Categories total: {Number.isNaN(sum) ? '?' : sum} of{' '}
+          {Number.isNaN(config.questionsPerAttempt) ? '?' : config.questionsPerAttempt}
+          {matches ? ' — matches' : ' — must be equal to save'}
+        </p>
+        {errs('categories')}
+      </fieldset>
+
+      <fieldset>
+        <legend>Rules and scoring</legend>
+        {field(
+          'New name on the same phone',
+          <select
+            value={config.rules.newNameOnSamePhone}
+            onChange={(e) =>
+              patch({
+                rules: {
+                  ...config.rules,
+                  newNameOnSamePhone: e.currentTarget.value as 'auto' | 'approval',
+                },
+              })
+            }
+          >
+            <option value="auto">Allow automatically</option>
+            <option value="approval">Hold for approval</option>
+          </select>,
+        )}
+        {field(
+          'Names per phone allowed automatically',
+          <NumberInput
+            label="Names per phone allowed automatically"
+            value={config.rules.autoNamesPerPhone}
+            step="1"
+            onChange={(n) => patch({ rules: { ...config.rules, autoNamesPerPhone: n } })}
+          />,
+          'rules.autoNamesPerPhone',
+        )}
+        {field(
+          'Default country code',
+          <input
+            value={config.rules.defaultCountryCode}
+            onInput={(e) =>
+              patch({ rules: { ...config.rules, defaultCountryCode: e.currentTarget.value } })
+            }
+          />,
+          'rules.defaultCountryCode',
+        )}
+        {field(
+          'Marks per question',
+          <NumberInput
+            label="Marks per question"
+            value={config.marksPerQuestion}
+            readOnly={frozen}
+            onChange={(n) => patch({ marksPerQuestion: n })}
+          />,
+          'marksPerQuestion',
+        )}
+        <div class="field">
+          <label>
+            <input
+              type="checkbox"
+              aria-label="Negative marking"
+              checked={config.negativeMarking.enabled}
+              onChange={(e) =>
+                patch({
+                  negativeMarking: { ...config.negativeMarking, enabled: e.currentTarget.checked },
+                })
+              }
+            />{' '}
+            Negative marking
+          </label>
+        </div>
+        {field(
+          'Penalty per wrong answer',
+          <NumberInput
+            label="Penalty per wrong answer"
+            value={config.negativeMarking.penalty}
+            disabled={!config.negativeMarking.enabled}
+            onChange={(n) => patch({ negativeMarking: { ...config.negativeMarking, penalty: n } })}
+          />,
+          'negativeMarking.penalty',
+        )}
+        <div class="field">
+          <label>
+            <input
+              type="checkbox"
+              aria-label="Shuffle options"
+              checked={config.display.shuffleOptions}
+              onChange={(e) =>
+                patch({ display: { ...config.display, shuffleOptions: e.currentTarget.checked } })
+              }
+            />{' '}
+            Shuffle options
+          </label>
+        </div>
+        {field(
+          'Auto-submit after tab switches (0 = off)',
+          <NumberInput
+            label="Auto-submit after tab switches (0 = off)"
+            value={config.display.autoSubmitAfterSwitches}
+            step="1"
+            onChange={(n) => patch({ display: { ...config.display, autoSubmitAfterSwitches: n } })}
+          />,
+          'display.autoSubmitAfterSwitches',
+        )}
+        {LANGS.filter((l) => config.languages.includes(l.id)).map((l) => (
+          <div class="field" key={l.id}>
+            <label>
+              <span>Tab warning text ({l.label})</span>{' '}
+              <textarea
+                aria-label={`Tab warning text (${l.label})`}
+                dir={l.id === 'ur' ? 'rtl' : 'ltr'}
+                value={config.display.tabWarningText[l.id] ?? ''}
+                onInput={(e) =>
+                  patch({
+                    display: {
+                      ...config.display,
+                      tabWarningText: {
+                        ...config.display.tabWarningText,
+                        [l.id]: e.currentTarget.value,
+                      },
+                    },
+                  })
+                }
+              />
+            </label>
+          </div>
+        ))}
+      </fieldset>
+
+      {banner && (
+        <p role="alert" class="error">
+          {banner}
+        </p>
+      )}
+      {saved && <p role="status">Saved.</p>}
+      <button type="submit" disabled={!matches || saving}>
+        {saving ? 'Saving…' : 'Save'}
+      </button>
+    </form>
+  )
+}
