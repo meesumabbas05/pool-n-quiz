@@ -103,6 +103,24 @@ export function countInTx(tx: Transaction, snap: DocumentSnapshot, limit: number
   })
 }
 
+/**
+ * saveAnswer / logTabEvent: the per-attempt counter lives on the attempt document itself
+ * (`rateMinute`, `rateCount`), so it costs no extra read or write. Returns the fields to
+ * merge into the attempt's write for this request; over the limit it throws without
+ * writing.
+ */
+export function attemptRatePatch(
+  a: Record<string, unknown>,
+  limit: number,
+  now: number,
+): { rateMinute: number; rateCount: number } {
+  const minute = Math.floor(now / WINDOW_MS)
+  const stored = a.rateMinute === minute ? a.rateCount : 0
+  const next = nextCount(stored, limit)
+  if (next === null) throw tooMany()
+  return { rateMinute: minute, rateCount: next }
+}
+
 type StartLimitOptions = {
   limit?: number
   shards?: number

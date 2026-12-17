@@ -13,7 +13,7 @@ import { candidateOptions } from './lib/candidate-options.js'
 import { dataObject, fail, validationFailed, type FieldError } from './lib/errors.js'
 import { expireAttempt, expirePatch, isExpired, tsMs } from './lib/expiry.js'
 import { db } from './lib/firebase.js'
-import { answerLimit, bucketId, countInTx, rateRef } from './lib/rate-limit.js'
+import { answerLimit, attemptRatePatch } from './lib/rate-limit.js'
 import { currentView } from './start-attempt.js'
 
 const badToken = () => fail('permission-denied', 'bad_token', 'Invalid attempt token')
@@ -75,21 +75,24 @@ export const saveAnswer = onCall(candidateOptions(), async (request) => {
   const { questionIndex, selectedIndex } = data
   const ref = attemptRef(auth)
 
-  // One attempt read and one attempt write (plus the rate-limit counter), nothing else.
+  // One attempt read and one attempt write (the rate counter rides on the attempt doc).
   const outcome = await db().runTransaction(async (tx): Promise<SaveOutcome> => {
     const now = Date.now()
-    const rate = rateRef(bucketId('answer', auth.attemptId, now))
-    const [snap, rateSnap] = await tx.getAll(ref, rate)
-    const a = snap!.data()
+    const a = (await tx.get(ref)).data()
     if (!a || !tokenMatches(a.attemptTokenHash, auth.token)) throw badToken()
     if (a.status !== 'in_progress') throw attemptFinished()
     // From here on every request is counted, including the ones refused below.
-    countInTx(tx, rateSnap!, answerLimit(), now)
-    const refuse = (code: string, detail: 'invalid-argument' | 'failed-precondition') =>
-      ({ kind: 'error', error: fail(detail, code, code) }) as SaveOutcome
+    const rate = attemptRatePatch(a, answerLimit(), now)
+    const refuse = (code: string, detail: 'invalid-argument' | 'failed-precondition') => {
+      tx.update(ref, rate)
+      return { kind: 'error', error: fail(detail, code, code) } as SaveOutcome
+    }
 
     if (isExpired(a, now)) {
-      tx.update(ref, expirePatch(a, typeof a.durationSec === 'number' ? a.durationSec : 0))
+      tx.update(ref, {
+        ...expirePatch(a, typeof a.durationSec === 'number' ? a.durationSec : 0),
+        ...rate,
+      })
       return { kind: 'deadline' }
     }
     const ids: string[] = Array.isArray(a.questionIds) ? a.questionIds : []
@@ -106,6 +109,10 @@ export const saveAnswer = onCall(candidateOptions(), async (request) => {
         { selectedIndex: canon, answeredAt: Timestamp.fromMillis(now) },
         'currentIndex',
         cur + 1,
+        'rateMinute',
+        rate.rateMinute,
+        'rateCount',
+        rate.rateCount,
       )
       return { kind: 'saved', a, next: cur + 1 }
     }
@@ -115,7 +122,10 @@ export const saveAnswer = onCall(candidateOptions(), async (request) => {
       const canon = canonicalIndex(a.optionOrder?.[prev] ?? [], selectedIndex)
       if (canon === 'invalid') return refuse('selected_invalid', 'invalid-argument')
       const stored = a.answers?.[prev]
-      if (stored && stored.selectedIndex === canon) return { kind: 'saved', a, next: cur }
+      if (stored && stored.selectedIndex === canon) {
+        tx.update(ref, rate)
+        return { kind: 'saved', a, next: cur }
+      }
     }
     return refuse('not_current_question', 'failed-precondition')
   })
@@ -185,12 +195,11 @@ export const logTabEvent = onCall(candidateOptions(), async (request) => {
   const quizRef = db().doc(`quizzes/${auth.quizId}`)
   const outcome = await db().runTransaction(async (tx): Promise<TabOutcome> => {
     const now = Date.now()
-    const rate = rateRef(bucketId('answer', auth.attemptId, now))
-    const [snap, quizSnap, rateSnap] = await tx.getAll(ref, quizRef, rate)
+    const [snap, quizSnap] = await tx.getAll(ref, quizRef)
     const a = snap!.data()
     if (!a || !tokenMatches(a.attemptTokenHash, auth.token)) throw badToken()
     if (a.status !== 'in_progress') throw attemptFinished()
-    countInTx(tx, rateSnap!, answerLimit(), now)
+    const rate = attemptRatePatch(a, answerLimit(), now)
     const duration =
       typeof a.durationSec === 'number'
         ? a.durationSec
@@ -198,7 +207,7 @@ export const logTabEvent = onCall(candidateOptions(), async (request) => {
           ? (quizSnap!.get('durationSec') as number)
           : 0
     if (isExpired(a, now)) {
-      tx.update(ref, expirePatch(a, duration))
+      tx.update(ref, { ...expirePatch(a, duration), ...rate })
       return { kind: 'finished' }
     }
 
@@ -214,6 +223,7 @@ export const logTabEvent = onCall(candidateOptions(), async (request) => {
     const limit = (quizSnap!.get('display.autoSubmitAfterSwitches') ?? 0) as unknown
     const auto = typeof limit === 'number' && limit > 0 && state.tabSwitchCount >= limit
     tx.update(ref, {
+      ...rate,
       ...(state.tabEvents.length !== (a.tabEvents?.length ?? 0)
         ? { tabEvents: state.tabEvents }
         : {}),

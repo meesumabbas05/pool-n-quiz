@@ -289,6 +289,14 @@ describe('saveAnswer (D4, Decision 7)', () => {
     await call('saveAnswer', { ...creds(s), questionIndex: 0, selectedIndex: 0 })
     await call('saveAnswer', { ...creds(s), questionIndex: 1, selectedIndex: 0 })
     expect(await times()).toEqual(before)
+    // the per-attempt counter is on the attempt doc, not a rateLimits doc (D5)
+    const answerBuckets = (await db().collection('rateLimits').get()).docs.filter((d) =>
+      d.id.startsWith('answer_'),
+    )
+    expect(answerBuckets).toEqual([])
+    const attempt = (await attemptDoc(q.quizId, s.attemptId))!
+    expect(attempt.rateCount).toBe(2)
+    expect(attempt.rateMinute).toBe(Math.floor(Date.now() / 60_000))
   })
 
   it('serves a question whose text changed within the cache window from the cache', async () => {
@@ -488,34 +496,40 @@ describe('rate limits (D5)', () => {
   const minute = () => Math.floor(Date.now() / 60_000)
 
   it('saveAnswer and logTabEvent share a per-attempt budget; over it is rate_limited', async () => {
-    const { s } = await begin()
+    const { q, s } = await begin()
     // use the budget up for this minute and the next, whichever the call lands in
-    for (const m of [minute(), minute() + 1]) {
-      await db()
-        .doc(`rateLimits/answer_${s.attemptId}_${m}`)
-        .set({ count: 120, expireAt: Timestamp.fromMillis(Date.now() + 3_600_000) })
-    }
+    const full = async (m: number) => patch(q, s, { rateMinute: m, rateCount: 120 })
+    await full(minute())
     const save = await call('saveAnswer', { ...creds(s), questionIndex: 0, selectedIndex: 0 })
     expect(errorOf(save)).toEqual({
       status: 'RESOURCE_EXHAUSTED',
       details: { code: 'rate_limited' },
     })
+    await full(minute())
     const tab = await call('logTabEvent', { ...creds(s), leftAt: 1, returnedAt: 2 })
     expect(tab.error?.details).toEqual({ code: 'rate_limited' })
     // refused calls change nothing and do not push the counter past the limit
-    const doc = await db().doc(`rateLimits/answer_${s.attemptId}_${minute()}`).get()
-    expect(doc.get('count')).toBeLessThanOrEqual(120)
+    const a = (await attemptDoc(q.quizId, s.attemptId))!
+    expect(a.rateCount).toBeLessThanOrEqual(120)
+    expect(a.currentIndex).toBe(0)
+    expect(a.tabSwitchCount).toBe(0)
   })
 
-  it('counts each accepted call on a Firestore document with an expiry', async () => {
-    const { s } = await begin()
+  it('a new minute restarts the per-attempt count', async () => {
+    const { q, s } = await begin()
+    await patch(q, s, { rateMinute: minute() - 1, rateCount: 120 })
+    const r = await call('saveAnswer', { ...creds(s), questionIndex: 0, selectedIndex: 0 })
+    expect(r.error).toBeUndefined()
+    expect((await attemptDoc(q.quizId, s.attemptId))!.rateCount).toBe(1)
+  })
+
+  it('counts each accepted call on the attempt document', async () => {
+    const { q, s } = await begin()
     await call('saveAnswer', { ...creds(s), questionIndex: 0, selectedIndex: 0 })
     await call('logTabEvent', { ...creds(s), leftAt: 1, returnedAt: 2 })
-    const docs = (await db().collection('rateLimits').get()).docs.filter((d) =>
-      d.id.startsWith(`answer_${s.attemptId}_`),
-    )
-    expect(docs.reduce((n, d) => n + d.get('count'), 0)).toBe(2)
-    expect(docs[0]!.get('expireAt').toMillis()).toBeGreaterThan(Date.now())
+    const a = (await attemptDoc(q.quizId, s.attemptId))!
+    expect(a.rateCount).toBe(2)
+    expect(a.rateMinute).toBe(minute())
   })
 
   it('startAttempt is limited per client IP (hashed): over the limit is rate_limited', async () => {

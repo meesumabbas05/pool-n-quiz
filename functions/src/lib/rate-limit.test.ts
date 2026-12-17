@@ -8,6 +8,7 @@ import {
   clientIp,
   hashIp,
   SHARDS_DEFAULT,
+  attemptRatePatch,
   limitFromEnv,
   limitStart,
   perShardLimit,
@@ -163,5 +164,25 @@ describe('limitStart', () => {
         },
       }),
     ).rejects.toBe(e)
+  })
+})
+
+describe('attemptRatePatch', () => {
+  it('counts within a minute and restarts in the next', () => {
+    expect(attemptRatePatch({}, 3, 0)).toEqual({ rateMinute: 0, rateCount: 1 })
+    expect(attemptRatePatch({ rateMinute: 0, rateCount: 2 }, 3, 59_999)).toEqual({
+      rateMinute: 0,
+      rateCount: 3,
+    })
+    expect(attemptRatePatch({ rateMinute: 0, rateCount: 3 }, 3, 60_000)).toEqual({
+      rateMinute: 1,
+      rateCount: 1,
+    })
+  })
+  it('throws rate_limited at the limit and ignores odd stored values', () => {
+    expect(() => attemptRatePatch({ rateMinute: 0, rateCount: 3 }, 3, 1)).toThrow(
+      expect.objectContaining({ code: 'resource-exhausted', details: { code: 'rate_limited' } }),
+    )
+    expect(attemptRatePatch({ rateMinute: 0, rateCount: 'x' }, 3, 1).rateCount).toBe(1)
   })
 })
