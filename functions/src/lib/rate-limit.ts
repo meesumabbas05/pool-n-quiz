@@ -1,7 +1,7 @@
 // D5: Firestore-backed fixed-window rate limits (one document per subject per minute).
-import { createHash } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
 import { Timestamp, type DocumentSnapshot, type Transaction } from 'firebase-admin/firestore'
-import type { CallableRequest } from 'firebase-functions/v2/https'
+import { HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
 import { fail } from './errors.js'
 import { db } from './firebase.js'
 
@@ -21,6 +21,13 @@ export function limitFromEnv(env: Env, name: string, fallback: number): number {
   return n >= 1 ? n : fallback
 }
 
+export const SHARDS_DEFAULT = 10
+export const shardCount = (env: Env = process.env) =>
+  limitFromEnv(env, 'RATE_LIMIT_SHARDS', SHARDS_DEFAULT)
+
+/** Each shard's share of the limit, rounded up so the shards together never allow less. */
+export const perShardLimit = (limit: number, shards: number) => Math.ceil(limit / shards)
+
 export const startLimit = (env: Env = process.env) =>
   limitFromEnv(env, 'START_RATE_LIMIT_PER_MIN', START_LIMIT_DEFAULT)
 export const answerLimit = (env: Env = process.env) =>
@@ -28,6 +35,16 @@ export const answerLimit = (env: Env = process.env) =>
 
 export function bucketId(kind: 'start' | 'answer', subject: string, now: number): string {
   return `${kind}_${subject}_${Math.floor(now / WINDOW_MS)}`
+}
+
+/** One shard of a subject's per-minute counter: `<bucketId>_<shard>`. */
+export function shardBucketId(
+  kind: 'start' | 'answer',
+  subject: string,
+  now: number,
+  shard: number,
+): string {
+  return `${bucketId(kind, subject, now)}_${shard}`
 }
 
 /** The count after one more request, or null when the limit is already used up. */
@@ -86,12 +103,35 @@ export function countInTx(tx: Transaction, snap: DocumentSnapshot, limit: number
   })
 }
 
-/** startAttempt: one count per request against the caller's IP (hashed). */
+type StartLimitOptions = {
+  limit?: number
+  shards?: number
+  /** A random shard index in [0, shards); injectable for tests. */
+  pick?: (shards: number) => number
+  runTransaction?: (fn: (tx: Transaction) => Promise<void>) => Promise<void>
+}
+
+/**
+ * startAttempt: one count per request against the caller's IP (hashed). The counter is
+ * split into N shard documents per minute; a request counts on one random shard against
+ * ceil(limit / N), so a venue's burst spreads over N documents. A limiter that fails for
+ * any reason other than the limit itself (contention, ABORTED) answers rate_limited, never
+ * internal.
+ */
 export async function limitStart(
   request: CallableRequest<unknown>,
   now: number,
-  limit: number = startLimit(),
+  opts: StartLimitOptions = {},
 ): Promise<void> {
-  const ref = rateRef(bucketId('start', hashIp(clientIp(request.rawRequest)), now))
-  await db().runTransaction(async (tx) => countInTx(tx, await tx.get(ref), limit, now))
+  const shards = opts.shards ?? shardCount()
+  const limit = perShardLimit(opts.limit ?? startLimit(), shards)
+  const shard = (opts.pick ?? ((n: number) => randomInt(0, n)))(shards)
+  const ref = rateRef(shardBucketId('start', hashIp(clientIp(request.rawRequest)), now, shard))
+  const run = opts.runTransaction ?? ((fn) => db().runTransaction(fn))
+  try {
+    await run(async (tx) => countInTx(tx, await tx.get(ref), limit, now))
+  } catch (e) {
+    if (e instanceof HttpsError) throw e
+    throw tooMany()
+  }
 }

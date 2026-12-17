@@ -526,12 +526,15 @@ describe('rate limits (D5)', () => {
     )
     expect(buckets).toHaveLength(1)
     // the id carries a hash, not the address
-    expect(buckets[0]!.id).toMatch(/^start_[0-9a-f]{32}_\d+$/)
+    expect(buckets[0]!.id).toMatch(/^start_[0-9a-f]{32}_\d+_\d+$/)
+    const prefix = buckets[0]!.id.replace(/_\d+_\d+$/, '')
+    // fill every shard (300 / 10 = 30 each) for this minute and the next
     for (const m of [minute(), minute() + 1]) {
-      const id = buckets[0]!.id.replace(/_\d+$/, `_${m}`)
-      await db()
-        .doc(`rateLimits/${id}`)
-        .set({ count: 300, expireAt: Timestamp.fromMillis(Date.now() + 3_600_000) })
+      for (let shard = 0; shard < 10; shard++) {
+        await db()
+          .doc(`rateLimits/${prefix}_${m}_${shard}`)
+          .set({ count: 30, expireAt: Timestamp.fromMillis(Date.now() + 3_600_000) })
+      }
     }
     const r = await call('startAttempt', { slug: q.slug, ...identity() })
     expect(errorOf(r)).toEqual({ status: 'RESOURCE_EXHAUSTED', details: { code: 'rate_limited' } })
