@@ -12,7 +12,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "build": "pnpm -r build",
-    "emulators": "firebase emulators:start --project demo-quiz"
+    "emulators": "pnpm --filter @quiz/functions build && firebase emulators:start --project demo-quiz"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -4,4 +4,5 @@ packages:
   - apps/*
 allowBuilds:
   '@firebase/util': false
+  esbuild: false
   protobufjs: false

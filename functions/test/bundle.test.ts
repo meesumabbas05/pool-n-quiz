@@ -1,0 +1,24 @@
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+describe('deployable bundle', () => {
+  it('inlines @quiz/shared and ships a package.json npm can install', () => {
+    execFileSync('node', ['build.mjs'], { cwd: root })
+    const bundle = readFileSync(join(root, 'deploy/index.js'), 'utf8')
+    expect(bundle).not.toMatch(/from\s+["']@quiz\/shared/)
+    expect(bundle).toContain('function normalizePhone')
+    expect(bundle).toMatch(/from\s+["']firebase-functions\/v2\/https["']/)
+
+    const pkg = JSON.parse(readFileSync(join(root, 'deploy/package.json'), 'utf8'))
+    expect(pkg.main).toBe('index.js')
+    const specs = JSON.stringify({ ...pkg.dependencies, ...pkg.devDependencies })
+    expect(specs).not.toContain('workspace:')
+    expect(specs).not.toContain('@quiz/')
+    expect(pkg.dependencies).toHaveProperty('firebase-functions')
+  }, 30000)
+})
