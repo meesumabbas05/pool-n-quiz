@@ -31,71 +31,65 @@ async function withAttempt(status: string, patch: Record<string, unknown> = {}) 
 
 const NOT_FOUND_ATTEMPT = { status: 'NOT_FOUND', details: { code: 'attempt_not_found' } }
 
-describe.each(['decidePending', 'grantExtraAttempt', 'voidAttempt', 'setDisqualified'])(
-  '%s: access (B0, F0)',
-  (fn) => {
-    it('needs sign-in, ownership and an existing, well-formed quiz id', async () => {
-      const q = await seedQuiz()
-      const other = await createUser()
-      const base = {
-        attemptId: `${q.quizId}.x`,
-        candidateKey: 'k',
-        decision: 'approve',
-        reason: 'r',
-      }
-      expect(errorOf(await call(fn, { quizId: q.quizId, ...base }))).toEqual({
-        status: 'UNAUTHENTICATED',
-        details: { code: 'unauthenticated' },
-      })
-      expect(errorOf(await call(fn, { quizId: q.quizId, ...base }, other.token))).toEqual({
-        status: 'PERMISSION_DENIED',
-        details: { code: 'not_owner' },
-      })
-      for (const quizId of [
-        'nope',
-        '..',
-        '__x__',
-        'a/b',
-        'q'.repeat(201),
-        5,
-        null,
-        {},
-        undefined,
-      ]) {
-        expect(errorOf(await call(fn, { ...base, quizId }, q.owner.token))).toEqual({
-          status: 'NOT_FOUND',
-          details: { code: 'quiz_not_found' },
-        })
-      }
+describe.each([
+  'decidePending',
+  'grantExtraAttempt',
+  'voidAttempt',
+  'setDisqualified',
+  'gradeQuiz',
+])('%s: access (B0, F0)', (fn) => {
+  it('needs sign-in, ownership and an existing, well-formed quiz id', async () => {
+    const q = await seedQuiz()
+    const other = await createUser()
+    const base = {
+      attemptId: `${q.quizId}.x`,
+      candidateKey: 'k',
+      decision: 'approve',
+      reason: 'r',
+    }
+    expect(errorOf(await call(fn, { quizId: q.quizId, ...base }))).toEqual({
+      status: 'UNAUTHENTICATED',
+      details: { code: 'unauthenticated' },
     })
+    expect(errorOf(await call(fn, { quizId: q.quizId, ...base }, other.token))).toEqual({
+      status: 'PERMISSION_DENIED',
+      details: { code: 'not_owner' },
+    })
+    for (const quizId of ['nope', '..', '__x__', 'a/b', 'q'.repeat(201), 5, null, {}, undefined]) {
+      expect(errorOf(await call(fn, { ...base, quizId }, q.owner.token))).toEqual({
+        status: 'NOT_FOUND',
+        details: { code: 'quiz_not_found' },
+      })
+    }
+  })
 
-    it('never answers internal to odd input', async () => {
-      const q = await seedQuiz()
-      for (const data of [null, 5, 'x', [], {}, { quizId: q.quizId }]) {
-        const r = await call(fn, data, q.owner.token)
-        expect(r.error?.status).not.toBe('INTERNAL')
+  it('never answers internal to odd input', async () => {
+    const q = await seedQuiz()
+    for (const data of [null, 5, 'x', [], {}, { quizId: q.quizId }]) {
+      const r = await call(fn, data, q.owner.token)
+      expect(r.error?.status).not.toBe('INTERNAL')
+    }
+    const weird: unknown[] = [5, null, {}, [], '..', '__a__', 'a/b', 'z'.repeat(300)]
+    for (const v of weird) {
+      for (const body of [
+        { attemptId: v },
+        { candidateKey: v },
+        { decision: v },
+        { note: v },
+        { reason: v },
+        { disqualified: v },
+        { target: v },
+        { target: { attemptId: v } },
+        { target: { candidateKey: v } },
+      ]) {
+        const r = await call(fn, { quizId: q.quizId, ...body }, q.owner.token)
+        expect(r.error?.status, JSON.stringify(body)).not.toBe('INTERNAL')
+        // gradeQuiz takes only quizId, so it ignores the other fields
+        if (fn !== 'gradeQuiz') expect(r.error).toBeDefined()
       }
-      const weird: unknown[] = [5, null, {}, [], '..', '__a__', 'a/b', 'z'.repeat(300)]
-      for (const v of weird) {
-        for (const body of [
-          { attemptId: v },
-          { candidateKey: v },
-          { decision: v },
-          { note: v },
-          { reason: v },
-          { disqualified: v },
-          { target: v },
-          { target: { attemptId: v } },
-          { target: { candidateKey: v } },
-        ]) {
-          const r = await call(fn, { quizId: q.quizId, ...body }, q.owner.token)
-          expect(r.error?.status, JSON.stringify(body)).not.toBe('INTERNAL')
-          expect(r.error).toBeDefined()
-        }
-      }
-    })
-  },
-)
+    }
+  })
+})
 
 describe('decidePending (F2, FR-17, Decision 5)', () => {
   it('approves a pending attempt and audits pending_approved', async () => {

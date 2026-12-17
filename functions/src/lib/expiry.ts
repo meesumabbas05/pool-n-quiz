@@ -1,7 +1,9 @@
 // D6: time-outs. An in-progress attempt more than 10 s past its deadline becomes timed_out.
 import {
+  FieldPath,
   Timestamp,
   type DocumentData,
+  type DocumentSnapshot,
   type DocumentReference,
   type Firestore,
 } from 'firebase-admin/firestore'
@@ -46,6 +48,35 @@ export async function expireAttempt(
 
 const PAGE = 400
 const PARALLEL = 20
+
+/**
+ * Times out every overdue in-progress attempt of one quiz (the same rule as
+ * `expireOverdueAttempts`, scoped to a quiz so it needs no extra index); returns how many.
+ * Pages through the quiz's in-progress attempts by document id.
+ */
+export async function expireQuizAttempts(
+  quizId: string,
+  quizDurationSec: number,
+  now: number,
+): Promise<number> {
+  const col = db().collection(`quizzes/${quizId}/attempts`)
+  let expired = 0
+  let last: DocumentSnapshot | undefined
+  for (;;) {
+    let q = col.where('status', '==', 'in_progress').orderBy(FieldPath.documentId()).limit(PAGE)
+    if (last) q = q.startAfter(last)
+    const page = await q.get()
+    const overdue = page.docs.filter((d) => isExpired(d.data(), now))
+    for (let i = 0; i < overdue.length; i += PARALLEL) {
+      const results = await Promise.all(
+        overdue.slice(i, i + PARALLEL).map((d) => expireAttempt(d.ref, now, quizDurationSec)),
+      )
+      expired += results.filter(Boolean).length
+    }
+    if (page.size < PAGE) return expired
+    last = page.docs[page.size - 1]
+  }
+}
 
 /**
  * D6: times out every in-progress attempt (in any quiz) whose deadline + 10 s is before
