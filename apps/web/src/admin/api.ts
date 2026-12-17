@@ -1,11 +1,20 @@
 import { httpsCallable } from 'firebase/functions'
-import type { ColumnMapping, ParsedQuestion, QuizConfig } from '@quiz/shared'
+import {
+  IMPORT_TIMEOUT_SECONDS,
+  type ColumnMapping,
+  type ParsedQuestion,
+  type QuizConfig,
+} from '@quiz/shared'
 import { toApiError } from './api-error.js'
 import { functions } from './firebase.js'
 
-async function call<I, O>(name: string, data: I): Promise<O> {
+/** The callable client's own default is 70 s, shorter than the long-running import functions. */
+const IMPORT_TIMEOUT_MS = IMPORT_TIMEOUT_SECONDS * 1000
+
+async function call<I, O>(name: string, data: I, timeout?: number): Promise<O> {
   try {
-    return (await httpsCallable<I, O>(functions, name)(data)).data
+    const options = timeout === undefined ? undefined : { timeout }
+    return (await httpsCallable<I, O>(functions, name, options)(data)).data
   } catch (err) {
     throw toApiError(err)
   }
@@ -37,11 +46,12 @@ export type ImportQuestionsInput = {
 }
 export type ImportResult = { batchId: string; created: number; updated: number; skipped: number }
 export const importQuestions = (input: ImportQuestionsInput) =>
-  call<ImportQuestionsInput, ImportResult>('importQuestions', input)
+  call<ImportQuestionsInput, ImportResult>('importQuestions', input, IMPORT_TIMEOUT_MS)
 export const undoImportBatch = (quizId: string, batchId: string) =>
   call<{ quizId: string; batchId: string }, { deleted: number; restored: number }>(
     'undoImportBatch',
     { quizId, batchId },
+    IMPORT_TIMEOUT_MS,
   )
 export type QuestionPayload = Omit<ParsedQuestion, 'sourceRow'> & { questionId?: string }
 export const saveQuestion = (quizId: string, question: QuestionPayload) =>

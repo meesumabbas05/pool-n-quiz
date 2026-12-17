@@ -29,6 +29,13 @@ export const QUESTION_LIMITS = {
   maxOptions: 6,
 } as const
 
+/**
+ * Timeout, in seconds, of the long-running import callables (importQuestions and
+ * undoImportBatch). The functions and the web client both use it so the client never
+ * gives up on a call the server is still running.
+ */
+export const IMPORT_TIMEOUT_SECONDS = 300
+
 /** Pattern for question ids (`question_id` column, `externalId`, `questionId`). */
 export const QUESTION_ID_RE = /^[A-Za-z0-9_.-]{1,100}$/
 

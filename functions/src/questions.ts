@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall } from 'firebase-functions/v2/https'
-import { isValidQuestionId, QUESTION_LIMITS } from '@quiz/shared'
+import { IMPORT_TIMEOUT_SECONDS, isValidQuestionId, QUESTION_LIMITS } from '@quiz/shared'
 import { writeAudit, auditInTx } from './lib/audit.js'
 import { dataObject, fail, requireAuth, validationFailed, type FieldError } from './lib/errors.js'
 import { db } from './lib/firebase.js'
@@ -18,94 +18,100 @@ const MAX_REPORTED_ERRORS = 1000
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-export const importQuestions = onCall({ timeoutSeconds: 300 }, async (request) => {
-  const uid = requireAuth(request)
-  const data = dataObject(request)
-  const quizId = requireQuizId(data)
-  const { data: quiz } = await loadOwnedQuiz(quizId, uid)
+export const importQuestions = onCall(
+  { timeoutSeconds: IMPORT_TIMEOUT_SECONDS },
+  async (request) => {
+    const uid = requireAuth(request)
+    const data = dataObject(request)
+    const quizId = requireQuizId(data)
+    const { data: quiz } = await loadOwnedQuiz(quizId, uid)
 
-  if (Array.isArray(data.questions) && data.questions.length > QUESTION_LIMITS.maxPerImport) {
-    throw fail('invalid-argument', 'too_many_questions', 'At most 2000 questions per import')
-  }
-  const parsed = parseImportInput(data)
-  if (!parsed.input) throw validationFailed(parsed.errors)
-  const input = parsed.input
-
-  const shape = quizShape(quiz)
-  const errors: FieldError[] = []
-  const questions: CleanQuestion[] = []
-  const ids = new Set<string>()
-  input.rawQuestions.forEach((raw, i) => {
-    const r = parseQuestion(raw, `questions[${i}]`, shape)
-    if (r.question) {
-      const id = r.question.externalId
-      if (id !== null) {
-        if (ids.has(id)) r.errors.push({ field: `questions[${i}]`, code: 'duplicate_id' })
-        ids.add(id)
-      }
-      if (r.errors.length === 0) questions.push(r.question)
+    if (Array.isArray(data.questions) && data.questions.length > QUESTION_LIMITS.maxPerImport) {
+      throw fail('invalid-argument', 'too_many_questions', 'At most 2000 questions per import')
     }
-    errors.push(...r.errors)
-  })
-  if (errors.length > 0) throw validationFailed(errors.slice(0, MAX_REPORTED_ERRORS))
+    const parsed = parseImportInput(data)
+    if (!parsed.input) throw validationFailed(parsed.errors)
+    const input = parsed.input
 
-  const result = await writeImport({
-    firestore: db(),
-    quizId,
-    uid,
-    meta: input,
-    questions,
-  })
-  await writeAudit(db(), {
-    quizId,
-    actorUid: uid,
-    action: 'questions_imported',
-    before: null,
-    after: {
-      batchId: result.batchId,
-      fileName: input.fileName,
-      created: result.created,
-      updated: result.updated,
-      skipped: result.skipped,
-      problemCount: input.problemCount,
-    },
-  })
-  return result
-})
+    const shape = quizShape(quiz)
+    const errors: FieldError[] = []
+    const questions: CleanQuestion[] = []
+    const ids = new Set<string>()
+    input.rawQuestions.forEach((raw, i) => {
+      const r = parseQuestion(raw, `questions[${i}]`, shape)
+      if (r.question) {
+        const id = r.question.externalId
+        if (id !== null) {
+          if (ids.has(id)) r.errors.push({ field: `questions[${i}]`, code: 'duplicate_id' })
+          ids.add(id)
+        }
+        if (r.errors.length === 0) questions.push(r.question)
+      }
+      errors.push(...r.errors)
+    })
+    if (errors.length > 0) throw validationFailed(errors.slice(0, MAX_REPORTED_ERRORS))
+
+    const result = await writeImport({
+      firestore: db(),
+      quizId,
+      uid,
+      meta: input,
+      questions,
+    })
+    await writeAudit(db(), {
+      quizId,
+      actorUid: uid,
+      action: 'questions_imported',
+      before: null,
+      after: {
+        batchId: result.batchId,
+        fileName: input.fileName,
+        created: result.created,
+        updated: result.updated,
+        skipped: result.skipped,
+        problemCount: input.problemCount,
+      },
+    })
+    return result
+  },
+)
 
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
 
-export const undoImportBatch = onCall({ timeoutSeconds: 300 }, async (request) => {
-  const uid = requireAuth(request)
-  const data = dataObject(request)
-  const quizId = requireQuizId(data)
-  await loadOwnedQuiz(quizId, uid)
-  const batchId = data.batchId
-  if (typeof batchId !== 'string' || !isValidQuestionId(batchId)) {
-    throw fail('not-found', 'batch_not_found', 'Import batch not found')
-  }
-  const firestore = db()
-  const batchRef = firestore.doc(`quizzes/${quizId}/importBatches/${batchId}`)
-  const snap = await batchRef.get()
-  if (!snap.exists) throw fail('not-found', 'batch_not_found', 'Import batch not found')
-  const batch = snap.data() ?? {}
-  if (batch.undone === true) {
-    throw fail('failed-precondition', 'already_undone', 'This import was already undone')
-  }
-  const createdIds = strings(batch.createdIds)
-  const updatedIds = strings(batch.updatedIds)
-  const result = await undoBatchWrites(firestore, quizId, batchId, createdIds, updatedIds)
-  await batchRef.update({ undone: true })
-  await writeAudit(firestore, {
-    quizId,
-    actorUid: uid,
-    action: 'import_undone',
-    before: { batchId },
-    after: { batchId, ...result },
-  })
-  return result
-})
+export const undoImportBatch = onCall(
+  { timeoutSeconds: IMPORT_TIMEOUT_SECONDS },
+  async (request) => {
+    const uid = requireAuth(request)
+    const data = dataObject(request)
+    const quizId = requireQuizId(data)
+    await loadOwnedQuiz(quizId, uid)
+    const batchId = data.batchId
+    if (typeof batchId !== 'string' || !isValidQuestionId(batchId)) {
+      throw fail('not-found', 'batch_not_found', 'Import batch not found')
+    }
+    const firestore = db()
+    const batchRef = firestore.doc(`quizzes/${quizId}/importBatches/${batchId}`)
+    const snap = await batchRef.get()
+    if (!snap.exists) throw fail('not-found', 'batch_not_found', 'Import batch not found')
+    const batch = snap.data() ?? {}
+    if (batch.undone === true) {
+      throw fail('failed-precondition', 'already_undone', 'This import was already undone')
+    }
+    const createdIds = strings(batch.createdIds)
+    const updatedIds = strings(batch.updatedIds)
+    const result = await undoBatchWrites(firestore, quizId, batchId, createdIds, updatedIds)
+    await batchRef.update({ undone: true })
+    await writeAudit(firestore, {
+      quizId,
+      actorUid: uid,
+      action: 'import_undone',
+      before: { batchId },
+      after: { batchId, ...result },
+    })
+    return result
+  },
+)
 
 export const saveQuestion = onCall(async (request) => {
   const uid = requireAuth(request)
