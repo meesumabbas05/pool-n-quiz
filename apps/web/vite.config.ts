@@ -16,6 +16,8 @@ export default defineConfig(({ command, mode }) => {
   }
   return {
     plugins: [preact()],
+    // dist/.vite/manifest.json: scripts/check-budget.mjs computes the candidate first-load size from it.
+    build: { manifest: true },
     resolve: { conditions: [...defaultClientConditions, 'source'] },
     ssr: { resolve: { conditions: ['source'] } },
     test: {

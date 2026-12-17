@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
+import { firstLoadFiles } from '../scripts/budget.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const outDirs: string[] = []
@@ -100,6 +101,21 @@ describe('web build modes', () => {
     for (const f of adminChunks) {
       expect(readFileSync(join(assets, f), 'utf8')).not.toContain('!merges')
     }
+  }, 60000)
+
+  it('the candidate first load (/q/:slug) has no admin, Firestore, Auth, SheetJS or QR code', () => {
+    const r = build('emulator', {})
+    expect(r.status).toBe(0)
+    const manifest = JSON.parse(readFileSync(join(r.out, '.vite', 'manifest.json'), 'utf8'))
+    const files = firstLoadFiles(manifest).filter((f) => f.endsWith('.js'))
+    expect(files.length).toBeGreaterThan(1)
+    const text = files.map((f) => readFileSync(join(r.out, f), 'utf8')).join('\n')
+    // firebase/app + firebase/functions are there (the callables), nothing else of the SDK
+    expect(text).toContain('functions/')
+    for (const marker of ['Firestore', 'auth/', 'Open windows', 'Import questions', '!merges']) {
+      expect(text, marker).not.toContain(marker)
+    }
+    expect(text).not.toContain('cannot contain this amount of data')
   }, 60000)
 
   it('emulator mode builds with no env and talks to the emulators', () => {

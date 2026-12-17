@@ -8,7 +8,8 @@
     "build": "vite build --mode emulator",
     "build:prod": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run "
+    "test": "vitest run && pnpm check:budget",
+    "check:budget": "node scripts/check-budget.mjs"
   },
   "dependencies": {
     "@quiz/shared": "workspace:*",
