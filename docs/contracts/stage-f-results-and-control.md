@@ -64,3 +64,8 @@ UTF-8 with BOM (so Excel opens Urdu correctly), CRLF, RFC 4180 quoting; header =
 
 ## F4. Results web (FR-38 – FR-43)
 `/admin/quizzes/:quizId/results`: calls `gradeQuiz`, then shows `buildResultRows` with all `ResultFilters` as controls, a shortlist control (top N or cut-off score, via `shortlist`), a "same phone" view via `groupByPhone`, negative-marking switch + penalty editor (calls `updateQuiz`, then re-grades/re-ranks), attempt detail drawer (FR-42: questions in the attempt's language with chosen and correct option, time taken, tab-switch log), disqualify/undo, grant extra attempt, void attempt, and a "Pending names" queue with approve/reject. Export buttons: CSV (`resultsCsv`) and XLSX (SheetJS, same columns) for the current filtered view and for the shortlist.
+
+## F5. Review amendments (binding)
+1. `voidAttempt` on a `pending` attempt → `failed-precondition` / `not_voidable` (use `decidePending`). Voiding it would otherwise make the new name known to the phone and let it start without approval (FR-17, Decision 5).
+2. Ungraded attempts: the `buildResultRows` attempt input carries `gradedAt` (null when not graded yet). A counting attempt with `gradedAt === null` gives a row with `rank: null`, flag `'not_graded'`, placed after the ranked rows (before disqualified ones), and it never displaces ranking of other candidates. The results page re-runs `gradeQuiz` before every CSV export and offers a "Re-grade" action; it shows a notice when any row is `not_graded`.
+3. `groupByPhone` ignores rows with an empty `phoneNorm`.
