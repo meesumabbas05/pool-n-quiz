@@ -1,0 +1,211 @@
+import { describe, expect, it, vi } from 'vitest'
+import { ApiError } from './api-error.js'
+import {
+  confirmReducer,
+  describeAction,
+  idleConfirm,
+  runAction,
+  type ActionSpec,
+  type Calls,
+} from './results-actions.js'
+
+const calls = (): Calls => ({
+  decidePending: vi.fn(async () => ({ status: 'approved' as const })),
+  grantExtraAttempt: vi.fn(async () => ({ extraAttemptsGranted: 1 })),
+  voidAttempt: vi.fn(async () => ({ ok: true as const })),
+  setDisqualified: vi.fn(async () => ({ ok: true as const })),
+  setNegativeMarking: vi.fn(async () => undefined),
+})
+
+const voidSpec: ActionSpec = { kind: 'void', attemptId: 'q.a1', name: 'Ali', fallback: null }
+
+describe('describeAction', () => {
+  it('asks for a reason where the contract requires one', () => {
+    const need = (s: ActionSpec) => describeAction(s).reason
+    expect(need(voidSpec)).toBe('required')
+    expect(
+      need({
+        kind: 'voidAndGrant',
+        attemptId: 'a',
+        candidateKey: 'k',
+        name: 'Ali',
+        fallback: null,
+      }),
+    ).toBe('required')
+    expect(need({ kind: 'disqualify', target: { attemptId: 'a' }, name: 'Ali' })).toBe('required')
+    expect(need({ kind: 'disqualify', target: { candidateKey: 'k' }, name: 'Ali' })).toBe(
+      'required',
+    )
+    expect(need({ kind: 'reject', attemptId: 'a', name: 'Ali' })).toBe('optional')
+    expect(need({ kind: 'approve', attemptId: 'a', name: 'Ali' })).toBe('optional')
+    expect(need({ kind: 'undoDisqualify', target: { attemptId: 'a' }, name: 'Ali' })).toBe('none')
+    expect(need({ kind: 'grantExtra', candidateKey: 'k', name: 'Ali' })).toBe('none')
+    expect(need({ kind: 'negativeMarking', enabled: true, penalty: 0.25 })).toBe('none')
+  })
+
+  it('explains what Void does and that it frees the candidate to start again', () => {
+    const d = describeAction(voidSpec)
+    expect(d.body).toMatch(/start again/i)
+    expect(d.body).toMatch(/does not use up/i)
+  })
+
+  it('says which earlier attempt counts again after a void, or that none will', () => {
+    const withFallback = describeAction({
+      ...voidSpec,
+      fallback: { attemptId: 'q.a0', when: 1_700_000_000_000 },
+    })
+    expect(withFallback.body).toMatch(/previous attempt .* counts again/i)
+    expect(describeAction(voidSpec).body).toMatch(/no other finished attempt/i)
+  })
+
+  it('explains that Void + grant gives two retries', () => {
+    const d = describeAction({
+      kind: 'voidAndGrant',
+      attemptId: 'a',
+      candidateKey: 'k',
+      name: 'Ali',
+      fallback: null,
+    })
+    expect(d.body).toMatch(/two/i)
+  })
+
+  it('mentions the penalty in the negative marking confirmation', () => {
+    const on = describeAction({ kind: 'negativeMarking', enabled: true, penalty: 0.25 })
+    expect(on.body).toMatch(/0\.25/)
+    expect(on.body).toMatch(/re-rank/i)
+    expect(
+      describeAction({ kind: 'negativeMarking', enabled: false, penalty: 0.25 }).title,
+    ).toMatch(/off/i)
+  })
+})
+
+describe('confirmReducer', () => {
+  it('opens, edits the reason and cancels', () => {
+    let s = confirmReducer(idleConfirm, { type: 'open', spec: voidSpec })
+    expect(s).toMatchObject({ phase: 'asking', reason: '', error: null })
+    s = confirmReducer(s, { type: 'reason', reason: 'stuck' })
+    expect(s).toMatchObject({ reason: 'stuck' })
+    expect(confirmReducer(s, { type: 'cancel' })).toEqual(idleConfirm)
+  })
+
+  it('refuses to submit a required reason that is blank, without going busy', () => {
+    let s = confirmReducer(idleConfirm, { type: 'open', spec: voidSpec })
+    s = confirmReducer(s, { type: 'reason', reason: '   ' })
+    s = confirmReducer(s, { type: 'submit' })
+    expect(s.phase).toBe('asking')
+    expect(s.error).toMatch(/reason/i)
+  })
+
+  it('refuses a reason longer than 500 characters', () => {
+    let s = confirmReducer(idleConfirm, { type: 'open', spec: voidSpec })
+    s = confirmReducer(s, { type: 'reason', reason: 'x'.repeat(501) })
+    s = confirmReducer(s, { type: 'submit' })
+    expect(s.phase).toBe('asking')
+    expect(s.error).toMatch(/500/)
+  })
+
+  it('goes busy on a valid submit and ignores a second submit', () => {
+    let s = confirmReducer(idleConfirm, { type: 'open', spec: voidSpec })
+    s = confirmReducer(s, { type: 'reason', reason: 'stuck' })
+    s = confirmReducer(s, { type: 'submit' })
+    expect(s.phase).toBe('busy')
+    expect(confirmReducer(s, { type: 'submit' })).toBe(s)
+    expect(confirmReducer(s, { type: 'cancel' })).toBe(s)
+  })
+
+  it('returns to asking with the message on failure, and to idle on success', () => {
+    let s = confirmReducer(idleConfirm, { type: 'open', spec: voidSpec })
+    s = confirmReducer(s, { type: 'reason', reason: 'stuck' })
+    s = confirmReducer(s, { type: 'submit' })
+    const failed = confirmReducer(s, { type: 'failed', message: 'Nope' })
+    expect(failed).toMatchObject({ phase: 'asking', error: 'Nope', reason: 'stuck' })
+    expect(confirmReducer(s, { type: 'done' })).toEqual(idleConfirm)
+  })
+
+  it('submits optional and no-reason actions straight away', () => {
+    const s = confirmReducer(idleConfirm, {
+      type: 'open',
+      spec: { kind: 'grantExtra', candidateKey: 'k', name: 'Ali' },
+    })
+    expect(confirmReducer(s, { type: 'submit' }).phase).toBe('busy')
+  })
+})
+
+describe('runAction', () => {
+  it('voids with the trimmed reason', async () => {
+    const c = calls()
+    await runAction('q', voidSpec, '  stuck  ', c)
+    expect(c.voidAttempt).toHaveBeenCalledWith('q', 'q.a1', 'stuck')
+  })
+
+  it('void + grant voids first, then grants', async () => {
+    const c = calls()
+    await runAction(
+      'q',
+      { kind: 'voidAndGrant', attemptId: 'q.a1', candidateKey: 'k', name: 'Ali', fallback: null },
+      'redo',
+      c,
+    )
+    expect(c.voidAttempt).toHaveBeenCalledWith('q', 'q.a1', 'redo')
+    expect(c.grantExtraAttempt).toHaveBeenCalledWith('q', 'k')
+    expect(vi.mocked(c.voidAttempt).mock.invocationCallOrder[0]!).toBeLessThan(
+      vi.mocked(c.grantExtraAttempt).mock.invocationCallOrder[0]!,
+    )
+  })
+
+  it('does not grant when the void fails', async () => {
+    const c = calls()
+    vi.mocked(c.voidAttempt).mockRejectedValue(new ApiError('not_voidable'))
+    await expect(
+      runAction(
+        'q',
+        { kind: 'voidAndGrant', attemptId: 'a', candidateKey: 'k', name: 'A', fallback: null },
+        'r',
+        c,
+      ),
+    ).rejects.toMatchObject({ code: 'not_voidable' })
+    expect(c.grantExtraAttempt).not.toHaveBeenCalled()
+  })
+
+  it('tells the admin the void went through when only the grant fails', async () => {
+    const c = calls()
+    vi.mocked(c.grantExtraAttempt).mockRejectedValue(new ApiError('candidate_not_found'))
+    await expect(
+      runAction(
+        'q',
+        { kind: 'voidAndGrant', attemptId: 'a', candidateKey: 'k', name: 'A', fallback: null },
+        'r',
+        c,
+      ),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/was voided/i) })
+  })
+
+  it('disqualifies and undoes for attempts and candidates', async () => {
+    const c = calls()
+    await runAction('q', { kind: 'disqualify', target: { attemptId: 'a' }, name: 'A' }, 'cheat', c)
+    await runAction(
+      'q',
+      { kind: 'undoDisqualify', target: { candidateKey: 'k' }, name: 'A' },
+      '',
+      c,
+    )
+    expect(c.setDisqualified).toHaveBeenNthCalledWith(1, 'q', { attemptId: 'a' }, true, 'cheat')
+    expect(c.setDisqualified).toHaveBeenNthCalledWith(2, 'q', { candidateKey: 'k' }, false)
+  })
+
+  it('approves and rejects with an optional note', async () => {
+    const c = calls()
+    await runAction('q', { kind: 'approve', attemptId: 'a', name: 'A' }, '', c)
+    await runAction('q', { kind: 'reject', attemptId: 'a', name: 'A' }, 'not them', c)
+    expect(c.decidePending).toHaveBeenNthCalledWith(1, 'q', 'a', 'approve', undefined)
+    expect(c.decidePending).toHaveBeenNthCalledWith(2, 'q', 'a', 'reject', 'not them')
+  })
+
+  it('grants an extra attempt and switches negative marking', async () => {
+    const c = calls()
+    await runAction('q', { kind: 'grantExtra', candidateKey: 'k', name: 'A' }, '', c)
+    await runAction('q', { kind: 'negativeMarking', enabled: true, penalty: 0.5 }, '', c)
+    expect(c.grantExtraAttempt).toHaveBeenCalledWith('q', 'k')
+    expect(c.setNegativeMarking).toHaveBeenCalledWith({ enabled: true, penalty: 0.5 })
+  })
+})

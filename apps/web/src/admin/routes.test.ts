@@ -11,6 +11,7 @@ describe('resolveRoute', () => {
       '/admin/quizzes/x/import',
       '/admin/quizzes/x/questions',
       '/admin/quizzes/x/link',
+      '/admin/quizzes/x/results',
       '/admin/zzz',
     ]) {
       expect(resolveRoute(p, false)).toEqual({ page: 'redirect', to: '/admin/signin' })
@@ -52,5 +53,18 @@ describe('resolveRoute', () => {
       to: '/admin',
     })
     expect(resolveRoute('/admin/nope', true)).toEqual({ page: 'redirect', to: '/admin' })
+  })
+})
+
+describe('results route', () => {
+  it('maps /admin/quizzes/:id/results to the results page', () => {
+    expect(resolveRoute('/admin/quizzes/q%201/results', true)).toEqual({
+      page: 'results',
+      quizId: 'q 1',
+    })
+    expect(resolveRoute('/admin/quizzes/q1/results/', true)).toEqual({
+      page: 'results',
+      quizId: 'q1',
+    })
   })
 })

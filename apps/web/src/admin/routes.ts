@@ -8,6 +8,7 @@ export type Route =
   | { page: 'link'; quizId: string }
   | { page: 'import'; quizId: string }
   | { page: 'questions'; quizId: string }
+  | { page: 'results'; quizId: string }
 
 /** Maps an /admin/* path to a page, applying the signed-in guard. */
 export function resolveRoute(path: string, signedIn: boolean): Route {
@@ -19,10 +20,10 @@ export function resolveRoute(path: string, signedIn: boolean): Route {
   if (!signedIn) return { page: 'redirect', to: '/admin/signin' }
   if (p === '/admin') return { page: 'list' }
   if (p === '/admin/quizzes/new') return { page: 'new' }
-  const m = /^\/admin\/quizzes\/([^/]+)\/(edit|import|questions|link)$/.exec(p)
+  const m = /^\/admin\/quizzes\/([^/]+)\/(edit|import|questions|link|results)$/.exec(p)
   if (m) {
     return {
-      page: m[2] as 'edit' | 'import' | 'questions' | 'link',
+      page: m[2] as 'edit' | 'import' | 'questions' | 'link' | 'results',
       quizId: decodeURIComponent(m[1]!),
     }
   }

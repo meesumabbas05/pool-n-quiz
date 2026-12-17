@@ -92,3 +92,41 @@ export const setManualState = (
     state,
     ...(closeAfterHours === undefined ? {} : { closeAfterHours }),
   })
+
+/** Grading a big quiz can take minutes; the callable's own limit is 540 s, the client default 70 s. */
+export const GRADE_TIMEOUT_MS = 540_000
+export type GradeResult = { graded: number; missingQuestionIds: string[] }
+export const gradeQuiz = (quizId: string) =>
+  call<{ quizId: string }, GradeResult>('gradeQuiz', { quizId }, GRADE_TIMEOUT_MS)
+export const decidePending = (
+  quizId: string,
+  attemptId: string,
+  decision: 'approve' | 'reject',
+  note?: string,
+) =>
+  call<
+    { quizId: string; attemptId: string; decision: 'approve' | 'reject'; note?: string },
+    { status: 'approved' | 'void' }
+  >('decidePending', { quizId, attemptId, decision, ...(note ? { note } : {}) })
+export const grantExtraAttempt = (quizId: string, candidateKey: string) =>
+  call<{ quizId: string; candidateKey: string }, { extraAttemptsGranted: number }>(
+    'grantExtraAttempt',
+    { quizId, candidateKey },
+  )
+export const voidAttempt = (quizId: string, attemptId: string, reason: string) =>
+  call<{ quizId: string; attemptId: string; reason: string }, { ok: true }>('voidAttempt', {
+    quizId,
+    attemptId,
+    reason,
+  })
+export type DisqualifyTarget = { attemptId: string } | { candidateKey: string }
+export const setDisqualified = (
+  quizId: string,
+  target: DisqualifyTarget,
+  disqualified: boolean,
+  reason?: string,
+) =>
+  call<
+    { quizId: string; target: DisqualifyTarget; disqualified: boolean; reason?: string },
+    { ok: true }
+  >('setDisqualified', { quizId, target, disqualified, ...(reason ? { reason } : {}) })

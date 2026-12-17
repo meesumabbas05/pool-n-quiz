@@ -59,3 +59,33 @@ describe('link and window callables', () => {
     ])
   })
 })
+
+describe('results callables', () => {
+  it('grades with a long client timeout and sends the contract field names', async () => {
+    await api.gradeQuiz('q')
+    await api.decidePending('q', 'a1', 'approve')
+    await api.decidePending('q', 'a2', 'reject', 'wrong person')
+    await api.grantExtraAttempt('q', 'k1')
+    await api.voidAttempt('q', 'a3', 'stuck')
+    await api.setDisqualified('q', { attemptId: 'a4' }, true, 'cheating')
+    await api.setDisqualified('q', { candidateKey: 'k2' }, false)
+    expect(httpsCallable.mock.calls.map((c) => [c[1], c[2]])).toEqual([
+      ['gradeQuiz', { timeout: 540_000 }],
+      ['decidePending', undefined],
+      ['decidePending', undefined],
+      ['grantExtraAttempt', undefined],
+      ['voidAttempt', undefined],
+      ['setDisqualified', undefined],
+      ['setDisqualified', undefined],
+    ])
+    expect(callable.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      { quizId: 'q' },
+      { quizId: 'q', attemptId: 'a1', decision: 'approve' },
+      { quizId: 'q', attemptId: 'a2', decision: 'reject', note: 'wrong person' },
+      { quizId: 'q', candidateKey: 'k1' },
+      { quizId: 'q', attemptId: 'a3', reason: 'stuck' },
+      { quizId: 'q', target: { attemptId: 'a4' }, disqualified: true, reason: 'cheating' },
+      { quizId: 'q', target: { candidateKey: 'k2' }, disqualified: false },
+    ])
+  })
+})

@@ -1,0 +1,231 @@
+// What each admin-control action says and does, and the confirm-with-reason flow (Stage F, F2 / F4).
+import type { NegativeMarking } from '@quiz/shared'
+import { toApiError } from './api-error.js'
+import type { DisqualifyTarget } from './api.js'
+import { resultsErrorMessage, resultsMessage } from './results-messages.js'
+
+export type Fallback = { attemptId: string; when: number | null } | null
+
+export type ActionSpec =
+  | { kind: 'void'; attemptId: string; name: string; fallback: Fallback }
+  | {
+      kind: 'voidAndGrant'
+      attemptId: string
+      candidateKey: string
+      name: string
+      fallback: Fallback
+    }
+  | { kind: 'grantExtra'; candidateKey: string; name: string }
+  | { kind: 'disqualify'; target: DisqualifyTarget; name: string }
+  | { kind: 'undoDisqualify'; target: DisqualifyTarget; name: string }
+  | { kind: 'approve'; attemptId: string; name: string }
+  | { kind: 'reject'; attemptId: string; name: string }
+  | { kind: 'negativeMarking'; enabled: boolean; penalty: number }
+
+/** The callables an action may use, injectable for tests. */
+export type Calls = {
+  decidePending(
+    quizId: string,
+    attemptId: string,
+    decision: 'approve' | 'reject',
+    note?: string,
+  ): Promise<unknown>
+  grantExtraAttempt(quizId: string, candidateKey: string): Promise<unknown>
+  voidAttempt(quizId: string, attemptId: string, reason: string): Promise<unknown>
+  setDisqualified(
+    quizId: string,
+    target: DisqualifyTarget,
+    disqualified: boolean,
+    reason?: string,
+  ): Promise<unknown>
+  setNegativeMarking(nm: NegativeMarking): Promise<unknown>
+}
+
+export const MAX_REASON = 500
+
+export type ActionView = {
+  title: string
+  body: string
+  reason: 'required' | 'optional' | 'none'
+  reasonLabel: string
+  confirmLabel: string
+}
+
+const targetOf = (t: DisqualifyTarget) =>
+  'attemptId' in t ? 'this attempt only' : "all of this candidate's attempts"
+
+function afterVoid(fallback: Fallback): string {
+  if (fallback === null) {
+    return 'There is no other finished attempt for this candidate, so they will have no counting result until they finish a new one.'
+  }
+  const when =
+    fallback.when === null ? '' : ` (finished ${new Date(fallback.when).toLocaleString()})`
+  return `Their previous attempt${when} counts again as their result.`
+}
+
+export function describeAction(spec: ActionSpec): ActionView {
+  switch (spec.kind) {
+    case 'void':
+      return {
+        title: `Void the attempt of ${spec.name}?`,
+        body:
+          'Voiding removes this attempt from the results. It does not use up an attempt, so the candidate is free to start again with the same link. ' +
+          afterVoid(spec.fallback),
+        reason: 'required',
+        reasonLabel: 'Reason for voiding (kept in the audit log)',
+        confirmLabel: 'Void attempt',
+      }
+    case 'voidAndGrant':
+      return {
+        title: `Void the attempt of ${spec.name} and grant an extra attempt?`,
+        body:
+          'The attempt is voided (it no longer counts and does not use up an attempt), and one extra attempt is granted on top. The candidate can then start again, and the extra attempt gives them two retries in total. ' +
+          afterVoid(spec.fallback),
+        reason: 'required',
+        reasonLabel: 'Reason (kept in the audit log)',
+        confirmLabel: 'Void and grant',
+      }
+    case 'grantExtra':
+      return {
+        title: `Grant ${spec.name} an extra attempt?`,
+        body: 'The candidate may start one more attempt than the quiz normally allows. Their result then follows the latest finished attempt.',
+        reason: 'none',
+        reasonLabel: '',
+        confirmLabel: 'Grant extra attempt',
+      }
+    case 'disqualify':
+      return {
+        title: `Disqualify ${spec.name}?`,
+        body: `This applies to ${targetOf(spec.target)}. They are taken out of the ranking and shown in the Disqualified list. You can undo it later.`,
+        reason: 'required',
+        reasonLabel: 'Reason for disqualifying (shown in the results and exports)',
+        confirmLabel: 'Disqualify',
+      }
+    case 'undoDisqualify':
+      return {
+        title: `Undo the disqualification of ${spec.name}?`,
+        body: `This applies to ${targetOf(spec.target)}. They return to the ranking.`,
+        reason: 'none',
+        reasonLabel: '',
+        confirmLabel: 'Undo disqualification',
+      }
+    case 'approve':
+      return {
+        title: `Approve the new name ${spec.name}?`,
+        body: 'The candidate may now start the quiz from the same phone. They start fresh when they come back to the link.',
+        reason: 'optional',
+        reasonLabel: 'Note (optional)',
+        confirmLabel: 'Approve',
+      }
+    case 'reject':
+      return {
+        title: `Reject the new name ${spec.name}?`,
+        body: 'The request is closed and counts as their attempt, so they cannot start again unless you grant an extra attempt.',
+        reason: 'optional',
+        reasonLabel: 'Note (optional)',
+        confirmLabel: 'Reject',
+      }
+    case 'negativeMarking':
+      return spec.enabled
+        ? {
+            title: `Turn negative marking on (penalty ${spec.penalty})?`,
+            body: `Every wrong answer will subtract ${spec.penalty} from the score, for all candidates of this quiz. Results are re-graded and re-ranked right away.`,
+            reason: 'none',
+            reasonLabel: '',
+            confirmLabel: 'Save and re-rank',
+          }
+        : {
+            title: 'Turn negative marking off?',
+            body: 'Wrong answers will no longer subtract marks, for all candidates of this quiz. Results are re-graded and re-ranked right away.',
+            reason: 'none',
+            reasonLabel: '',
+            confirmLabel: 'Save and re-rank',
+          }
+  }
+}
+
+export type ConfirmState =
+  | { phase: 'idle'; spec: null; reason: ''; error: null }
+  | { phase: 'asking' | 'busy'; spec: ActionSpec; reason: string; error: string | null }
+
+export const idleConfirm: ConfirmState = { phase: 'idle', spec: null, reason: '', error: null }
+
+export type ConfirmEvent =
+  | { type: 'open'; spec: ActionSpec }
+  | { type: 'reason'; reason: string }
+  | { type: 'submit' }
+  | { type: 'failed'; message: string }
+  | { type: 'done' }
+  | { type: 'cancel' }
+
+/** The confirmation dialog: nothing is sent until `submit` passes the reason checks. */
+export function confirmReducer(state: ConfirmState, event: ConfirmEvent): ConfirmState {
+  switch (event.type) {
+    case 'open':
+      return { phase: 'asking', spec: event.spec, reason: '', error: null }
+    case 'reason':
+      return state.phase === 'asking' ? { ...state, reason: event.reason, error: null } : state
+    case 'submit': {
+      if (state.phase !== 'asking') return state
+      const reason = state.reason.trim()
+      const need = describeAction(state.spec).reason
+      if (need === 'required' && reason === '') {
+        return { ...state, error: resultsMessage('reason_required') }
+      }
+      if (reason.length > MAX_REASON) {
+        return { ...state, error: resultsMessage('reason_too_long') }
+      }
+      return { ...state, phase: 'busy', error: null }
+    }
+    case 'failed':
+      return state.phase === 'busy' ? { ...state, phase: 'asking', error: event.message } : state
+    case 'done':
+      return idleConfirm
+    case 'cancel':
+      return state.phase === 'asking' ? idleConfirm : state
+  }
+}
+
+/** Performs a confirmed action. Throws the callable's error (void + grant explains a half-done state). */
+export async function runAction(
+  quizId: string,
+  spec: ActionSpec,
+  rawReason: string,
+  calls: Calls,
+): Promise<void> {
+  const reason = rawReason.trim()
+  switch (spec.kind) {
+    case 'void':
+      await calls.voidAttempt(quizId, spec.attemptId, reason)
+      return
+    case 'voidAndGrant':
+      await calls.voidAttempt(quizId, spec.attemptId, reason)
+      try {
+        await calls.grantExtraAttempt(quizId, spec.candidateKey)
+      } catch (err) {
+        throw new Error(
+          `The attempt was voided, but the extra attempt could not be granted: ${resultsErrorMessage(toApiError(err))} Grant it from the results table.`,
+          { cause: err },
+        )
+      }
+      return
+    case 'grantExtra':
+      await calls.grantExtraAttempt(quizId, spec.candidateKey)
+      return
+    case 'disqualify':
+      await calls.setDisqualified(quizId, spec.target, true, reason)
+      return
+    case 'undoDisqualify':
+      await calls.setDisqualified(quizId, spec.target, false)
+      return
+    case 'approve':
+      await calls.decidePending(quizId, spec.attemptId, 'approve', reason || undefined)
+      return
+    case 'reject':
+      await calls.decidePending(quizId, spec.attemptId, 'reject', reason || undefined)
+      return
+    case 'negativeMarking':
+      await calls.setNegativeMarking({ enabled: spec.enabled, penalty: spec.penalty })
+      return
+  }
+}
