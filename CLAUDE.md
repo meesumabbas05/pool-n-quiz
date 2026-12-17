@@ -7,7 +7,7 @@ Read first: [PLAN.md](PLAN.md) (stages, decisions), [docs/requirements.md](docs/
 - `packages/shared` (`@quiz/shared`): pure logic, no Firebase imports, runs in browser and Node. Entry `packages/shared/src/index.ts` re-exports everything public.
 - `functions/` (`@quiz/functions`): Cloud Functions 2nd gen, region `asia-south1`, `firebase-admin` + `firebase-functions` v2 callable functions.
 - `apps/web` (`@quiz/web`): Vite + Preact. Candidate routes under `/q/:slug`, admin under `/admin`, lazily split so admin code never loads on the candidate page.
-- Firebase emulators, project id `demo-quiz` (the `demo-` prefix keeps everything offline). Ports: auth 9099, firestore 8080, functions 5001, hosting 5000, UI 4000.
+- Firebase emulators, project id `demo-quiz` (the `demo-` prefix keeps everything offline). Ports: auth 9099, firestore 8080, functions 5001, hosting 5002 (5000 is taken by macOS AirPlay), UI 4000.
 - Tests: Vitest. Firestore rules tests with `@firebase/rules-unit-testing`.
 
 ## How to work
