@@ -198,6 +198,32 @@ describe('ImportWizard', () => {
     expect(call.mapping.category).toEqual({ column: 1 })
   })
 
+  it('lists over-long cells as problems with readable messages before anything is sent', async () => {
+    const long = [
+      ['Q1', 'Fiqh', 'سوال', 'Question one', 'ا', 'ب'.repeat(501), 'a', 'b', 'B'],
+      ['Q2', 'Fiqh', 'سوال', 'Question two', 'ا', 'ب', 'a', 'b', 'B'],
+    ]
+    vi.mocked(readTable).mockResolvedValue({ headers, rows: long })
+    render(<ImportWizard quiz={quiz()} loadExistingIds={async () => new Set()} />)
+    fireEvent.change(screen.getByLabelText(/file/i), {
+      target: { files: [new File(['x'], 'bank.csv')] },
+    })
+    await screen.findByText(/2 rows, 9 columns/)
+    next()
+    next()
+    next()
+    await screen.findByRole('heading', { name: /4\. Preview/ })
+    next()
+    await screen.findByRole('heading', { name: /5\. Validate/ })
+    expect(screen.getByTestId('counts').textContent).toMatch(
+      /1 rows are ready.*1 rows have problems/,
+    )
+    expect(
+      screen.getByText(/Row 2:.*An option is too long \(500 characters at most\)/),
+    ).toBeTruthy()
+    expect(importQuestions).not.toHaveBeenCalled()
+  })
+
   it('does not offer new categories on a locked quiz', async () => {
     render(<ImportWizard quiz={quiz({ locked: true })} loadExistingIds={async () => new Set()} />)
     await upload()

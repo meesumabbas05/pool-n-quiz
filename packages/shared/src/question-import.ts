@@ -265,6 +265,7 @@ export function buildImport(input: {
     for (const lang of languages) {
       const t = cell(`question_${lang}`)
       if (t === '') err('missing_question_text', `question_${lang}`)
+      else if (t.length > QUESTION_LIMITS.text) err('text_too_long', `question_${lang}`)
       else text[lang] = t
 
       const raw = OPTION_LETTERS.map((l) => cell(optionField(l, lang)))
@@ -275,6 +276,9 @@ export function buildImport(input: {
       const opts = raw.slice(0, last + 1)
       opts.forEach((v, i) => {
         if (v === '') err('option_gap', optionField(OPTION_LETTERS[i]!, lang))
+        else if (v.length > QUESTION_LIMITS.option) {
+          err('option_too_long', optionField(OPTION_LETTERS[i]!, lang))
+        }
       })
       if (opts.length < 2) err('too_few_options', optionField('a', lang))
       options[lang] = opts
@@ -335,6 +339,7 @@ export function buildImport(input: {
     else err('invalid_active', 'active')
 
     const image = cell('image')
+    if (image.length > QUESTION_LIMITS.image) err('image_too_long', 'image')
 
     if (errors.length > 0) {
       problems.push({ row: sourceRow, errors })

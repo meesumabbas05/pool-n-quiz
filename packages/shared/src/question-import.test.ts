@@ -371,6 +371,25 @@ describe('buildImport', () => {
     expect(r.problems.map((p) => p.row)).toEqual([2, 4, 5])
   })
 
+  it('reports over-long text, options and image against the server limits', () => {
+    const tooLong = (col: number, n: number) => withCell(col, 'x'.repeat(n))
+    const r = run([
+      tooLong(2, 2001),
+      tooLong(2, 2000),
+      tooLong(5, 501),
+      tooLong(5, 500),
+      tooLong(11, 1001),
+      tooLong(11, 1000),
+    ])
+    expect(codes(r)).toEqual([
+      ['text_too_long@question_en'],
+      ['option_too_long@option_b_en'],
+      ['image_too_long@image'],
+    ])
+    expect(r.problems.map((p) => p.row)).toEqual([2, 4, 6])
+    expect(r.questions).toHaveLength(3)
+  })
+
   it('rejects ids Firestore reserves: ., .. and __x__', () => {
     const r = run([
       withCell(0, '.'),
