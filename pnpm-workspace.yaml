@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - functions
+  - apps/*
+allowBuilds:
+  '@firebase/util': false
+  protobufjs: false
