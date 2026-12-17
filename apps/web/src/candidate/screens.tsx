@@ -260,11 +260,14 @@ export function SubmitScreen({ flow, s, lang }: P) {
   )
 }
 
-export function DoneScreen({ lang }: { lang: Lang }) {
+export function DoneScreen({ flow, lang }: { flow: Flow; lang: Lang }) {
   return (
     <>
       <h1>{t(lang, 'done.title')}</h1>
       <p>{t(lang, 'done.body')}</p>
+      <button class="cq-btn alt" type="button" onClick={() => flow.newCandidate()}>
+        {t(lang, 'done.newCandidate')}
+      </button>
     </>
   )
 }

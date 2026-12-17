@@ -41,6 +41,7 @@ export const en = {
   submitting: 'Submitting…',
   'done.title': 'Submitted',
   'done.body': 'Your quiz has been submitted. You can close this page.',
+  'done.newCandidate': 'New candidate on this phone',
   'tab.warning': 'Please stay on this page during the quiz. Leaving the page is recorded.',
   'tab.dismiss': 'OK',
   'error.title': 'Cannot continue',

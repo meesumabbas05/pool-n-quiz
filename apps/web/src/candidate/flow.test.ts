@@ -512,11 +512,53 @@ describe('resume on load (E3)', () => {
     expect(s.flow.state().screen).toBe('submit')
   })
 
-  it.each(['submitted', 'timed_out', 'void'] as const)('%s → done', async (status) => {
+  it.each(['submitted', 'timed_out'] as const)('%s → done, storage kept', async (status) => {
     const s = setup({ getCurrentQuestion: vi.fn(async () => ({ status })) })
     stored(s.storage)
     await s.flow.init()
     expect(s.flow.state().screen).toBe('done')
+    expect(s.storage.m.has('quiz-attempt:maths')).toBe(true)
+  })
+
+  it('void → storage cleared and the identity form (E7.1)', async () => {
+    const s = setup({ getCurrentQuestion: vi.fn(async () => ({ status: 'void' as const })) })
+    stored(s.storage)
+    await s.flow.init()
+    expect(s.storage.m.has('quiz-attempt:maths')).toBe(false)
+    expect(s.flow.state().screen).toBe('identity')
+  })
+
+  it('void on a multi-language quiz → the language picker; on a closed quiz → closed', async () => {
+    const a = setup(
+      { getCurrentQuestion: vi.fn(async () => ({ status: 'void' as const })) },
+      info({ languages: ['en', 'ur'] }),
+    )
+    stored(a.storage)
+    await a.flow.init()
+    expect(a.flow.state().screen).toBe('language')
+    const b = setup(
+      { getCurrentQuestion: vi.fn(async () => ({ status: 'void' as const })) },
+      info({ open: false }),
+    )
+    stored(b.storage)
+    await b.flow.init()
+    expect(b.flow.state().screen).toBe('closed')
+  })
+
+  it('newCandidate() after done clears the attempt and shows a fresh identity form (E7.1)', async () => {
+    const { flow, storage } = await atQuestion({
+      saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
+    })
+    await flow.next()
+    await flow.submit()
+    expect(flow.state().screen).toBe('done')
+    flow.newCandidate()
+    expect(storage.m.has('quiz-attempt:maths')).toBe(false)
+    expect(flow.state()).toMatchObject({
+      screen: 'identity',
+      identity: { name: '', phone: '' },
+      question: null,
+    })
   })
 
   it.each(['pending', 'approved'] as const)(

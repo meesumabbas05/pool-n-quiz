@@ -44,6 +44,7 @@ export const ro: Dict = {
   submitting: 'Submit ho raha hai…',
   'done.title': 'Submit ho gaya',
   'done.body': 'Aap ka quiz submit ho gaya hai. Ab aap yeh page band kar sakte hain.',
+  'done.newCandidate': 'Is phone par naya candidate',
   'tab.warning':
     'Barae meherbani quiz ke dauran isi page par rahein. Page chhorna record hota hai.',
   'tab.dismiss': 'Theek hai',

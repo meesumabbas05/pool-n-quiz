@@ -138,4 +138,18 @@ describe('QuizView', () => {
     flow.tabBack()
     await screen.findByText('No peeking!')
   })
+
+  it('done screen has a "New candidate on this phone" button that opens a fresh form', async () => {
+    mount(info({ questionsPerAttempt: 2 }), {
+      saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
+      submitAttempt: vi.fn(async () => ({ status: 'submitted' as const })),
+    })
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    await screen.findByText('What is 2+2?')
+    fireEvent.click(screen.getByText('Next'))
+    fireEvent.click(await screen.findByText('Submit'))
+    fireEvent.click(await screen.findByText('New candidate on this phone'))
+    await screen.findByText('Your details')
+  })
 })
