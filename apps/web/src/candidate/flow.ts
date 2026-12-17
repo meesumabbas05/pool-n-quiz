@@ -93,6 +93,8 @@ const START_ERROR_SCREENS = new Set([
   'pending_rejected',
   'bank_too_small',
 ])
+/** Longest a manual submit waits for queued tab events. */
+const TAB_FLUSH_MS = 8000
 const NETWORK_CODES = new Set(['unavailable', 'deadline-exceeded', 'internal'])
 const FINISHED_CODES = new Set(['deadline_passed', 'attempt_finished'])
 
@@ -153,6 +155,8 @@ export function createFlow(deps: FlowDeps): Flow {
   let saveGen = 0
   let tracker: TabTracker | null = null
   let queue: TabEventQueue | null = null
+  /** Attempt the queue and tracker belong to; a re-sync of the same attempt keeps them. */
+  let trackedFor: string | null = null
   let disposed = false
   /** This session saw the attempt as pending approval, so a later `void` means it was rejected. */
   let pendingSeen = false
@@ -173,6 +177,7 @@ export function createFlow(deps: FlowDeps): Flow {
     queue?.stop()
     queue = null
     tracker = null
+    trackedFor = null
   }
 
   function goDone() {
@@ -215,7 +220,9 @@ export function createFlow(deps: FlowDeps): Flow {
   }
 
   function startTracking(c: Credentials) {
+    if (queue && trackedFor === c.attemptId) return
     queue?.stop()
+    trackedFor = c.attemptId
     queue = createTabEventQueue({
       send: (e) => api.logTabEvent({ ...c, ...e }),
       onAutoSubmitted: goDone,
@@ -466,8 +473,12 @@ export function createFlow(deps: FlowDeps): Flow {
     if (!creds || state.submitting || (state.screen !== 'question' && state.screen !== 'submit'))
       return
     clearTimeout(deadlineTimer)
+    const c = creds
     set({ submitting: true, saving: false, reconnecting: false, saveError: null })
-    await submitLoop(creds, ++saveGen, 0)
+    // queued tab switches go first so they are not lost (bounded: the page must not hang offline)
+    await queue?.flush(TAB_FLUSH_MS)
+    if (disposed || creds !== c || (state.screen as Screen) === 'done') return
+    await submitLoop(c, ++saveGen, 0)
   }
 
   return {

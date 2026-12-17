@@ -168,4 +168,67 @@ describe('tab event queue', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(send).toHaveBeenCalledTimes(1)
   })
+
+  describe('flush (E7.6)', () => {
+    it('resolves at once when nothing is queued', async () => {
+      const q = createTabEventQueue({
+        send: async () => ({ autoSubmitted: false }),
+        onAutoSubmitted: () => {},
+        onFatal: () => {},
+      })
+      await expect(q.flush(5000)).resolves.toBeUndefined()
+    })
+
+    it('resolves once every queued event has been sent, in order', async () => {
+      const sent: number[] = []
+      const q = createTabEventQueue({
+        send: async (e) => {
+          sent.push(e.leftAt)
+          return { autoSubmitted: false }
+        },
+        onAutoSubmitted: () => {},
+        onFatal: () => {},
+      })
+      q.push(ev(1))
+      q.push(ev(2))
+      let done = false
+      void q.flush(5000).then(() => (done = true))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(sent).toEqual([1, 2])
+      expect(done).toBe(true)
+    })
+
+    it('waits through retries, but gives up after maxMs', async () => {
+      const send = vi.fn(async () => {
+        throw net()
+      })
+      const q = createTabEventQueue({ send, onAutoSubmitted: () => {}, onFatal: () => {} })
+      q.push(ev(1))
+      let done = false
+      void q.flush(2000).then(() => (done = true))
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(done).toBe(true)
+      expect(q.size()).toBe(1) // still queued for later
+      q.stop()
+    })
+
+    it('resolves when the queue is stopped or dropped', async () => {
+      const q = createTabEventQueue({
+        send: async () => {
+          throw net()
+        },
+        onAutoSubmitted: () => {},
+        onFatal: () => {},
+      })
+      q.push(ev(1))
+      let done = false
+      void q.flush(60_000).then(() => (done = true))
+      await vi.advanceTimersByTimeAsync(0)
+      q.stop()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(done).toBe(true)
+    })
+  })
 })

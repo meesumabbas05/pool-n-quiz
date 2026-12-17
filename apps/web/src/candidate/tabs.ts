@@ -49,6 +49,8 @@ export function attachTabListeners(doc: Document, win: Window, tracker: TabTrack
 export type TabEventQueue = {
   push(e: TabEvent): void
   size(): number
+  /** Resolves when the queue is empty (or stopped), or after `maxMs`, whichever comes first. */
+  flush(maxMs: number): Promise<void>
   stop(): void
 }
 
@@ -67,11 +69,16 @@ export function createTabEventQueue(opts: {
   let stopped = false
   let failures = 0
   let timer: ReturnType<typeof setTimeout> | undefined
+  const waiters = new Set<() => void>()
+  const settleWaiters = () => {
+    if (busy || queue.length > 0) return
+    for (const w of [...waiters]) w()
+  }
 
   const pump = async (): Promise<void> => {
     if (busy || stopped) return
     const head = queue[0]
-    if (!head) return
+    if (!head) return settleWaiters()
     busy = true
     try {
       const res = await opts.send(head)
@@ -96,6 +103,7 @@ export function createTabEventQueue(opts: {
         stopped = true
         queue.length = 0
         opts.onFatal(code)
+        settleWaiters()
       }
     }
   }
@@ -107,10 +115,24 @@ export function createTabEventQueue(opts: {
       void pump()
     },
     size: () => queue.length,
+    flush(maxMs) {
+      if (stopped || (!busy && queue.length === 0) || maxMs <= 0) return Promise.resolve()
+      return new Promise<void>((resolve) => {
+        const finish = () => {
+          clearTimeout(t)
+          waiters.delete(finish)
+          resolve()
+        }
+        const t = setTimeout(finish, maxMs)
+        waiters.add(finish)
+      })
+    },
     stop() {
       stopped = true
       queue.length = 0
       clearTimeout(timer)
+      busy = false
+      settleWaiters()
     },
   }
 }

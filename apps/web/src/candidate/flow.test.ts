@@ -783,6 +783,65 @@ describe('pending and approved with a token (E7.2)', () => {
   })
 })
 
+describe('tab events survive a re-sync and are flushed before submit (E7.6)', () => {
+  const lastAnswered = vi.fn(async () => ({ status: 'last_answered' as const }))
+
+  it('a re-sync of the same attempt keeps the queued tab events', async () => {
+    const logTabEvent = vi
+      .fn()
+      .mockRejectedValueOnce(err('unavailable'))
+      .mockResolvedValue({ tabSwitchCount: 1, autoSubmitted: false })
+    const saveAnswer = vi.fn(async () => {
+      throw err('not_current_question')
+    })
+    const { flow } = await atQuestion({ logTabEvent, saveAnswer })
+    flow.tabLeave()
+    flow.tabBack()
+    await flush()
+    expect(logTabEvent).toHaveBeenCalledTimes(1)
+    await flow.next() // not_current_question → resync → applyProgress for the same attempt
+    await vi.advanceTimersByTimeAsync(500)
+    expect(logTabEvent).toHaveBeenCalledTimes(2) // the queued event was retried, not dropped
+  })
+
+  it('Submit sends the queued tab events first, then submitAttempt', async () => {
+    const order: string[] = []
+    const logTabEvent = vi.fn(async () => {
+      order.push('tab')
+      if (order.length === 1) throw err('unavailable')
+      return { tabSwitchCount: 1, autoSubmitted: false }
+    })
+    const submitAttempt = vi.fn(async () => {
+      order.push('submit')
+      return { status: 'submitted' as const }
+    })
+    const { flow } = await atQuestion({ logTabEvent, submitAttempt, saveAnswer: lastAnswered })
+    flow.tabLeave()
+    flow.tabBack()
+    await flow.next()
+    const p = flow.submit()
+    await vi.advanceTimersByTimeAsync(500)
+    await p
+    expect(order).toEqual(['tab', 'tab', 'submit'])
+    expect(flow.state().screen).toBe('done')
+  })
+
+  it('a manual submit waits at most 8 s for the tab events', async () => {
+    const logTabEvent = vi.fn(async () => {
+      throw err('unavailable')
+    })
+    const { flow, api } = await atQuestion({ logTabEvent, saveAnswer: lastAnswered })
+    flow.tabLeave()
+    flow.tabBack()
+    await flow.next()
+    void flow.submit()
+    await vi.advanceTimersByTimeAsync(7999)
+    expect(api.submitAttempt).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(api.submitAttempt).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('pending check failures', () => {
   it('a busy or offline "check again" stays on the pending screen', async () => {
     const startAttempt = vi
