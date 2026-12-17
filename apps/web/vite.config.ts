@@ -6,5 +6,6 @@ import preact from '@preact/preset-vite'
 export default defineConfig({
   plugins: [preact()],
   resolve: { conditions: [...defaultClientConditions, 'source'] },
+  ssr: { resolve: { conditions: ['source'] } },
   test: { include: ['test/**/*.test.ts', 'src/**/*.test.ts'] },
 })
