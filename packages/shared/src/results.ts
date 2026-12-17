@@ -1,0 +1,215 @@
+// Result rows, filtering, grouping and CSV export for the results page (Stage F, F3).
+import { quote } from './csv.js'
+import {
+  computeScore,
+  rankAttempts,
+  selectCountingAttempts,
+  type AttemptSummary,
+  type ScoreSettings,
+} from './grading.js'
+import type { Lang } from './types.js'
+
+export type ResultRow = {
+  attemptId: string
+  candidateKey: string
+  name: string
+  fatherName: string
+  phoneNorm: string
+  language: Lang
+  windowId: string | null
+  status: 'submitted' | 'timed_out'
+  correctCount: number
+  wrongCount: number
+  unansweredCount: number
+  timeTakenSec: number
+  tabSwitchCount: number
+  tabAwayMs: number
+  flags: string[]
+  isRedo: boolean
+  /** Attempt-level reason, else candidate-level, else null. */
+  disqualifiedReason: string | null
+  score: number
+  /** null when disqualified. */
+  rank: number | null
+}
+
+export type ResultAttemptInput = AttemptSummary & {
+  language: Lang
+  windowId: string | null
+  tabSwitchCount: number
+  tabAwayMs: number
+  flags: string[]
+  isRedo: boolean
+  attemptDisqualifiedReason: string | null
+}
+
+export type ResultCandidateInput = {
+  name: string
+  fatherName: string
+  phoneNorm: string
+  disqualifiedReason: string | null
+}
+
+const byKey = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/**
+ * One row per candidate (their latest finished attempt, FR-22): ranked rows in rank order,
+ * then disqualified rows (rank null) by score descending, then candidateKey. A reason
+ * counts as a disqualification even if the boolean flag was not set, and the other way round.
+ */
+export function buildResultRows(input: {
+  attempts: ResultAttemptInput[]
+  candidates: Record<string, ResultCandidateInput>
+  settings: ScoreSettings
+}): ResultRow[] {
+  const { candidates, settings } = input
+  const summaries = input.attempts.map((a) => ({
+    ...a,
+    attemptDisqualified: a.attemptDisqualified || a.attemptDisqualifiedReason !== null,
+    candidateDisqualified:
+      a.candidateDisqualified || (candidates[a.candidateKey]?.disqualifiedReason ?? null) !== null,
+  }))
+  const byAttempt = new Map(summaries.map((a) => [a.attemptId, a]))
+  const counting = selectCountingAttempts(summaries)
+  const ranked = rankAttempts(counting, settings)
+  const rankedIds = new Set(ranked.map((r) => r.attemptId))
+
+  const toRow = (s: AttemptSummary, rank: number | null): ResultRow => {
+    const a = byAttempt.get(s.attemptId)!
+    const c = candidates[a.candidateKey]
+    return {
+      attemptId: a.attemptId,
+      candidateKey: a.candidateKey,
+      name: c?.name ?? '',
+      fatherName: c?.fatherName ?? '',
+      phoneNorm: c?.phoneNorm ?? '',
+      language: a.language,
+      windowId: a.windowId,
+      status: a.status === 'timed_out' ? 'timed_out' : 'submitted',
+      correctCount: a.correctCount,
+      wrongCount: a.wrongCount,
+      unansweredCount: a.unansweredCount,
+      timeTakenSec: a.timeTakenSec,
+      tabSwitchCount: a.tabSwitchCount,
+      tabAwayMs: a.tabAwayMs,
+      flags: a.flags,
+      isRedo: a.isRedo,
+      disqualifiedReason: a.attemptDisqualifiedReason ?? c?.disqualifiedReason ?? null,
+      score: computeScore(a, settings),
+      rank,
+    }
+  }
+
+  const rankedRows = ranked.map((r) => toRow(r, r.rank))
+  const disqualifiedRows = counting
+    .filter((a) => !rankedIds.has(a.attemptId))
+    .map((a) => toRow(a, null))
+    .sort((a, b) => b.score - a.score || byKey(a.candidateKey, b.candidateKey))
+  return [...rankedRows, ...disqualifiedRows]
+}
+
+export type ResultFilters = {
+  /** null = attempts started without a window (manual open). */
+  windowId?: string | null
+  language?: Lang
+  flagged?: boolean
+  redo?: boolean
+  /** Default 'exclude'. */
+  disqualified?: 'exclude' | 'include' | 'only'
+  minTabSwitches?: number
+  minAwaySec?: number
+}
+
+/** Rows for which every given filter holds. Order is kept and ranks are not recomputed. */
+export function filterResults(rows: ResultRow[], filters: ResultFilters): ResultRow[] {
+  const dq = filters.disqualified ?? 'exclude'
+  return rows.filter((r) => {
+    const isDq = r.rank === null
+    if (dq === 'exclude' && isDq) return false
+    if (dq === 'only' && !isDq) return false
+    if (filters.windowId !== undefined && r.windowId !== filters.windowId) return false
+    if (filters.language !== undefined && r.language !== filters.language) return false
+    if (filters.flagged !== undefined && r.flags.length > 0 !== filters.flagged) return false
+    if (filters.redo !== undefined && r.isRedo !== filters.redo) return false
+    if (filters.minTabSwitches !== undefined && r.tabSwitchCount < filters.minTabSwitches) {
+      return false
+    }
+    if (filters.minAwaySec !== undefined && r.tabAwayMs / 1000 < filters.minAwaySec) return false
+    return true
+  })
+}
+
+/** FR-40: phones with two or more rows, ordered by phone; rows keep their input order. */
+export function groupByPhone(rows: ResultRow[]): { phoneNorm: string; rows: ResultRow[] }[] {
+  const groups = new Map<string, ResultRow[]>()
+  for (const r of rows) {
+    const g = groups.get(r.phoneNorm)
+    if (g) g.push(r)
+    else groups.set(r.phoneNorm, [r])
+  }
+  return [...groups.entries()]
+    .filter(([, g]) => g.length >= 2)
+    .sort(([a], [b]) => byKey(a, b))
+    .map(([phoneNorm, g]) => ({ phoneNorm, rows: g }))
+}
+
+export const RESULT_COLUMNS = [
+  'rank',
+  'name',
+  'father_name',
+  'phone',
+  'language',
+  'window',
+  'score',
+  'correct',
+  'wrong',
+  'unanswered',
+  'time_taken_sec',
+  'tab_switches',
+  'tab_away_sec',
+  'flags',
+  'redo',
+  'disqualified_reason',
+] as const
+
+/** Text that a spreadsheet would read as a formula (also tab / CR, per OWASP) gets a leading `'`. */
+function safeText(text: string): string {
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
+}
+
+/**
+ * Results as CSV for Excel: UTF-8 BOM, CRLF between rows (none after the last), RFC 4180
+ * quoting. Free-text cells (names, window, flags, reason) are protected against formula
+ * injection; numeric cells are written as numbers. `windowLabels` maps window id to label.
+ */
+export function resultsCsv(rows: ResultRow[], windowLabels: Record<string, string>): string {
+  const lines: string[] = [RESULT_COLUMNS.join(',')]
+  for (const r of rows) {
+    const label =
+      r.windowId === null
+        ? ''
+        : Object.hasOwn(windowLabels, r.windowId)
+          ? windowLabels[r.windowId]!
+          : r.windowId
+    const cells = [
+      r.rank === null ? '' : String(r.rank),
+      safeText(r.name),
+      safeText(r.fatherName),
+      safeText(r.phoneNorm),
+      r.language,
+      safeText(label),
+      String(r.score),
+      String(r.correctCount),
+      String(r.wrongCount),
+      String(r.unansweredCount),
+      String(r.timeTakenSec),
+      String(r.tabSwitchCount),
+      String(Math.round(r.tabAwayMs / 1000)),
+      safeText(r.flags.join('; ')),
+      r.isRedo ? 'yes' : 'no',
+      safeText(r.disqualifiedReason ?? ''),
+    ]
+    lines.push(cells.map(quote).join(','))
+  }
+  return '﻿' + lines.join('\r\n')
+}

@@ -59,7 +59,8 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
-function quote(cell: string): string {
+/** RFC 4180 quoting: wraps a cell holding a comma, quote or line break and doubles its quotes. */
+export function quote(cell: string): string {
   return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell
 }
 

@@ -1,0 +1,329 @@
+import { describe, expect, it } from 'vitest'
+import {
+  RESULT_COLUMNS,
+  buildResultRows,
+  filterResults,
+  groupByPhone,
+  resultsCsv,
+  type ResultRow,
+} from './results.js'
+
+type In = Parameters<typeof buildResultRows>[0]['attempts'][number]
+
+const att = (o: Partial<In> & { attemptId: string; candidateKey: string }): In => ({
+  status: 'submitted',
+  finishedAt: 1000,
+  correctCount: 0,
+  wrongCount: 0,
+  unansweredCount: 0,
+  timeTakenSec: 100,
+  attemptDisqualified: false,
+  candidateDisqualified: false,
+  language: 'ur',
+  windowId: null,
+  tabSwitchCount: 0,
+  tabAwayMs: 0,
+  flags: [],
+  isRedo: false,
+  attemptDisqualifiedReason: null,
+  ...o,
+})
+const cand = (name: string, phoneNorm = '923001111111', dq: string | null = null) => ({
+  name,
+  fatherName: `${name} father`,
+  phoneNorm,
+  disqualifiedReason: dq,
+})
+const settings = { marksPerQuestion: 1, negativeMarking: { enabled: false, penalty: 0.25 } }
+
+describe('buildResultRows', () => {
+  it('ranks counting attempts, then lists disqualified ones with rank null', () => {
+    const rows = buildResultRows({
+      attempts: [
+        att({ attemptId: 'a1', candidateKey: 'k1', correctCount: 5 }),
+        att({ attemptId: 'a2', candidateKey: 'k2', correctCount: 9 }),
+        att({
+          attemptId: 'a3',
+          candidateKey: 'k3',
+          correctCount: 10,
+          attemptDisqualifiedReason: 'cheat',
+        }),
+        att({ attemptId: 'a4', candidateKey: 'k4', correctCount: 10 }),
+        att({ attemptId: 'a5', candidateKey: 'k5', correctCount: 2 }),
+      ],
+      candidates: {
+        k1: cand('One'),
+        k2: cand('Two'),
+        k3: cand('Three'),
+        k4: cand('Four', '923002222222', 'phone cheat'),
+        k5: cand('Five', '923005555555', 'also'),
+      },
+      settings,
+    })
+    expect(rows.map((r) => [r.candidateKey, r.rank])).toEqual([
+      ['k2', 1],
+      ['k1', 2],
+      ['k3', null],
+      ['k4', null],
+      ['k5', null],
+    ])
+    expect(rows.map((r) => r.disqualifiedReason)).toEqual([
+      null,
+      null,
+      'cheat',
+      'phone cheat',
+      'also',
+    ])
+    expect(rows[2]!.score).toBe(10)
+    expect(rows[0]).toMatchObject({
+      name: 'Two',
+      fatherName: 'Two father',
+      phoneNorm: '923001111111',
+    })
+  })
+
+  it('prefers the attempt reason over the candidate reason', () => {
+    const [r] = buildResultRows({
+      attempts: [att({ attemptId: 'a1', candidateKey: 'k1', attemptDisqualifiedReason: 'A' })],
+      candidates: { k1: cand('One', '9230', 'C') },
+      settings,
+    })
+    expect(r!.disqualifiedReason).toBe('A')
+  })
+
+  it('counts only the latest finished attempt per candidate and skips unfinished ones', () => {
+    const rows = buildResultRows({
+      attempts: [
+        att({ attemptId: 'a1', candidateKey: 'k1', correctCount: 9, finishedAt: 100 }),
+        att({
+          attemptId: 'a2',
+          candidateKey: 'k1',
+          correctCount: 3,
+          finishedAt: 200,
+          isRedo: true,
+        }),
+        att({ attemptId: 'a3', candidateKey: 'k2', status: 'void' }),
+      ],
+      candidates: { k1: cand('One'), k2: cand('Two') },
+      settings,
+    })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ attemptId: 'a2', score: 3, isRedo: true })
+  })
+
+  it('applies negative marking and breaks ties like rankAttempts', () => {
+    const rows = buildResultRows({
+      attempts: [
+        att({
+          attemptId: 'a1',
+          candidateKey: 'k1',
+          correctCount: 4,
+          wrongCount: 2,
+          timeTakenSec: 50,
+        }),
+        att({
+          attemptId: 'a2',
+          candidateKey: 'k2',
+          correctCount: 3,
+          wrongCount: 0,
+          timeTakenSec: 90,
+        }),
+        att({
+          attemptId: 'a3',
+          candidateKey: 'k3',
+          correctCount: 3,
+          wrongCount: 0,
+          timeTakenSec: 60,
+        }),
+      ],
+      candidates: { k1: cand('1'), k2: cand('2'), k3: cand('3') },
+      settings: { marksPerQuestion: 1, negativeMarking: { enabled: true, penalty: 0.5 } },
+    })
+    expect(rows.map((r) => [r.candidateKey, r.score, r.rank])).toEqual([
+      ['k1', 3, 1],
+      ['k3', 3, 2],
+      ['k2', 3, 3],
+    ])
+  })
+
+  it('returns nothing for no attempts', () => {
+    expect(buildResultRows({ attempts: [], candidates: {}, settings })).toEqual([])
+  })
+})
+
+const row = (o: Partial<ResultRow> & { attemptId: string }): ResultRow => ({
+  candidateKey: o.attemptId,
+  name: 'N',
+  fatherName: 'F',
+  phoneNorm: '923001111111',
+  language: 'ur',
+  windowId: null,
+  status: 'submitted',
+  correctCount: 1,
+  wrongCount: 0,
+  unansweredCount: 0,
+  timeTakenSec: 10,
+  tabSwitchCount: 0,
+  tabAwayMs: 0,
+  flags: [],
+  isRedo: false,
+  disqualifiedReason: null,
+  score: 1,
+  rank: 1,
+  ...o,
+})
+
+describe('filterResults', () => {
+  const rows = [
+    row({ attemptId: 'a', windowId: 'w1', language: 'ur', rank: 1 }),
+    row({ attemptId: 'b', windowId: null, language: 'en', flags: ['bank_reused'], rank: 2 }),
+    row({
+      attemptId: 'c',
+      windowId: 'w1',
+      isRedo: true,
+      tabSwitchCount: 3,
+      tabAwayMs: 12_000,
+      rank: 3,
+    }),
+    row({ attemptId: 'd', rank: null, disqualifiedReason: 'x' }),
+  ]
+  const ids = (f: Parameters<typeof filterResults>[1]) =>
+    filterResults(rows, f).map((r) => r.attemptId)
+
+  it('excludes disqualified rows by default and supports include / only', () => {
+    expect(ids({})).toEqual(['a', 'b', 'c'])
+    expect(ids({ disqualified: 'include' })).toEqual(['a', 'b', 'c', 'd'])
+    expect(ids({ disqualified: 'only' })).toEqual(['d'])
+  })
+  it('filters by window, with null meaning no window', () => {
+    expect(ids({ windowId: 'w1' })).toEqual(['a', 'c'])
+    expect(ids({ windowId: null })).toEqual(['b'])
+    expect(ids({ windowId: undefined })).toEqual(['a', 'b', 'c'])
+  })
+  it('filters by language, flagged, redo, tab switches and away seconds', () => {
+    expect(ids({ language: 'en' })).toEqual(['b'])
+    expect(ids({ flagged: true })).toEqual(['b'])
+    expect(ids({ flagged: false })).toEqual(['a', 'c'])
+    expect(ids({ redo: true })).toEqual(['c'])
+    expect(ids({ redo: false })).toEqual(['a', 'b'])
+    expect(ids({ minTabSwitches: 3 })).toEqual(['c'])
+    expect(ids({ minAwaySec: 12 })).toEqual(['c'])
+    expect(ids({ minAwaySec: 13 })).toEqual([])
+  })
+  it('requires every filter to hold and keeps ranks', () => {
+    expect(ids({ windowId: 'w1', redo: true })).toEqual(['c'])
+    expect(filterResults(rows, { language: 'en' })[0]!.rank).toBe(2)
+  })
+})
+
+describe('groupByPhone', () => {
+  it('keeps phones with two or more rows, ordered by phone, rows in input order', () => {
+    const rows = [
+      row({ attemptId: 'a', phoneNorm: '92300222' }),
+      row({ attemptId: 'b', phoneNorm: '92300111' }),
+      row({ attemptId: 'c', phoneNorm: '92300222' }),
+      row({ attemptId: 'd', phoneNorm: '92300333' }),
+      row({ attemptId: 'e', phoneNorm: '92300111' }),
+      row({ attemptId: 'f', phoneNorm: '92300222' }),
+    ]
+    expect(groupByPhone(rows).map((g) => [g.phoneNorm, g.rows.map((r) => r.attemptId)])).toEqual([
+      ['92300111', ['b', 'e']],
+      ['92300222', ['a', 'c', 'f']],
+    ])
+    expect(groupByPhone([])).toEqual([])
+  })
+})
+
+describe('resultsCsv', () => {
+  const BOM = '﻿'
+  const header = RESULT_COLUMNS.join(',')
+
+  it('has the contract columns', () => {
+    expect([...RESULT_COLUMNS]).toEqual([
+      'rank',
+      'name',
+      'father_name',
+      'phone',
+      'language',
+      'window',
+      'score',
+      'correct',
+      'wrong',
+      'unanswered',
+      'time_taken_sec',
+      'tab_switches',
+      'tab_away_sec',
+      'flags',
+      'redo',
+      'disqualified_reason',
+    ])
+  })
+
+  it('writes BOM, header, CRLF rows and the column formats', () => {
+    const csv = resultsCsv(
+      [
+        row({
+          attemptId: 'a',
+          rank: 1,
+          name: 'علی',
+          fatherName: 'خان',
+          windowId: 'w1',
+          score: 7.5,
+          correctCount: 8,
+          wrongCount: 1,
+          unansweredCount: 1,
+          timeTakenSec: 300,
+          tabSwitchCount: 2,
+          tabAwayMs: 12_500,
+          flags: ['bank_reused', 'auto_submitted_switches'],
+          isRedo: true,
+        }),
+        row({
+          attemptId: 'b',
+          rank: null,
+          windowId: null,
+          disqualifiedReason: 'cheated',
+          score: 3,
+        }),
+        row({ attemptId: 'c', rank: 2, windowId: 'w9' }),
+      ],
+      { w1: 'Hall A' },
+    )
+    expect(csv.startsWith(BOM + header + '\r\n')).toBe(true)
+    const lines = csv.slice(1).split('\r\n')
+    expect(lines[1]).toBe(
+      '1,علی,خان,923001111111,ur,Hall A,7.5,8,1,1,300,2,13,bank_reused; auto_submitted_switches,yes,',
+    )
+    expect(lines[2]).toBe(',N,F,923001111111,ur,,3,1,0,0,10,0,0,,no,cheated')
+    expect(lines[3]).toBe('2,N,F,923001111111,ur,w9,1,1,0,0,10,0,0,,no,')
+    expect(lines).toHaveLength(4)
+  })
+
+  it('quotes commas, quotes and line breaks', () => {
+    const csv = resultsCsv([row({ attemptId: 'a', name: 'A, "B"', fatherName: 'x\ny' })], {})
+    expect(csv).toContain('1,"A, ""B""","x\ny",')
+  })
+
+  it('neutralises spreadsheet formulas in text cells but leaves numbers alone', () => {
+    const csv = resultsCsv(
+      [
+        row({
+          attemptId: 'a',
+          name: '=SUM(A1)',
+          fatherName: '+1',
+          disqualifiedReason: '@x',
+          score: -1.5,
+        }),
+        row({ attemptId: 'b', name: '-2', fatherName: 'ok' }),
+      ],
+      {},
+    )
+    const lines = csv.slice(1).split('\r\n')
+    expect(lines[1]).toBe("1,'=SUM(A1),'+1,923001111111,ur,,-1.5,1,0,0,10,0,0,,no,'@x")
+    expect(lines[2]!.split(',')[1]).toBe("'-2")
+  })
+
+  it('writes just the header for no rows', () => {
+    expect(resultsCsv([], {})).toBe(BOM + header)
+  })
+})
