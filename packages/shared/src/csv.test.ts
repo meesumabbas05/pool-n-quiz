@@ -80,4 +80,28 @@ describe('problemRowsCsv', () => {
   it('outputs only the header when there are no problems', () => {
     expect(problemRowsCsv(headers, rows, [])).toBe('id,text,errors')
   })
+
+  it('pads short rows so the codes land in the errors column', () => {
+    const h = ['question_id', 'category', 'correct_option', 'image', 'active']
+    const out = problemRowsCsv(
+      h,
+      [['2', '', 'A']],
+      [{ row: 2, errors: [{ code: 'missing_category' }] }],
+    )
+    expect(out).toBe(
+      'question_id,category,correct_option,image,active,errors\r\n2,,A,,,missing_category',
+    )
+    const parsed = parseCsv(out)
+    expect(parsed[1]![5]).toBe('missing_category')
+    expect(parsed[1]![3]).toBe('')
+  })
+
+  it('extends the header with empty names when a row is longer than the header', () => {
+    const out = problemRowsCsv(
+      ['a', 'b'],
+      [['1', '2', '3', '4']],
+      [{ row: 2, errors: [{ code: 'x' }] }],
+    )
+    expect(out).toBe('a,b,,,errors\r\n1,2,3,4,x')
+  })
 })

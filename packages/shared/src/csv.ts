@@ -73,10 +73,13 @@ export function problemRowsCsv(
   rows: string[][],
   problems: RowProblem[],
 ): string {
-  const lines = [[...headers, 'errors']]
-  for (const p of [...problems].sort((a, b) => a.row - b.row)) {
-    const cells = rows[p.row - 2] ?? []
-    lines.push([...cells, p.errors.map((e) => e.code).join('; ')])
-  }
+  const picked = [...problems]
+    .sort((a, b) => a.row - b.row)
+    .map((p) => ({ cells: rows[p.row - 2] ?? [], codes: p.errors.map((e) => e.code).join('; ') }))
+  // Short rows are padded and long rows widen the header, so the codes always sit in `errors`.
+  const width = Math.max(headers.length, ...picked.map((p) => p.cells.length))
+  const pad = (cells: string[]) => [...cells, ...Array<string>(width - cells.length).fill('')]
+  const lines = [[...pad(headers), 'errors']]
+  for (const p of picked) lines.push([...pad(p.cells), p.codes])
   return lines.map((l) => l.map(quote).join(',')).join('\r\n')
 }
