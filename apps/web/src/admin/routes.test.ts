@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest'
+import { resolveRoute } from './routes.js'
+
+describe('resolveRoute', () => {
+  it('redirects signed-out visits of any other /admin route to /admin/signin', () => {
+    for (const p of [
+      '/admin',
+      '/admin/',
+      '/admin/quizzes/new',
+      '/admin/quizzes/x/edit',
+      '/admin/zzz',
+    ]) {
+      expect(resolveRoute(p, false)).toEqual({ page: 'redirect', to: '/admin/signin' })
+    }
+  })
+
+  it('shows sign-in and sign-up when signed out', () => {
+    expect(resolveRoute('/admin/signin', false)).toEqual({ page: 'signin' })
+    expect(resolveRoute('/admin/signup', false)).toEqual({ page: 'signup' })
+  })
+
+  it('sends signed-in users away from sign-in and sign-up', () => {
+    expect(resolveRoute('/admin/signin', true)).toEqual({ page: 'redirect', to: '/admin' })
+    expect(resolveRoute('/admin/signup', true)).toEqual({ page: 'redirect', to: '/admin' })
+  })
+
+  it('maps the signed-in pages', () => {
+    expect(resolveRoute('/admin', true)).toEqual({ page: 'list' })
+    expect(resolveRoute('/admin/', true)).toEqual({ page: 'list' })
+    expect(resolveRoute('/admin/quizzes/new', true)).toEqual({ page: 'new' })
+    expect(resolveRoute('/admin/quizzes/abc123/edit', true)).toEqual({
+      page: 'edit',
+      quizId: 'abc123',
+    })
+    expect(resolveRoute('/admin/nope', true)).toEqual({ page: 'redirect', to: '/admin' })
+  })
+})
