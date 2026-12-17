@@ -6,3 +6,4 @@ export const health = onRequest({ region: REGION }, (_req, res) => {
 })
 
 export { ensureAdmin } from './admin.js'
+export { createQuiz, updateQuiz, duplicateQuiz, archiveQuiz } from './quizzes.js'

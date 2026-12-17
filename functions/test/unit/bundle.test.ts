@@ -11,6 +11,7 @@ describe('deployable bundle', () => {
     execFileSync('node', ['build.mjs'], { cwd: root })
     const bundle = readFileSync(join(root, 'deploy/index.js'), 'utf8')
     expect(bundle).not.toMatch(/from\s+["']@quiz\/shared/)
+    expect(bundle).toContain('function validateQuizConfig')
     expect(bundle).toMatch(/from\s+["']firebase-functions\/v2\/https["']/)
 
     const pkg = JSON.parse(readFileSync(join(root, 'deploy/package.json'), 'utf8'))
