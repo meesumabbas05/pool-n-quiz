@@ -686,6 +686,33 @@ describe('tab tracking (E5)', () => {
   })
 })
 
+describe('error screens have a way out (E7.3)', () => {
+  it.each([
+    'quiz_closed',
+    'already_attempted',
+    'attempt_in_progress_elsewhere',
+    'pending_approval',
+    'pending_rejected',
+    'bank_too_small',
+  ])('%s → retry() re-runs the load from the start', async (code) => {
+    const startAttempt = vi
+      .fn()
+      .mockRejectedValueOnce(err(code))
+      .mockResolvedValueOnce({ status: 'started', ...creds, ...progress(0) })
+    const { flow, api } = setup({ startAttempt })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state()).toMatchObject({ screen: 'error', errorCode: code })
+    await flow.retry()
+    expect(api.getQuizPublic).toHaveBeenCalledTimes(2)
+    // the identity typed so far is kept, so the candidate can start again straight away
+    expect(flow.state()).toMatchObject({ screen: 'identity', identity: { name: 'Ali' } })
+    await flow.submitIdentity()
+    expect(flow.state().screen).toBe('question')
+  })
+})
+
 describe('clock offset from the request midpoint (E7.8)', () => {
   it('syncs with the midpoint of the start request, not the moment the response arrived', async () => {
     const startAttempt = vi.fn(async () => {

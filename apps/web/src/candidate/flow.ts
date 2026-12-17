@@ -146,7 +146,6 @@ export function createFlow(deps: FlowDeps): Flow {
   let state = initialState()
   const listeners = new Set<() => void>()
   let creds: Credentials | null = null
-  let errorFrom: 'init' | 'start' = 'init'
   let busyRetries = 0
   let busyTimer: ReturnType<typeof setTimeout> | undefined
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined
@@ -207,12 +206,11 @@ export function createFlow(deps: FlowDeps): Flow {
       reconnecting: false,
       tabWarning: false,
     })
-    if (rejected) showError('pending_rejected', 'init')
+    if (rejected) showError('pending_rejected')
     else afterNoAttempt()
   }
 
-  function showError(code: string, from: 'init' | 'start') {
-    errorFrom = from
+  function showError(code: string) {
     set({ screen: 'error', errorCode: code, starting: false, checking: false })
   }
 
@@ -263,7 +261,7 @@ export function createFlow(deps: FlowDeps): Flow {
     } else if (p.questionIndex === p.questionCount) {
       set({ ...base, screen: 'submit', question: null })
     } else {
-      showError('generic', 'start')
+      showError('generic')
     }
   }
 
@@ -307,11 +305,11 @@ export function createFlow(deps: FlowDeps): Flow {
     } else if (FINISHED_CODES.has(code)) {
       goDone()
     } else if (START_ERROR_SCREENS.has(code)) {
-      showError(code, 'start')
+      showError(code)
     } else if (NETWORK_CODES.has(code)) {
-      showError('network', 'start')
+      showError('network')
     } else {
-      showError('generic', 'start')
+      showError('generic')
     }
   }
 
@@ -359,7 +357,7 @@ export function createFlow(deps: FlowDeps): Flow {
         creds = null
         return afterNoAttempt()
       }
-      if (NETWORK_CODES.has(codeOf(err))) return showError('network', 'init')
+      if (NETWORK_CODES.has(codeOf(err))) return showError('network')
       handleStartError(err)
     }
   }
@@ -375,7 +373,7 @@ export function createFlow(deps: FlowDeps): Flow {
     } catch (err) {
       const code = codeOf(err)
       if (code === 'quiz_not_found' || code === 'not-found') return set({ screen: 'not_found' })
-      return showError('network', 'init')
+      return showError('network')
     }
     const c = store.loadAttempt()
     if (c) return resume(c)
@@ -480,10 +478,8 @@ export function createFlow(deps: FlowDeps): Flow {
     },
     clock,
     init,
-    async retry() {
-      if (errorFrom === 'init') return init()
-      set({ screen: 'identity', errorCode: null })
-    },
+    // every error screen re-runs the load from the start; the typed identity is kept (E7.3)
+    retry: () => init(),
     chooseLanguage(lang) {
       store.saveLang(lang)
       set({ lang, screen: 'identity' })

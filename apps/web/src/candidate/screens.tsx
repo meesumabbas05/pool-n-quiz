@@ -275,16 +275,13 @@ export function DoneScreen({ flow, lang }: { flow: Flow; lang: Lang }) {
 export function ErrorScreen({ flow, s, lang }: P) {
   const code = s.errorCode ?? 'generic'
   const key = `error.${code}` as Key
-  const retryable = code === 'network' || code === 'generic'
   return (
     <>
       <h1>{t(lang, 'error.title')}</h1>
       <p role="alert">{t(lang, key in en ? key : 'error.generic')}</p>
-      {retryable && (
-        <button class="cq-btn" type="button" onClick={() => void flow.retry()}>
-          {t(lang, 'retry')}
-        </button>
-      )}
+      <button class="cq-btn" type="button" onClick={() => void flow.retry()}>
+        {t(lang, 'retry')}
+      </button>
     </>
   )
 }

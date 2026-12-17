@@ -152,4 +152,20 @@ describe('QuizView', () => {
     fireEvent.click(await screen.findByText('New candidate on this phone'))
     await screen.findByText('Your details')
   })
+
+  it.each(['already_attempted', 'pending_rejected', 'quiz_closed'])(
+    'the %s error screen offers Try again',
+    async (code) => {
+      mount(info(), {
+        startAttempt: vi.fn(async () => {
+          throw new ApiError(code)
+        }),
+      })
+      await screen.findByText('Your details')
+      fireEvent.click(screen.getByText('Start quiz'))
+      await screen.findByText('Cannot continue')
+      fireEvent.click(screen.getByText('Try again'))
+      await screen.findByText('Your details')
+    },
+  )
 })
