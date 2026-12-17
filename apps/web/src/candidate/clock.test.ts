@@ -30,6 +30,31 @@ describe('server clock', () => {
     expect(c.remainingMs(1_060_000)).toBe(60_000)
   })
 
+  it('uses the request midpoint: serverNow − (sentAt + receivedAt) / 2', () => {
+    const c = createServerClock()
+    // request sent at phone 1_000_000, answered at 1_002_000; the server stamped 1_500_000
+    c.sync(1_500_000, 1_000_000, 1_002_000)
+    expect(c.offset()).toBe(499_000)
+  })
+
+  it('a response with a round trip over 3 s does not replace an estimate from a faster one', () => {
+    const c = createServerClock()
+    c.sync(1_300_000, 1_000_000, 1_000_400) // rtt 400 ms
+    const good = c.offset()
+    c.sync(1_900_000, 1_000_000, 1_004_000) // rtt 4 s, wildly different
+    expect(c.offset()).toBe(good)
+    c.sync(1_310_000, 1_000_000, 1_000_300) // a fast one still replaces
+    expect(c.offset()).toBe(1_310_000 - 1_000_150)
+  })
+
+  it('a slow response is used when there is no estimate yet, and a faster one then replaces it', () => {
+    const c = createServerClock()
+    c.sync(1_300_000, 1_000_000, 1_004_000)
+    expect(c.offset()).toBe(1_300_000 - 1_002_000)
+    c.sync(1_300_000, 1_000_000, 1_000_100)
+    expect(c.offset()).toBe(1_300_000 - 1_000_050)
+  })
+
   it('never reports negative time', () => {
     const c = createServerClock()
     expect(c.remainingMs(500)).toBe(0)

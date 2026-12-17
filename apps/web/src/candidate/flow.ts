@@ -120,8 +120,27 @@ const initialState = (): FlowState => ({
  * can be driven in tests with fake timers. Components only render `state()` and call the actions.
  */
 export function createFlow(deps: FlowDeps): Flow {
-  const { slug, api, store } = deps
+  const { slug, store } = deps
   const clock = deps.clock ?? createServerClock()
+  /** The api, with every response that carries `serverNow` fed to the clock with its request midpoint. */
+  const timed =
+    <A, R>(fn: (a: A) => Promise<R>) =>
+    async (a: A): Promise<R> => {
+      const sentAt = Date.now()
+      const res = await fn(a)
+      const serverNow = (res as { serverNow?: unknown } | null)?.serverNow
+      if (typeof serverNow === 'number') clock.sync(serverNow, sentAt, Date.now())
+      return res
+    }
+  const api: CandidateApi = {
+    ...deps.api,
+    getQuizPublic: (s) => deps.api.getQuizPublic(s),
+    submitAttempt: (c) => deps.api.submitAttempt(c),
+    logTabEvent: (r) => deps.api.logTabEvent(r),
+    startAttempt: timed((r) => deps.api.startAttempt(r)),
+    getCurrentQuestion: timed((c) => deps.api.getCurrentQuestion(c)),
+    saveAnswer: timed((r) => deps.api.saveAnswer(r)),
+  }
   const random = deps.random ?? Math.random
 
   let state = initialState()
@@ -221,7 +240,6 @@ export function createFlow(deps: FlowDeps): Flow {
   /** An attempt is running: show its question (or the Submit screen when all are answered). */
   function applyProgress(c: Credentials, p: Progress) {
     creds = c
-    clock.sync(p.serverNow)
     startTracking(c)
     armDeadline(p.deadlineAt)
     const base = {
@@ -409,7 +427,6 @@ export function createFlow(deps: FlowDeps): Flow {
       set({ screen: 'submit', question: null })
       return
     }
-    clock.sync(res.serverNow)
     armDeadline(res.deadlineAt)
     set({
       question: {

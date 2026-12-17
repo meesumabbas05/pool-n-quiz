@@ -686,6 +686,26 @@ describe('tab tracking (E5)', () => {
   })
 })
 
+describe('clock offset from the request midpoint (E7.8)', () => {
+  it('syncs with the midpoint of the start request, not the moment the response arrived', async () => {
+    const startAttempt = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 2000))
+      return {
+        status: 'started' as const,
+        ...creds,
+        ...progress(0, { serverNow: NOW + 1000 + 50_000 }),
+      }
+    })
+    const { flow } = setup({ startAttempt })
+    await flow.init()
+    fill(flow)
+    const p = flow.submitIdentity()
+    await vi.advanceTimersByTimeAsync(2000)
+    await p
+    expect(flow.clock.offset()).toBe(50_000)
+  })
+})
+
 describe('pending and approved with a token (E7.2)', () => {
   it('"Check again" looks the token up first; void → the pending_rejected screen, storage cleared', async () => {
     const getCurrentQuestion = vi.fn(async () => ({ status: 'void' as const }))

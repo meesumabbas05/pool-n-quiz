@@ -3,8 +3,11 @@
  * response carries `serverNow` and we remember `serverNow − Date.now()` from the latest one.
  */
 export type ServerClock = {
-  /** Record the `serverNow` of a response that was just received. */
-  sync(serverNow: number): void
+  /**
+   * Record the `serverNow` of a response. `sentAt`/`receivedAt` are the phone's Date.now() around the
+   * request (both default to now); the server stamped the response about midway between them.
+   */
+  sync(serverNow: number, sentAt?: number, receivedAt?: number): void
   offset(): number
   /** Server-time "now" as best we know it. */
   now(): number
@@ -14,10 +17,18 @@ export type ServerClock = {
 
 export function createServerClock(): ServerClock {
   let offset = 0
+  /** Round trip of the estimate in `offset`; Infinity = none yet. */
+  let rtt = Infinity
+  const SLOW_MS = 3000
   const now = () => Date.now() + offset
   return {
-    sync: (serverNow) => {
-      offset = serverNow - Date.now()
+    sync: (serverNow, sentAt, receivedAt) => {
+      const received = receivedAt ?? Date.now()
+      const sent = sentAt ?? received
+      const trip = Math.max(0, received - sent)
+      if (trip > SLOW_MS && trip > rtt) return // keep the estimate from a faster response
+      offset = serverNow - (sent + received) / 2
+      rtt = trip
     },
     offset: () => offset,
     now,
