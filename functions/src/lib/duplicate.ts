@@ -1,4 +1,5 @@
-import { FieldValue, type DocumentReference, type Firestore } from 'firebase-admin/firestore'
+import type { DocumentReference, Firestore } from 'firebase-admin/firestore'
+import { writeAudit } from './audit.js'
 
 /** The part of BulkWriter that copying uses; tests inject a failing one. */
 export type QuestionWriter = {
@@ -36,13 +37,12 @@ export async function finishDuplicate(opts: {
     // close() flushes the pending writes but never rejects; failures were recorded above.
     await writer.close()
     if (failures.length > 0) throw failures[0]
-    await firestore.collection('auditLog').doc().create({
+    await writeAudit(firestore, {
       quizId: newQuizId,
       actorUid: uid,
       action: 'quiz_duplicated',
       before: null,
       after: { fromQuizId },
-      at: FieldValue.serverTimestamp(),
     })
   } catch (err) {
     await firestore.recursiveDelete(firestore.doc(`quizzes/${newQuizId}`))

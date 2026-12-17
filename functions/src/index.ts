@@ -1,7 +1,7 @@
+import './lib/options.js' // must run before any function is defined
 import { onRequest } from 'firebase-functions/v2/https'
-import { REGION } from './lib/firebase.js'
 
-export const health = onRequest({ region: REGION }, (_req, res) => {
+export const health = onRequest((_req, res) => {
   res.json({ ok: true })
 })
 

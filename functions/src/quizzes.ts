@@ -1,10 +1,12 @@
-import { FieldValue, type DocumentData, type Transaction } from 'firebase-admin/firestore'
+import { FieldValue, type Transaction } from 'firebase-admin/firestore'
 import { onCall } from 'firebase-functions/v2/https'
 import { lockedFieldChanges, validateQuizConfig, type QuizConfig } from '@quiz/shared'
 import { changedFields, pickConfig } from './lib/config.js'
 import { dataObject, fail, requireAuth, validationFailed } from './lib/errors.js'
+import { auditInTx } from './lib/audit.js'
 import { finishDuplicate } from './lib/duplicate.js'
-import { db, REGION } from './lib/firebase.js'
+import { ownedQuiz, requireQuizId } from './lib/quiz-access.js'
+import { db } from './lib/firebase.js'
 
 const NO_MANUAL_STATE = { state: null, until: null, setAt: null }
 
@@ -12,37 +14,6 @@ function validated(config: QuizConfig): QuizConfig {
   const v = validateQuizConfig(config)
   if (!v.ok) throw validationFailed(v.errors)
   return config
-}
-
-function requireQuizId(data: Record<string, unknown>): string {
-  const id = data.quizId
-  if (typeof id !== 'string' || id === '' || id.includes('/')) {
-    throw fail('not-found', 'quiz_not_found', 'Quiz not found')
-  }
-  return id
-}
-
-/** Loads a quiz inside a transaction and checks the caller owns it. */
-async function ownedQuiz(tx: Transaction, quizId: string, uid: string) {
-  const ref = db().doc(`quizzes/${quizId}`)
-  const snap = await tx.get(ref)
-  if (!snap.exists) throw fail('not-found', 'quiz_not_found', 'Quiz not found')
-  const data = snap.data() as DocumentData
-  if (data.ownerUid !== uid) throw fail('permission-denied', 'not_owner', 'Not the quiz owner')
-  return { ref, data }
-}
-
-function audit(
-  tx: Transaction,
-  entry: {
-    quizId: string | null
-    actorUid: string
-    action: string
-    before: unknown
-    after: unknown
-  },
-) {
-  tx.create(db().collection('auditLog').doc(), { ...entry, at: FieldValue.serverTimestamp() })
 }
 
 /** Reserves the slug and creates the quiz (plus audit entry) in the given transaction. */
@@ -69,12 +40,12 @@ async function reserveAndCreate(
     updatedAt: FieldValue.serverTimestamp(),
   })
   if (action) {
-    audit(tx, { quizId: quizRef.id, actorUid: uid, action, before: null, after: auditAfter })
+    auditInTx(tx, { quizId: quizRef.id, actorUid: uid, action, before: null, after: auditAfter })
   }
   return quizRef.id
 }
 
-export const createQuiz = onCall({ region: REGION }, async (request) => {
+export const createQuiz = onCall(async (request) => {
   const uid = requireAuth(request)
   const config = validated(pickConfig(dataObject(request).config))
   const quizId = await db().runTransaction((tx) =>
@@ -83,7 +54,7 @@ export const createQuiz = onCall({ region: REGION }, async (request) => {
   return { quizId }
 })
 
-export const updateQuiz = onCall({ region: REGION }, async (request) => {
+export const updateQuiz = onCall(async (request) => {
   const uid = requireAuth(request)
   const data = dataObject(request)
   const quizId = requireQuizId(data)
@@ -104,7 +75,7 @@ export const updateQuiz = onCall({ region: REGION }, async (request) => {
     }
     tx.update(ref, { ...next, updatedAt: FieldValue.serverTimestamp() })
     const diff = changedFields(before, next)
-    audit(tx, {
+    auditInTx(tx, {
       quizId,
       actorUid: uid,
       action: 'quiz_updated',
@@ -115,7 +86,7 @@ export const updateQuiz = onCall({ region: REGION }, async (request) => {
   return { ok: true as const }
 })
 
-export const duplicateQuiz = onCall({ region: REGION }, async (request) => {
+export const duplicateQuiz = onCall(async (request) => {
   const uid = requireAuth(request)
   const data = dataObject(request)
   const quizId = requireQuizId(data)
@@ -141,7 +112,7 @@ export const duplicateQuiz = onCall({ region: REGION }, async (request) => {
   return { quizId: created.id }
 })
 
-export const archiveQuiz = onCall({ region: REGION }, async (request) => {
+export const archiveQuiz = onCall(async (request) => {
   const uid = requireAuth(request)
   const data = dataObject(request)
   const quizId = requireQuizId(data)
@@ -153,7 +124,7 @@ export const archiveQuiz = onCall({ region: REGION }, async (request) => {
   await db().runTransaction(async (tx) => {
     const { ref, data: stored } = await ownedQuiz(tx, quizId, uid)
     tx.update(ref, { archived, updatedAt: FieldValue.serverTimestamp() })
-    audit(tx, {
+    auditInTx(tx, {
       quizId,
       actorUid: uid,
       action: archived ? 'quiz_archived' : 'quiz_unarchived',

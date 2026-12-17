@@ -1,10 +1,11 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall } from 'firebase-functions/v2/https'
+import { auditInTx } from './lib/audit.js'
 import { dataObject, requireAuth, validationFailed } from './lib/errors.js'
-import { db, REGION } from './lib/firebase.js'
+import { db } from './lib/firebase.js'
 
 /** B1: create admins/{uid} on first call; later calls only refresh a non-empty name. */
-export const ensureAdmin = onCall({ region: REGION }, async (request) => {
+export const ensureAdmin = onCall(async (request) => {
   const uid = requireAuth(request)
   const raw = dataObject(request).name
   const name = typeof raw === 'string' ? raw.trim() : ''
@@ -20,13 +21,12 @@ export const ensureAdmin = onCall({ region: REGION }, async (request) => {
     }
     if (name === '') throw validationFailed([{ field: 'name', code: 'name_required' }])
     tx.set(ref, { name, email, role: 'creator', createdAt: FieldValue.serverTimestamp() })
-    tx.create(firestore.collection('auditLog').doc(), {
+    auditInTx(tx, {
       quizId: null,
       actorUid: uid,
       action: 'admin_registered',
       before: null,
       after: { name, email },
-      at: FieldValue.serverTimestamp(),
     })
   })
   return { uid }
