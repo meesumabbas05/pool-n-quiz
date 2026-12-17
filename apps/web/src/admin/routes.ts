@@ -5,6 +5,7 @@ export type Route =
   | { page: 'list' }
   | { page: 'new' }
   | { page: 'edit'; quizId: string }
+  | { page: 'link'; quizId: string }
   | { page: 'import'; quizId: string }
   | { page: 'questions'; quizId: string }
 
@@ -18,7 +19,12 @@ export function resolveRoute(path: string, signedIn: boolean): Route {
   if (!signedIn) return { page: 'redirect', to: '/admin/signin' }
   if (p === '/admin') return { page: 'list' }
   if (p === '/admin/quizzes/new') return { page: 'new' }
-  const m = /^\/admin\/quizzes\/([^/]+)\/(edit|import|questions)$/.exec(p)
-  if (m) return { page: m[2] as 'edit' | 'import' | 'questions', quizId: decodeURIComponent(m[1]!) }
+  const m = /^\/admin\/quizzes\/([^/]+)\/(edit|import|questions|link)$/.exec(p)
+  if (m) {
+    return {
+      page: m[2] as 'edit' | 'import' | 'questions' | 'link',
+      quizId: decodeURIComponent(m[1]!),
+    }
+  }
   return { page: 'redirect', to: '/admin' }
 }

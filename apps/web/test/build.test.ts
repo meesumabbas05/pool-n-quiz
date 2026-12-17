@@ -21,6 +21,11 @@ const fakeEnv = {
   VITE_FIREBASE_APP_ID: 'app',
 }
 
+/** Chunks that hold the admin screens (they contain admin-only UI text). */
+function adminChunks0(all: string[], assets: string): string[] {
+  return all.filter((f) => readFileSync(join(assets, f), 'utf8').includes('Open windows'))
+}
+
 /** Static import graph of the page's entry script: what a candidate downloads up front. */
 function entryGraph(out: string): string[] {
   const html = readFileSync(join(out, 'index.html'), 'utf8')
@@ -75,6 +80,18 @@ describe('web build modes', () => {
       expect(src).not.toContain('firebase')
     }
     expect(graph).not.toContain(sheetjs[0])
+    // the QR library lives in a chunk of its own that only the admin link page fetches
+    const qrLib = all.filter((f) =>
+      readFileSync(join(assets, f), 'utf8').includes('cannot contain this amount of data'),
+    )
+    expect(qrLib).toHaveLength(1)
+    expect(graph).not.toContain(qrLib[0])
+    expect(adminChunks0(all, assets).length).toBeGreaterThan(0)
+    for (const f of adminChunks0(all, assets)) {
+      expect(readFileSync(join(assets, f), 'utf8')).not.toContain(
+        'cannot contain this amount of data',
+      )
+    }
     // and the admin chunk reaches SheetJS only through a dynamic import
     const adminChunks = all.filter((f) =>
       readFileSync(join(assets, f), 'utf8').includes('Import questions'),

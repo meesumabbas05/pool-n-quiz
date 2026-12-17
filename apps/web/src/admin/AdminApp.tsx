@@ -7,6 +7,7 @@ import { SignIn, SignUp } from './Auth.js'
 import { QuizList } from './QuizList.js'
 import { EditQuiz, NewQuiz } from './QuizEditor.js'
 import { QuestionBank } from './QuestionBank.js'
+import { QuizLink } from './QuizLink.js'
 import { navigate, usePath } from '../router.js'
 
 // The import wizard (and SheetJS, which it loads on demand) is only fetched on its own route.
@@ -48,6 +49,7 @@ export default function AdminApp() {
       {route.page === 'new' && <NewQuiz />}
       {route.page === 'edit' && <EditQuiz quizId={route.quizId} />}
       {route.page === 'questions' && <QuestionBank quizId={route.quizId} />}
+      {route.page === 'link' && <QuizLink quizId={route.quizId} />}
       {route.page === 'import' && (
         <Suspense fallback={<p>Loading…</p>}>
           <ImportPage quizId={route.quizId} />

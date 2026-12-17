@@ -65,3 +65,30 @@ export const setQuestionActive = (quizId: string, questionId: string, active: bo
     questionId,
     active,
   })
+
+export type WindowInput = { id?: string; label?: string; startAt: number; endAt: number }
+export const saveWindow = (quizId: string, window: WindowInput) =>
+  call<{ quizId: string; window: WindowInput }, { windowId: string }>('saveWindow', {
+    quizId,
+    window,
+  })
+export const deleteWindow = (quizId: string, windowId: string) =>
+  call<{ quizId: string; windowId: string }, { ok: true }>('deleteWindow', { quizId, windowId })
+
+export type ManualStateResult = {
+  manualState: { state: 'open' | 'closed' | null; until: number | null; setAt: number | null }
+}
+/** `state: null` clears the manual switch; `closeAfterHours` only matters when opening. */
+export const setManualState = (
+  quizId: string,
+  state: 'open' | 'closed' | null,
+  closeAfterHours?: number,
+) =>
+  call<
+    { quizId: string; state: 'open' | 'closed' | null; closeAfterHours?: number },
+    ManualStateResult
+  >('setManualState', {
+    quizId,
+    state,
+    ...(closeAfterHours === undefined ? {} : { closeAfterHours }),
+  })
