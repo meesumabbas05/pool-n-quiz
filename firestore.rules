@@ -1,8 +1,9 @@
 rules_version = '2';
 
-// Stage B: no client may write anything; all writes go through Cloud Functions
+// Stage B/C: no client may write anything; all writes go through Cloud Functions
 // (Admin SDK, which bypasses these rules). A signed-in creator may read only
-// their own quizzes (and everything under them) and their own admins/{uid} doc.
+// their own quizzes (and everything under them: questions, importBatches and their
+// previous/ versions included) and their own admins/{uid} doc.
 // Everything else (slugs, auditLog, other collections) is closed to clients.
 service cloud.firestore {
   match /databases/{database}/documents {

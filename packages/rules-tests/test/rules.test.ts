@@ -40,6 +40,8 @@ beforeAll(async () => {
       await setDoc(doc(db, `quizzes/${q}/questions/x`), { correctIndex: 1 })
       await setDoc(doc(db, `quizzes/${q}/attempts/a1/answers/b`), { selectedIndex: 0 })
       await setDoc(doc(db, `quizzes/${q}/candidates/c1`), { name: 'n' })
+      await setDoc(doc(db, `quizzes/${q}/importBatches/b1`), { fileName: 'f.csv', undone: false })
+      await setDoc(doc(db, `quizzes/${q}/importBatches/b1/previous/x`), { correctIndex: 0 })
     }
     await setDoc(doc(db, 'admins/owner'), { name: 'Owner', role: 'creator' })
     await setDoc(doc(db, 'admins/owner/mappingPresets/p1'), { name: 'preset' })
@@ -95,6 +97,35 @@ describe('owner-only reads (B3)', () => {
     ]) {
       await assertFails(getDoc(doc(anon(), path)))
     }
+  })
+})
+
+describe('question bank paths (Stage C)', () => {
+  const paths = ['questions/x', 'importBatches/b1', 'importBatches/b1/previous/x']
+
+  it.each(paths)('owner reads own quizzes/q1/%s', async (p) => {
+    await assertSucceeds(getDoc(doc(owner(), `quizzes/q1/${p}`)))
+  })
+  it('owner lists own questions, import batches and previous versions', async () => {
+    await assertSucceeds(getDocs(collection(owner(), 'quizzes/q1/questions')))
+    await assertSucceeds(getDocs(collection(owner(), 'quizzes/q1/importBatches')))
+    await assertSucceeds(getDocs(collection(owner(), 'quizzes/q1/importBatches/b1/previous')))
+  })
+  it.each(paths)('a non-owner cannot read quizzes/q2/%s', async (p) => {
+    await assertFails(getDoc(doc(owner(), `quizzes/q2/${p}`)))
+  })
+  it('a non-owner cannot list another quiz question bank or batches', async () => {
+    await assertFails(getDocs(collection(owner(), 'quizzes/q2/questions')))
+    await assertFails(getDocs(collection(owner(), 'quizzes/q2/importBatches')))
+  })
+  it.each(paths)('anonymous cannot read quizzes/q1/%s', async (p) => {
+    await assertFails(getDoc(doc(anon(), `quizzes/q1/${p}`)))
+  })
+  it.each(paths)('nobody, owner included, can write quizzes/q1/%s', async (p) => {
+    await assertFails(setDoc(doc(owner(), `quizzes/q1/${p}`), { a: 1 }))
+    await assertFails(updateDoc(doc(owner(), `quizzes/q1/${p}`), { a: 1 }))
+    await assertFails(deleteDoc(doc(owner(), `quizzes/q1/${p}`)))
+    await assertFails(setDoc(doc(anon(), `quizzes/q1/${p}`), { a: 1 }))
   })
 })
 
