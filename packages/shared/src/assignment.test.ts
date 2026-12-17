@@ -194,6 +194,17 @@ describe('assignQuestions', () => {
     expect(new Set(r.questionIds).size).toBe(5)
   })
 
+  it('throws duplicate_category_id instead of returning a duplicate question', () => {
+    const bank = bankOf({ A: 6 })
+    const dup: Category[] = [
+      { id: 'A', name: 'A', count: 2 },
+      { id: 'A', name: 'A again', count: 2 },
+    ]
+    expect(() =>
+      assignQuestions({ categories: dup, bank, seenCounts: {}, rng: seeded(1) }),
+    ).toThrow(new Error('duplicate_category_id'))
+  })
+
   it('handles a category count of zero categories', () => {
     expect(assignQuestions({ categories: [], bank: [], seenCounts: {}, rng: seeded(1) })).toEqual({
       questionIds: [],

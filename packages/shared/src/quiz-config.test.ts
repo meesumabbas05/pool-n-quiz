@@ -124,6 +124,34 @@ describe('validateQuizConfig', () => {
     ])
   })
 
+  it.each([[''], ['has space'], ['a/b'], ['é'], ['x'.repeat(65)]])(
+    'category_id_invalid for %j',
+    (id) => {
+      expect(errorsOf((c) => (c.categories[0]!.id = id))).toEqual([
+        { field: 'categories[0].id', code: 'category_id_invalid' },
+      ])
+    },
+  )
+
+  it('accepts ids of letters, digits, _ and - up to 64 chars', () => {
+    expect(errorsOf((c) => (c.categories[0]!.id = 'Cat_1-a'.padEnd(64, 'x')))).toEqual([])
+  })
+
+  it('duplicate_category_id flags the later category (case-sensitive)', () => {
+    expect(errorsOf((c) => (c.categories[1]!.id = 'c1'))).toEqual([
+      { field: 'categories[1].id', code: 'duplicate_category_id' },
+    ])
+    expect(errorsOf((c) => (c.categories[1]!.id = 'C1'))).toEqual([])
+  })
+
+  it('invalid id is not also reported as duplicate', () => {
+    const errs = errorsOf((c) => {
+      c.categories[0]!.id = ''
+      c.categories[1]!.id = ''
+    })
+    expect(errs.map((e) => e.code)).toEqual(['category_id_invalid', 'category_id_invalid'])
+  })
+
   it('categories_sum_mismatch', () => {
     expect(errorsOf((c) => (c.questionsPerAttempt = 6))).toEqual([
       { field: 'categories', code: 'categories_sum_mismatch' },

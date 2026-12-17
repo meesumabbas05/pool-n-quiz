@@ -5,6 +5,7 @@ export type ConfigError = { field: string; code: string }
 export type ConfigValidation = { ok: true } | { ok: false; errors: ConfigError[] }
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 const LANGS: readonly Lang[] = ['ur', 'en', 'ro']
 
 const isInt = (v: unknown, min: number): v is number =>
@@ -36,10 +37,18 @@ export function validateQuizConfig(config: QuizConfig): ConfigValidation {
   } else {
     let allCountsValid = true
     const seen = new Set<string>()
+    const seenIds = new Set<string>()
     categories.forEach((cat, i) => {
       if (!isInt(cat.count, 1)) {
         allCountsValid = false
         add(`categories[${i}].count`, 'category_count_invalid')
+      }
+      if (typeof cat.id !== 'string' || !ID_RE.test(cat.id)) {
+        add(`categories[${i}].id`, 'category_id_invalid')
+      } else if (seenIds.has(cat.id)) {
+        add(`categories[${i}].id`, 'duplicate_category_id')
+      } else {
+        seenIds.add(cat.id)
       }
       const name = typeof cat.name === 'string' ? cat.name.trim().toLowerCase() : ''
       if (name === '') {

@@ -29,6 +29,11 @@ export function assignQuestions(input: {
   const picked: string[] = []
   const reusedCategoryIds: string[] = []
 
+  // Duplicate category ids would select the same pool twice and return duplicate questions.
+  if (new Set(categories.map((c) => c.id)).size !== categories.length) {
+    throw new Error('duplicate_category_id')
+  }
+
   for (const cat of categories) {
     const pool = bank.filter((q) => q.active && q.categoryId === cat.id).map((q) => q.id)
     if (pool.length < cat.count) throw new Error('bank_too_small')
