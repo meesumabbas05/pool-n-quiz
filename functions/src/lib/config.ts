@@ -1,9 +1,7 @@
-import type { Category, Lang, QuizConfig } from '@quiz/shared'
+import type { QuizConfig } from '@quiz/shared'
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
-
-const LANG_KEYS: Lang[] = ['ur', 'en', 'ro']
 
 export const CONFIG_KEYS = [
   'title',
@@ -20,24 +18,29 @@ export const CONFIG_KEYS = [
 
 /**
  * Copies only the known QuizConfig fields out of untrusted input (callable data or a
- * stored document). Types are not coerced: wrong types are kept as-is so that
- * validateQuizConfig reports them. Shapes that would make validation throw (non-array
- * categories, missing objects) are replaced by empty ones, which validation then rejects.
+ * stored document). Values are NOT coerced: wrong types are passed through untouched so
+ * validateQuizConfig reports them (type_invalid). Never throws, whatever the JSON shape.
+ * Unknown keys inside plain-object sections are dropped; tabWarningText is passed whole
+ * because validation rejects any key other than ur/en/ro.
  */
 export function pickConfig(raw: unknown): QuizConfig {
   const r = isObj(raw) ? raw : {}
+  const section = <T extends string>(v: unknown, keys: readonly T[]): unknown => {
+    if (!isObj(v)) return v
+    const out: Record<string, unknown> = {}
+    for (const k of keys) out[k] = v[k]
+    return out
+  }
   const categories = Array.isArray(r.categories)
-    ? r.categories.map((c): Category => {
-        const o = isObj(c) ? c : {}
-        return { id: o.id, name: o.name, count: o.count } as Category
-      })
-    : []
-  const nm = isObj(r.negativeMarking) ? r.negativeMarking : {}
-  const rules = isObj(r.rules) ? r.rules : {}
-  const display = isObj(r.display) ? r.display : {}
-  const warn = isObj(display.tabWarningText) ? display.tabWarningText : {}
-  const tabWarningText: Partial<Record<Lang, string>> = {}
-  for (const l of LANG_KEYS) if (typeof warn[l] === 'string') tabWarningText[l] = warn[l]
+    ? r.categories.map((c) => section(c, ['id', 'name', 'count'] as const))
+    : r.categories
+  const display = isObj(r.display)
+    ? {
+        shuffleOptions: r.display.shuffleOptions,
+        autoSubmitAfterSwitches: r.display.autoSubmitAfterSwitches,
+        tabWarningText: r.display.tabWarningText,
+      }
+    : r.display
 
   return {
     title: r.title,
@@ -45,19 +48,11 @@ export function pickConfig(raw: unknown): QuizConfig {
     durationSec: r.durationSec,
     questionsPerAttempt: r.questionsPerAttempt,
     categories,
-    languages: Array.isArray(r.languages) ? [...r.languages] : [],
+    languages: r.languages,
     marksPerQuestion: r.marksPerQuestion,
-    negativeMarking: { enabled: nm.enabled, penalty: nm.penalty },
-    rules: {
-      newNameOnSamePhone: rules.newNameOnSamePhone,
-      autoNamesPerPhone: rules.autoNamesPerPhone,
-      defaultCountryCode: rules.defaultCountryCode,
-    },
-    display: {
-      shuffleOptions: display.shuffleOptions,
-      autoSubmitAfterSwitches: display.autoSubmitAfterSwitches,
-      tabWarningText,
-    },
+    negativeMarking: section(r.negativeMarking, ['enabled', 'penalty'] as const),
+    rules: section(r.rules, ['newNameOnSamePhone', 'autoNamesPerPhone', 'defaultCountryCode'] as const),
+    display,
   } as QuizConfig
 }
 

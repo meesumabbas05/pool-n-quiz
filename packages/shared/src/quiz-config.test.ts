@@ -62,7 +62,7 @@ describe('validateQuizConfig', () => {
     expect(errorsOf((c) => (c.slug = slug))).toEqual([])
   })
 
-  it.each([[0], [-5], [1.5], [NaN]])('duration_invalid for %j', (v) => {
+  it.each([[0], [-5], [1.5]])('duration_invalid for %j', (v) => {
     expect(errorsOf((c) => (c.durationSec = v))).toEqual([
       { field: 'durationSec', code: 'duration_invalid' },
     ])
@@ -173,7 +173,7 @@ describe('validateQuizConfig', () => {
     ])
   })
 
-  it.each([[0], [-1], [NaN]])('marks_invalid for %j', (v) => {
+  it.each([[0], [-1]])('marks_invalid for %j', (v) => {
     expect(errorsOf((c) => (c.marksPerQuestion = v))).toEqual([
       { field: 'marksPerQuestion', code: 'marks_invalid' },
     ])
@@ -257,7 +257,15 @@ describe('lockedFieldChanges', () => {
       'questionsPerAttempt',
       'categories',
       'marksPerQuestion',
+      'rules.defaultCountryCode',
     ])
+  })
+
+  it('reports a changed default country code', () => {
+    const a = valid()
+    const b = valid()
+    b.rules.defaultCountryCode = '1'
+    expect(lockedFieldChanges(a, b)).toEqual(['rules.defaultCountryCode'])
   })
 
   it('returns [] for equal configs and for negative marking changes', () => {
@@ -325,5 +333,101 @@ describe('bankWarnings', () => {
   })
   it('returns entries in category order', () => {
     expect(bankWarnings(cats, {}, 1).map((w) => w.categoryId)).toEqual(['c1', 'c2', 'c3'])
+  })
+})
+
+describe('validateQuizConfig types and limits (amended A3)', () => {
+  const codes = (patch: (c: any) => void) => errorsOf(patch) // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  it.each([
+    ['negativeMarking.enabled', (c: any) => (c.negativeMarking.enabled = { deep: 1 })], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['display.shuffleOptions', (c: any) => (c.display.shuffleOptions = 'no')], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['title', (c: any) => (c.title = 5)], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['durationSec', (c: any) => (c.durationSec = '60')], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['marksPerQuestion', (c: any) => (c.marksPerQuestion = null)], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['categories', (c: any) => (c.categories = 'x')], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['categories[0]', (c: any) => (c.categories[0] = 7)], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['languages', (c: any) => (c.languages = 'ur')], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['rules', (c: any) => (c.rules = null)], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['display.tabWarningText', (c: any) => (c.display.tabWarningText = [])], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['display.tabWarningText.fr', (c: any) => (c.display.tabWarningText = { fr: 'x' })], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['display.tabWarningText.ur', (c: any) => (c.display.tabWarningText = { ur: 1 })], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['durationSec', (c: any) => (c.durationSec = NaN)], // eslint-disable-line @typescript-eslint/no-explicit-any
+  ])('type_invalid at %s', (field, patch) => {
+    expect(codes(patch)).toContainEqual({ field, code: 'type_invalid' })
+  })
+
+  it('never throws on garbage input', () => {
+    for (const v of [null, undefined, 5, 'x', [], {}, { categories: [null], rules: 1 }]) {
+      expect(validateQuizConfig(v as never).ok).toBe(false)
+    }
+  })
+
+  it('new_name_rule_invalid', () => {
+    expect(codes((c) => (c.rules.newNameOnSamePhone = 'Approval'))).toEqual([
+      { field: 'rules.newNameOnSamePhone', code: 'new_name_rule_invalid' },
+    ])
+  })
+
+  it('length limits', () => {
+    expect(codes((c) => (c.title = 'x'.repeat(201)))).toEqual([
+      { field: 'title', code: 'title_too_long' },
+    ])
+    expect(codes((c) => (c.categories[0].name = 'x'.repeat(101)))).toEqual([
+      { field: 'categories[0].name', code: 'category_name_too_long' },
+    ])
+    expect(codes((c) => (c.display.tabWarningText = { ur: 'x'.repeat(1001) }))).toEqual([
+      { field: 'display.tabWarningText.ur', code: 'tab_warning_too_long' },
+    ])
+    expect(codes((c) => (c.title = 'x'.repeat(200)))).toEqual([])
+  })
+
+  it('too_many_categories', () => {
+    const r = codes((c) => {
+      c.categories = Array.from({ length: 51 }, (_, i) => ({
+        id: `c${i}`,
+        name: `n${i}`,
+        count: 1,
+      }))
+      c.questionsPerAttempt = 51
+    })
+    expect(r).toEqual([{ field: 'categories', code: 'too_many_categories' }])
+  })
+
+  it.each([
+    ['durationSec', 86_401, 'duration_invalid'],
+    ['questionsPerAttempt', 501, 'questions_per_attempt_invalid'],
+    ['marksPerQuestion', 1001, 'marks_invalid'],
+    ['marksPerQuestion', 1e300, 'marks_invalid'],
+  ])('upper bound on %s (%s)', (field, value, code) => {
+    expect(codes((c) => (c[field] = value))).toContainEqual({ field, code })
+  })
+
+  it('upper bounds on nested fields and category count', () => {
+    expect(codes((c) => (c.negativeMarking.penalty = 1001))).toEqual([
+      { field: 'negativeMarking.penalty', code: 'penalty_invalid' },
+    ])
+    expect(codes((c) => (c.rules.autoNamesPerPhone = 51))).toEqual([
+      { field: 'rules.autoNamesPerPhone', code: 'auto_names_invalid' },
+    ])
+    expect(codes((c) => (c.display.autoSubmitAfterSwitches = 101))).toEqual([
+      { field: 'display.autoSubmitAfterSwitches', code: 'auto_submit_invalid' },
+    ])
+    expect(codes((c) => (c.categories[0].count = 501))).toContainEqual({
+      field: 'categories[0].count',
+      code: 'category_count_invalid',
+    })
+  })
+
+  it('accepts the maximum allowed values', () => {
+    expect(
+      codes((c) => {
+        c.durationSec = 86_400
+        c.marksPerQuestion = 1000
+        c.negativeMarking.penalty = 1000
+        c.rules.autoNamesPerPhone = 50
+        c.display.autoSubmitAfterSwitches = 100
+      }),
+    ).toEqual([])
   })
 })

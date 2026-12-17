@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { call, clearFirestore, createUser, db, validConfig } from './helpers.js'
 
@@ -72,6 +73,36 @@ describe('createQuiz (B2)', () => {
     )
     expect((await db().collection('quizzes').get()).size).toBe(0)
     expect((await db().collection('slugs').get()).size).toBe(0)
+  })
+
+  it.each([
+    [
+      'negativeMarking.enabled',
+      (c: any) => (c.negativeMarking.enabled = { deep: 1 }),
+      'type_invalid',
+    ],
+    [
+      'rules.newNameOnSamePhone',
+      (c: any) => (c.rules.newNameOnSamePhone = 'Approval'),
+      'new_name_rule_invalid',
+    ],
+    ['display.shuffleOptions', (c: any) => (c.display.shuffleOptions = 'no'), 'type_invalid'],
+    ['title', (c: any) => (c.title = 'x'.repeat(2_000_000)), 'title_too_long'],
+    ['durationSec', (c: any) => (c.durationSec = 1e12), 'duration_invalid'],
+    ['marksPerQuestion', (c: any) => (c.marksPerQuestion = 1e300), 'marks_invalid'],
+  ])('rejects %s in create and update', async (field, patch, code) => {
+    const u = await createUser()
+    const bad = validConfig()
+    patch(bad)
+    const expected = { code: 'validation_failed', errors: [{ field, code }] }
+    const r = await call('createQuiz', { config: bad }, u.token)
+    expect(r.error?.details).toEqual(expected)
+    const { config, quizId } = await create(u.token)
+    const patched = structuredClone(config)
+    patch(patched)
+    const r2 = await call('updateQuiz', { quizId, config: patched }, u.token)
+    expect(r2.error?.details).toEqual(expected)
+    expect((await db().collection('quizzes').get()).size).toBe(1)
   })
 
   it('treats a missing or garbage config as a validation failure', async () => {

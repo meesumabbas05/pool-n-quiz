@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { QuizConfig } from '@quiz/shared'
+import { validateQuizConfig, type QuizConfig } from '@quiz/shared'
 import { changedFields, pickConfig } from './config.js'
 
 const base: QuizConfig = {
@@ -21,23 +21,23 @@ describe('pickConfig', () => {
     expect(picked).toEqual(base)
   })
 
-  it('drops unknown nested keys and non-string warning text', () => {
+  it('drops unknown nested keys but keeps wrong types for validation to report', () => {
     const picked = pickConfig({
       ...base,
-      categories: [{ id: 'a', name: 'A', count: 2, junk: 1 }],
-      display: { ...base.display, tabWarningText: { ur: 'x', en: 5, fr: 'y' } },
+      categories: [{ id: 'a', name: 'A', count: 2, junk: 1 }, 7],
+      negativeMarking: { enabled: { deep: 1 }, penalty: 1, junk: 1 },
+      languages: 'ur',
     })
-    expect(picked.categories).toEqual([{ id: 'a', name: 'A', count: 2 }])
-    expect(picked.display.tabWarningText).toEqual({ ur: 'x' })
+    expect(picked.categories).toEqual([{ id: 'a', name: 'A', count: 2 }, 7])
+    expect(picked.negativeMarking).toEqual({ enabled: { deep: 1 }, penalty: 1 })
+    expect(picked.languages).toBe('ur')
   })
 
-  it('tolerates malformed shapes so validation can report them', () => {
-    const picked = pickConfig({ title: 5, categories: 'nope', languages: null, rules: 3 })
-    expect(picked.categories).toEqual([])
-    expect(picked.languages).toEqual([])
-    expect(picked.rules).toBeDefined()
-    expect(picked.display).toBeDefined()
-    expect(pickConfig(undefined).categories).toEqual([])
+  it('never throws, and validation rejects what it returns', () => {
+    for (const v of [undefined, null, 5, 'x', [], {}, { categories: [null, [], 'x'], rules: 3, display: [] }]) {
+      expect(() => pickConfig(v)).not.toThrow()
+      expect(validateQuizConfig(pickConfig(v)).ok).toBe(false)
+    }
   })
 })
 
