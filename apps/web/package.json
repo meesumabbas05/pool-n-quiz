@@ -13,7 +13,8 @@
   "dependencies": {
     "@quiz/shared": "workspace:*",
     "firebase": "^13.5.1",
-    "preact": "^10.24.0"
+    "preact": "^10.24.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
