@@ -51,7 +51,11 @@ export function pickConfig(raw: unknown): QuizConfig {
     languages: r.languages,
     marksPerQuestion: r.marksPerQuestion,
     negativeMarking: section(r.negativeMarking, ['enabled', 'penalty'] as const),
-    rules: section(r.rules, ['newNameOnSamePhone', 'autoNamesPerPhone', 'defaultCountryCode'] as const),
+    rules: section(r.rules, [
+      'newNameOnSamePhone',
+      'autoNamesPerPhone',
+      'defaultCountryCode',
+    ] as const),
     display,
   } as QuizConfig
 }

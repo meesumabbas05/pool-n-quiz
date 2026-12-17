@@ -34,7 +34,15 @@ describe('pickConfig', () => {
   })
 
   it('never throws, and validation rejects what it returns', () => {
-    for (const v of [undefined, null, 5, 'x', [], {}, { categories: [null, [], 'x'], rules: 3, display: [] }]) {
+    for (const v of [
+      undefined,
+      null,
+      5,
+      'x',
+      [],
+      {},
+      { categories: [null, [], 'x'], rules: 3, display: [] },
+    ]) {
       expect(() => pickConfig(v)).not.toThrow()
       expect(validateQuizConfig(pickConfig(v)).ok).toBe(false)
     }
