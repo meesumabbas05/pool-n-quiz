@@ -157,10 +157,11 @@ export function filterResults(rows: ResultRow[], filters: ResultFilters): Result
   })
 }
 
-/** FR-40: phones with two or more rows, ordered by phone; rows keep their input order. */
+/** FR-40: phones with two or more rows (rows without a phone are ignored), ordered by phone; rows keep their input order. */
 export function groupByPhone(rows: ResultRow[]): { phoneNorm: string; rows: ResultRow[] }[] {
   const groups = new Map<string, ResultRow[]>()
   for (const r of rows) {
+    if (r.phoneNorm === '') continue
     const g = groups.get(r.phoneNorm)
     if (g) g.push(r)
     else groups.set(r.phoneNorm, [r])

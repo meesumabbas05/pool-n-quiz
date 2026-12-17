@@ -326,6 +326,10 @@ describe('filterResults with ungraded rows', () => {
 })
 
 describe('groupByPhone', () => {
+  it('ignores rows with an empty phone', () => {
+    const rows = [row({ attemptId: 'a', phoneNorm: '' }), row({ attemptId: 'b', phoneNorm: '' })]
+    expect(groupByPhone(rows)).toEqual([])
+  })
   it('keeps phones with two or more rows, ordered by phone, rows in input order', () => {
     const rows = [
       row({ attemptId: 'a', phoneNorm: '92300222' }),
