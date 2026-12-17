@@ -44,6 +44,8 @@ export type FlowState = {
   busyExhausted: boolean
   checking: boolean
   question: { view: QuestionView; index: number; count: number; deadlineAt: number } | null
+  /** Server instant the attempt ends; set on the question and Submit screens. */
+  deadlineAt: number | null
   /** Display index of the highlighted option, null = none (skip). */
   selected: number | null
   saving: boolean
@@ -95,6 +97,8 @@ const START_ERROR_SCREENS = new Set([
 ])
 /** Longest a manual submit waits for queued tab events. */
 const TAB_FLUSH_MS = 8000
+/** How long past the deadline a retrying save keeps going (the server accepts it for 10 s). */
+const SAVE_GRACE_MS = 7000
 const NETWORK_CODES = new Set(['unavailable', 'deadline-exceeded', 'internal'])
 const FINISHED_CODES = new Set(['deadline_passed', 'attempt_finished'])
 
@@ -108,6 +112,7 @@ const initialState = (): FlowState => ({
   busyExhausted: false,
   checking: false,
   question: null,
+  deadlineAt: null,
   selected: null,
   saving: false,
   submitting: false,
@@ -151,6 +156,8 @@ export function createFlow(deps: FlowDeps): Flow {
   let busyRetries = 0
   let busyTimer: ReturnType<typeof setTimeout> | undefined
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined
+  /** The save loop of the current Next press, so a deadline submit can wait for it. */
+  let savePromise: Promise<void> | null = null
   /** Bumped to cancel a running save/submit retry loop. */
   let saveGen = 0
   let tracker: TabTracker | null = null
@@ -248,6 +255,7 @@ export function createFlow(deps: FlowDeps): Flow {
     startTracking(c)
     armDeadline(p.deadlineAt)
     const base = {
+      deadlineAt: p.deadlineAt,
       starting: false,
       checking: false,
       saving: false,
@@ -417,9 +425,13 @@ export function createFlow(deps: FlowDeps): Flow {
       if (gen !== saveGen) return
       const code = codeOf(err)
       if (isRetryableSave(code)) {
+        // past deadline + 7 s the server would no longer accept it: stop and let the submit go
+        const graceEnd = (state.deadlineAt ?? Infinity) + SAVE_GRACE_MS
+        if (clock.now() >= graceEnd) return set({ saving: false, reconnecting: false })
         set({ reconnecting: true })
-        await sleep(retryDelay(n))
+        await sleep(Math.min(retryDelay(n), Math.max(0, graceEnd - clock.now())))
         if (gen !== saveGen) return
+        if (clock.now() >= graceEnd) return set({ saving: false, reconnecting: false })
         return saveLoop(req, gen, n + 1)
       }
       if (FINISHED_CODES.has(code)) return goDone()
@@ -434,6 +446,7 @@ export function createFlow(deps: FlowDeps): Flow {
     }
     armDeadline(res.deadlineAt)
     set({
+      deadlineAt: res.deadlineAt,
       question: {
         view: res.question,
         index: res.questionIndex,
@@ -448,7 +461,8 @@ export function createFlow(deps: FlowDeps): Flow {
     if (s.screen !== 'question' || !s.question || s.saving || s.submitting || !creds) return
     const req = { ...creds, questionIndex: s.question.index, selectedIndex: s.selected }
     set({ saving: true, saveError: null })
-    await saveLoop(req, ++saveGen, 0)
+    savePromise = saveLoop(req, ++saveGen, 0)
+    await savePromise
   }
 
   async function submitLoop(c: Credentials, gen: number, n: number): Promise<void> {
@@ -474,7 +488,11 @@ export function createFlow(deps: FlowDeps): Flow {
       return
     clearTimeout(deadlineTimer)
     const c = creds
-    set({ submitting: true, saving: false, reconnecting: false, saveError: null })
+    set({ submitting: true, saveError: null })
+    // a save that is in flight or retrying finishes first (never concurrently with the submit)
+    await savePromise?.catch(() => {})
+    if (disposed || creds !== c || (state.screen as Screen) === 'done') return
+    set({ saving: false, reconnecting: false })
     // queued tab switches go first so they are not lost (bounded: the page must not hang offline)
     await queue?.flush(TAB_FLUSH_MS)
     if (disposed || creds !== c || (state.screen as Screen) === 'done') return
@@ -537,7 +555,8 @@ export function createFlow(deps: FlowDeps): Flow {
       }
     },
     select(index) {
-      if (state.screen === 'question' && !state.saving) set({ selected: index })
+      if (state.screen === 'question' && !state.saving && !state.submitting)
+        set({ selected: index })
     },
     next,
     submit,

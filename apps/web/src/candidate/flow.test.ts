@@ -458,18 +458,95 @@ describe('server timer (FR-30)', () => {
     expect(flow.state().screen).toBe('done')
   })
 
-  it('stops a save that is still retrying when the deadline hits', async () => {
+  it('a save still retrying at the deadline keeps going until deadline + 7 s, then submits once', async () => {
     const saveAnswer = vi.fn(async () => {
       throw err('unavailable')
     })
     const { flow, api } = await atQuestion({ saveAnswer })
     void flow.next()
     await vi.advanceTimersByTimeAsync(600_000)
+    expect(flow.state()).toMatchObject({ submitting: true, screen: 'question' })
+    expect(api.submitAttempt).not.toHaveBeenCalled()
+    const calls = saveAnswer.mock.calls.length
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(saveAnswer.mock.calls.length).toBeGreaterThan(calls) // still retrying in the grace
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(api.submitAttempt).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
     expect(api.submitAttempt).toHaveBeenCalledTimes(1)
     expect(flow.state().screen).toBe('done')
-    const calls = saveAnswer.mock.calls.length
+    const after = saveAnswer.mock.calls.length
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(saveAnswer).toHaveBeenCalledTimes(calls)
+    expect(saveAnswer).toHaveBeenCalledTimes(after)
+  })
+
+  it('a retrying save that gets through inside the grace is accepted before submitAttempt', async () => {
+    const order: string[] = []
+    let fails = 0
+    const saveAnswer = vi.fn(async (r: { questionIndex: number }) => {
+      if (Date.now() < NOW + 600_000 + 3_000) {
+        fails++
+        throw err('unavailable')
+      }
+      order.push('save')
+      return {
+        status: 'in_progress' as const,
+        questionIndex: r.questionIndex + 1,
+        question: q(r.questionIndex + 1),
+        deadlineAt: NOW + 600_000,
+        serverNow: NOW,
+        questionCount: 3,
+      }
+    })
+    const submitAttempt = vi.fn(async () => {
+      order.push('submit')
+      return { status: 'submitted' as const }
+    })
+    const { flow } = await atQuestion({ saveAnswer, submitAttempt })
+    void flow.next()
+    await vi.advanceTimersByTimeAsync(600_000 + 6_000)
+    expect(fails).toBeGreaterThan(0)
+    expect(order).toEqual(['save', 'submit'])
+  })
+
+  it('never submits while a save request is in flight; waits for it to settle', async () => {
+    let finishSave!: () => void
+    const order: string[] = []
+    const saveAnswer = vi.fn(
+      (r: { questionIndex: number }) =>
+        new Promise<never>((_res, rej) => {
+          finishSave = () => {
+            order.push('save-settled')
+            rej(err('not_current_question'))
+          }
+          void r
+        }),
+    )
+    const submitAttempt = vi.fn(async () => {
+      order.push('submit')
+      return { status: 'submitted' as const }
+    })
+    const getCurrentQuestion = vi.fn(async () => ({
+      status: 'in_progress' as const,
+      ...progress(1),
+    }))
+    const { flow } = await atQuestion({ saveAnswer, submitAttempt, getCurrentQuestion })
+    void flow.next()
+    await vi.advanceTimersByTimeAsync(600_000 + 2_000)
+    expect(submitAttempt).not.toHaveBeenCalled()
+    finishSave()
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(order).toEqual(['save-settled', 'submit'])
+  })
+
+  it('during a deadline submit the state shows submitting and Next does nothing', async () => {
+    const submitAttempt = vi.fn(() => new Promise<never>(() => {}))
+    const { flow, api } = await atQuestion({ submitAttempt })
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(flow.state()).toMatchObject({ submitting: true })
+    await flow.next()
+    expect(api.saveAnswer).not.toHaveBeenCalled()
   })
 
   it('retries a failed submit until it gets through', async () => {

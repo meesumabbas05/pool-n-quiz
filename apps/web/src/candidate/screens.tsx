@@ -217,7 +217,7 @@ export function QuestionScreen({ flow, s, lang }: P) {
               role="radio"
               aria-checked={s.selected === i}
               class="cq-opt"
-              disabled={s.saving}
+              disabled={s.saving || s.submitting}
               onClick={() => flow.select(i)}
             >
               {text}
@@ -230,8 +230,13 @@ export function QuestionScreen({ flow, s, lang }: P) {
           {t(lang, 'error.generic')}
         </p>
       )}
-      <button class="cq-btn" type="button" disabled={s.saving} onClick={() => void flow.next()}>
-        {t(lang, s.saving ? 'saving' : 'next')}
+      <button
+        class="cq-btn"
+        type="button"
+        disabled={s.saving || s.submitting}
+        onClick={() => void flow.next()}
+      >
+        {t(lang, s.submitting ? 'submitting' : s.saving ? 'saving' : 'next')}
       </button>
       <p class="cq-small">{t(lang, 'skipHint')}</p>
     </>
@@ -241,6 +246,11 @@ export function QuestionScreen({ flow, s, lang }: P) {
 export function SubmitScreen({ flow, s, lang }: P) {
   return (
     <>
+      {s.deadlineAt !== null && (
+        <div class="cq-bar">
+          <Countdown flow={flow} deadlineAt={s.deadlineAt} lang={lang} />
+        </div>
+      )}
       <h1>{t(lang, 'submit.title')}</h1>
       <p>{t(lang, 'submit.body')}</p>
       {s.saveError && (

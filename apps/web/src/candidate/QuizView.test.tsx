@@ -168,4 +168,16 @@ describe('QuizView', () => {
       await screen.findByText('Your details')
     },
   )
+
+  it('Submit screen shows the countdown', async () => {
+    mount(info({ questionsPerAttempt: 2 }), {
+      saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
+    })
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    await screen.findByText('What is 2+2?')
+    fireEvent.click(screen.getByText('Next'))
+    await screen.findByText('You have answered all the questions')
+    expect(screen.getByText(/Time left/)).toBeTruthy()
+  })
 })
