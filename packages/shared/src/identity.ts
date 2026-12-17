@@ -16,7 +16,8 @@ function foldDigits(input: string): string {
  * Returns null for empty input, letters, stray characters or implausible lengths.
  */
 export function normalizePhone(input: string, defaultCountryCode: string = '92'): string | null {
-  const cc = defaultCountryCode
+  const cc = defaultCountryCode.replace(/^(\+|00)/, '')
+  if (!/^[1-9]\d{0,3}$/.test(cc)) return null
   // Remove allowed separators and invisible characters.
   const cleaned = foldDigits(input).replace(/[\s\-.()[\]\p{Cf}\p{Cc}]/gu, '')
   if (cleaned === '') return null

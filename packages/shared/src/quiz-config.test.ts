@@ -171,6 +171,21 @@ describe('validateQuizConfig', () => {
     ])
   })
 
+  it.each([[''], ['+92'], ['0092'], ['92a'], ['12345'], ['0'], [' 92']])(
+    'country_code_invalid for %j',
+    (cc) => {
+      expect(errorsOf((c) => (c.rules.defaultCountryCode = cc))).toEqual([
+        { field: 'rules.defaultCountryCode', code: 'country_code_invalid' },
+      ])
+    },
+  )
+
+  it('accepts 1 to 4 digit country codes', () => {
+    for (const cc of ['1', '92', '971', '1264']) {
+      expect(errorsOf((c) => (c.rules.defaultCountryCode = cc))).toEqual([])
+    }
+  })
+
   it('auto_submit_invalid (0 allowed)', () => {
     expect(errorsOf((c) => (c.display.autoSubmitAfterSwitches = 0))).toEqual([])
     expect(errorsOf((c) => (c.display.autoSubmitAfterSwitches = -1))).toEqual([

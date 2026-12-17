@@ -87,6 +87,24 @@ describe('normalizePhone with another default country code', () => {
   })
 })
 
+describe('normalizePhone default country code validation (R-A3)', () => {
+  it('tolerates and strips + or 00 on the default code', () => {
+    expect(normalizePhone('0300 1234567', '+92')).toBe('923001234567')
+    expect(normalizePhone('0300 1234567', '0092')).toBe('923001234567')
+    expect(normalizePhone('07700 900123', '+44')).toBe('447700900123')
+  })
+  it.each([[''], ['+'], ['0'], ['092'], ['abc'], ['12345'], ['9 2'], ['+0'], ['-92'], ['++92']])(
+    'returns null for invalid default code %j',
+    (cc) => {
+      expect(normalizePhone('03001234567', cc)).toBeNull()
+    },
+  )
+  it('accepts 1 to 4 digit codes', () => {
+    expect(normalizePhone('4155552671', '1')).toBe('14155552671')
+    expect(normalizePhone('012345678', '1264')).toBe('1264' + '12345678')
+  })
+})
+
 describe('normalizeName', () => {
   it('lowercases and removes whitespace and punctuation', () => {
     expect(normalizeName('  Muhammad   Ali ')).toBe('muhammadali')

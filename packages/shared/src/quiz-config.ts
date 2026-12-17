@@ -76,6 +76,10 @@ export function validateQuizConfig(config: QuizConfig): ConfigValidation {
   if (!isInt(config.rules?.autoNamesPerPhone, 1)) {
     add('rules.autoNamesPerPhone', 'auto_names_invalid')
   }
+  const code = config.rules?.defaultCountryCode
+  if (typeof code !== 'string' || !/^[1-9]\d{0,3}$/.test(code)) {
+    add('rules.defaultCountryCode', 'country_code_invalid')
+  }
   if (!isInt(config.display?.autoSubmitAfterSwitches, 0)) {
     add('display.autoSubmitAfterSwitches', 'auto_submit_invalid')
   }
