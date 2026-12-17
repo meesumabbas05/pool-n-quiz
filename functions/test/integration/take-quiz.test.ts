@@ -104,10 +104,29 @@ describe('getCurrentQuestion (D4)', () => {
 
   it('reports finished and not-started attempts by status only', async () => {
     const { q, s } = await begin()
-    for (const status of ['submitted', 'timed_out', 'pending', 'approved', 'void']) {
+    for (const status of ['submitted', 'timed_out', 'pending', 'approved']) {
       await patch(q, s, { status })
       expect((await call('getCurrentQuestion', creds(s))).result).toEqual({ status })
     }
+  })
+
+  it('a void attempt also says whether it was a rejected pending one (D9)', async () => {
+    const { q, s } = await begin()
+    await patch(q, s, { status: 'void' })
+    expect((await call('getCurrentQuestion', creds(s))).result).toEqual({
+      status: 'void',
+      rejectedPending: false,
+    })
+    await patch(q, s, { status: 'void', rejectedPending: false })
+    expect((await call('getCurrentQuestion', creds(s))).result).toEqual({
+      status: 'void',
+      rejectedPending: false,
+    })
+    await patch(q, s, { status: 'void', rejectedPending: true })
+    expect((await call('getCurrentQuestion', creds(s))).result).toEqual({
+      status: 'void',
+      rejectedPending: true,
+    })
   })
 
   it('past deadline + 10 s it times the attempt out', async () => {

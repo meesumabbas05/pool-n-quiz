@@ -48,6 +48,7 @@ export const getCurrentQuestion = onCall(candidateOptions(), async (request) => 
   const a = (await ref.get()).data()
   if (!a || !tokenMatches(a.attemptTokenHash, auth.token)) throw badToken()
   const now = Date.now()
+  if (a.status === 'void') return { status: 'void', rejectedPending: a.rejectedPending === true }
   if (a.status !== 'in_progress') return { status: a.status as string }
   if (isExpired(a, now)) {
     await expireAttempt(ref, now, await durationOf(a, auth.quizId))

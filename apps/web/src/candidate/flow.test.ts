@@ -664,23 +664,59 @@ describe('resume on load (E3)', () => {
   })
 
   it('void → storage cleared and the identity form (E7.1)', async () => {
-    const s = setup({ getCurrentQuestion: vi.fn(async () => ({ status: 'void' as const })) })
+    const s = setup({
+      getCurrentQuestion: vi.fn(async () => ({ status: 'void' as const, rejectedPending: false })),
+    })
     stored(s.storage)
     await s.flow.init()
     expect(s.storage.m.has('quiz-attempt:maths')).toBe(false)
     expect(s.flow.state().screen).toBe('identity')
   })
 
+  it('void with rejectedPending → pending_rejected screen after a reload, storage cleared (E7.1)', async () => {
+    const s = setup({
+      getCurrentQuestion: vi.fn(async () => ({ status: 'void' as const, rejectedPending: true })),
+    })
+    stored(s.storage)
+    await s.flow.init()
+    expect(s.flow.state()).toMatchObject({ screen: 'error', errorCode: 'pending_rejected' })
+    expect(s.storage.m.has('quiz-attempt:maths')).toBe(false)
+  })
+
+  it('void without rejectedPending is not shown as rejected even if it was pending this session', async () => {
+    const getCurrentQuestion = vi.fn(async () => ({
+      status: 'void' as const,
+      rejectedPending: false,
+    }))
+    const startAttempt = vi.fn(async () => ({ status: 'pending' as const, ...creds }))
+    const { flow } = setup({ getCurrentQuestion, startAttempt })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    await flow.checkPending()
+    expect(flow.state().screen).toBe('identity')
+  })
+
   it('void on a multi-language quiz → the language picker; on a closed quiz → closed', async () => {
     const a = setup(
-      { getCurrentQuestion: vi.fn(async () => ({ status: 'void' as const })) },
+      {
+        getCurrentQuestion: vi.fn(async () => ({
+          status: 'void' as const,
+          rejectedPending: false,
+        })),
+      },
       info({ languages: ['en', 'ur'] }),
     )
     stored(a.storage)
     await a.flow.init()
     expect(a.flow.state().screen).toBe('language')
     const b = setup(
-      { getCurrentQuestion: vi.fn(async () => ({ status: 'void' as const })) },
+      {
+        getCurrentQuestion: vi.fn(async () => ({
+          status: 'void' as const,
+          rejectedPending: false,
+        })),
+      },
       info({ open: false }),
     )
     stored(b.storage)
@@ -878,7 +914,10 @@ describe('clock offset from the request midpoint (E7.8)', () => {
 
 describe('pending and approved with a token (E7.2)', () => {
   it('"Check again" looks the token up first; void → the pending_rejected screen, storage cleared', async () => {
-    const getCurrentQuestion = vi.fn(async () => ({ status: 'void' as const }))
+    const getCurrentQuestion = vi.fn(async () => ({
+      status: 'void' as const,
+      rejectedPending: true,
+    }))
     const startAttempt = vi.fn(async () => ({ status: 'pending' as const, ...creds }))
     const { flow, api, storage } = setup({ startAttempt, getCurrentQuestion })
     await flow.init()

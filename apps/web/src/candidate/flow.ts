@@ -169,8 +169,6 @@ export function createFlow(deps: FlowDeps): Flow {
   /** Attempt the queue and tracker belong to; a re-sync of the same attempt keeps them. */
   let trackedFor: string | null = null
   let disposed = false
-  /** This session saw the attempt as pending approval, so a later `void` means it was rejected. */
-  let pendingSeen = false
   /** The current start carries the stored token (resume); busy retries must resend it. */
   let tokenStart = false
 
@@ -207,15 +205,13 @@ export function createFlow(deps: FlowDeps): Flow {
   }
 
   /**
-   * The stored attempt is void. `getCurrentQuestion` does not say whether it was a rejected pending
-   * attempt, so one that was pending in this session counts as rejected; otherwise start normally.
+   * The stored attempt is void. A rejected pending one (`rejectedPending`, Stage D §D9) shows the
+   * pending_rejected screen; any other void attempt starts normally.
    */
-  function handleVoid() {
-    const rejected = pendingSeen
+  function handleVoid(rejected: boolean) {
     stopRunning()
     store.clearAttempt()
     creds = null
-    pendingSeen = false
     set({
       question: null,
       saving: false,
@@ -309,7 +305,6 @@ export function createFlow(deps: FlowDeps): Flow {
     store.saveAttempt(c)
     if (state.lang) store.saveLang(state.lang)
     if (res.status === 'pending') {
-      pendingSeen = true
       creds = c
       set({ screen: 'pending', starting: false, checking: false })
     } else {
@@ -375,9 +370,8 @@ export function createFlow(deps: FlowDeps): Flow {
     try {
       const cur = await api.getCurrentQuestion(c)
       if (cur.status === 'in_progress') return applyProgress(c, cur)
-      if (cur.status === 'void') return handleVoid()
+      if (cur.status === 'void') return handleVoid(cur.rejectedPending)
       if (cur.status === 'pending' || cur.status === 'approved') {
-        if (cur.status === 'pending') pendingSeen = true
         creds = c
         tokenStart = true
         return startNow()
@@ -417,7 +411,7 @@ export function createFlow(deps: FlowDeps): Flow {
     try {
       const cur = await api.getCurrentQuestion(creds)
       if (cur.status === 'in_progress') applyProgress(creds, cur)
-      else if (cur.status === 'void') handleVoid()
+      else if (cur.status === 'void') handleVoid(cur.rejectedPending)
       else if (cur.status === 'submitted' || cur.status === 'timed_out') goDone()
       else set({ saving: false, saveError: 'generic' })
     } catch (err) {
@@ -550,7 +544,7 @@ export function createFlow(deps: FlowDeps): Flow {
       try {
         const cur = await api.getCurrentQuestion(creds)
         if (disposed) return
-        if (cur.status === 'void') return handleVoid()
+        if (cur.status === 'void') return handleVoid(cur.rejectedPending)
         handleStartResult(
           await api.startAttempt({
             slug,
@@ -591,7 +585,6 @@ export function createFlow(deps: FlowDeps): Flow {
       stopRunning()
       store.clearAttempt()
       creds = null
-      pendingSeen = false
       tokenStart = false
       busyRetries = 0
       set({

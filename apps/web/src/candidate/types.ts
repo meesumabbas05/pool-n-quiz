@@ -61,7 +61,9 @@ export type StartResult =
 
 export type CurrentResult =
   | ({ status: 'in_progress' } & Progress)
-  | { status: 'submitted' | 'timed_out' | 'pending' | 'approved' | 'void' }
+  | { status: 'submitted' | 'timed_out' | 'pending' | 'approved' }
+  /** `rejectedPending`: the attempt was a pending one the admin rejected (Stage D §D9). */
+  | { status: 'void'; rejectedPending: boolean }
 
 export type SaveRequest = Credentials & { questionIndex: number; selectedIndex: number | null }
 
