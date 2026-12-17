@@ -53,6 +53,13 @@ const MESSAGES: Record<string, string> = {
   duplicate_category_id: 'Category ids must be different.',
   auto_submit_invalid: 'Must be a whole number, 0 or more.',
   name_required: 'Enter your name.',
+  required: 'This field is required.',
+  type_invalid: 'This value is not valid. Check the field and try again.',
+  title_too_long: 'Title is too long (200 characters at most).',
+  category_name_too_long: 'Category name is too long (100 characters at most).',
+  too_many_categories: 'Too many categories (50 at most).',
+  tab_warning_too_long: 'Tab warning text is too long (1000 characters at most).',
+  new_name_rule_invalid: 'Pick one of the listed options.',
 }
 
 export function messageFor(code: string): string {
@@ -65,4 +72,20 @@ export const FIELD_LABELS: Record<string, string> = {
   categories: 'Categories',
   marksPerQuestion: 'Marks per question',
   'rules.defaultCountryCode': 'Default country code',
+}
+
+/** Numeric fields the user left empty (NaN) as client-side "required" errors. */
+export function emptyNumberErrors(c: QuizConfig): FieldError[] {
+  const out: FieldError[] = []
+  const check = (field: string, v: number) => {
+    if (Number.isNaN(v)) out.push({ field, code: 'required' })
+  }
+  check('durationSec', c.durationSec)
+  check('questionsPerAttempt', c.questionsPerAttempt)
+  c.categories.forEach((cat, i) => check(`categories[${i}].count`, cat.count))
+  check('marksPerQuestion', c.marksPerQuestion)
+  check('negativeMarking.penalty', c.negativeMarking.penalty)
+  check('rules.autoNamesPerPhone', c.rules.autoNamesPerPhone)
+  check('display.autoSubmitAfterSwitches', c.display.autoSubmitAfterSwitches)
+  return out
 }

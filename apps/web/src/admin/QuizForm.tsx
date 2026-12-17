@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import type { Lang, QuizConfig } from '@quiz/shared'
+import { LIMITS, type Lang, type QuizConfig } from '@quiz/shared'
 import { toApiError } from './api-error.js'
 import {
   categorySum,
+  emptyNumberErrors,
   FIELD_LABELS,
   messageFor,
   newCategoryId,
@@ -80,6 +81,13 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
   async function submit(e: Event) {
     e.preventDefault()
     if (!matches || saving) return
+    const empty = emptyNumberErrors(config)
+    if (empty.length > 0) {
+      setErrors(empty)
+      setBanner('Some fields need fixing.')
+      setSaved(false)
+      return
+    }
     setErrors([])
     setBanner(null)
     setSaved(false)
@@ -129,7 +137,11 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
         <legend>Basics</legend>
         {field(
           'Title',
-          <input value={config.title} onInput={(e) => patch({ title: e.currentTarget.value })} />,
+          <input
+            maxLength={LIMITS.title}
+            value={config.title}
+            onInput={(e) => patch({ title: e.currentTarget.value })}
+          />,
           'title',
         )}
         {field(
@@ -196,6 +208,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
             <input
               aria-label={`Name for category ${i + 1}`}
               placeholder="Category name"
+              maxLength={LIMITS.categoryName}
               value={c.name}
               readOnly={frozen}
               onInput={(e) => {
@@ -268,6 +281,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
             <option value="auto">Allow automatically</option>
             <option value="approval">Hold for approval</option>
           </select>,
+          'rules.newNameOnSamePhone',
         )}
         {field(
           'Names per phone allowed automatically',
@@ -355,6 +369,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
               <textarea
                 aria-label={`Tab warning text (${l.label})`}
                 dir={l.id === 'ur' ? 'rtl' : 'ltr'}
+                maxLength={LIMITS.tabWarning}
                 value={config.display.tabWarningText[l.id] ?? ''}
                 onInput={(e) =>
                   patch({
@@ -369,8 +384,10 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
                 }
               />
             </label>
+            {errs(`display.tabWarningText.${l.id}`)}
           </div>
         ))}
+        {errs('display.tabWarningText')}
       </fieldset>
 
       {banner && (

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { validateQuizConfig } from '@quiz/shared'
-import { categorySum, defaultConfig, messageFor, sumMatches } from './quiz-form.js'
+import {
+  categorySum,
+  emptyNumberErrors,
+  defaultConfig,
+  messageFor,
+  sumMatches,
+} from './quiz-form.js'
 
 describe('defaultConfig', () => {
   it('has the contract defaults', () => {
@@ -45,5 +51,23 @@ describe('messageFor', () => {
   it('maps known codes and falls back for unknown ones', () => {
     expect(messageFor('slug_taken')).toMatch(/already used/)
     expect(messageFor('weird_code')).toContain('weird_code')
+  })
+})
+
+describe('emptyNumberErrors', () => {
+  it('reports required for every NaN numeric field with its field path', () => {
+    const c = defaultConfig()
+    c.durationSec = NaN
+    c.categories[0]!.count = NaN
+    c.negativeMarking.penalty = NaN
+    expect(emptyNumberErrors(c)).toEqual([
+      { field: 'durationSec', code: 'required' },
+      { field: 'categories[0].count', code: 'required' },
+      { field: 'negativeMarking.penalty', code: 'required' },
+    ])
+  })
+
+  it('is empty for a complete config', () => {
+    expect(emptyNumberErrors(defaultConfig())).toEqual([])
   })
 })

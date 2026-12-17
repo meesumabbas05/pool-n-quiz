@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import type { QuizConfig } from '@quiz/shared'
 import { ApiError } from './api-error.js'
 import { QuizForm } from './QuizForm.js'
-import { defaultConfig } from './quiz-form.js'
+import { defaultConfig, messageFor } from './quiz-form.js'
+import { LIMITS } from '@quiz/shared'
 
 function filled(over: Partial<QuizConfig> = {}): QuizConfig {
   return {
@@ -165,5 +166,67 @@ describe('QuizForm settings', () => {
     expect((screen.getByLabelText('Penalty per wrong answer') as HTMLInputElement).disabled).toBe(
       false,
     )
+  })
+})
+
+describe('QuizForm new validation codes', () => {
+  it('shows a server error on display.tabWarningText.ur under that textarea', async () => {
+    const onSave = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError('validation_failed', [
+          { field: 'display.tabWarningText.ur', code: 'tab_warning_too_long' },
+        ]),
+      )
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.click(save())
+    const msg = await screen.findByText(/too long/i)
+    expect(msg.closest('[data-field="display.tabWarningText.ur"]')).toBeTruthy()
+    expect(msg.textContent).not.toMatch(/^Error:/)
+  })
+
+  it('has a readable message for every server validation code', async () => {
+    const codes = [
+      'type_invalid',
+      'title_too_long',
+      'category_name_too_long',
+      'too_many_categories',
+      'tab_warning_too_long',
+      'new_name_rule_invalid',
+    ]
+    for (const code of codes) {
+      expect(messageFor(code), code).not.toMatch(/^Error:/)
+    }
+  })
+
+  it('limits input lengths from the shared limits', () => {
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={vi.fn()} />)
+    expect((screen.getByLabelText('Title') as HTMLInputElement).maxLength).toBe(LIMITS.title)
+    expect((screen.getByLabelText('Name for category 1') as HTMLInputElement).maxLength).toBe(
+      LIMITS.categoryName,
+    )
+    expect(
+      (screen.getByLabelText('Tab warning text (Urdu)') as HTMLTextAreaElement).maxLength,
+    ).toBe(LIMITS.tabWarning)
+  })
+
+  it('shows a field message for an empty duration instead of sending null', () => {
+    const onSave = vi.fn()
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.input(screen.getByLabelText('Duration (minutes)'), { target: { value: '' } })
+    fireEvent.submit(save().closest('form')!)
+    expect(onSave).not.toHaveBeenCalled()
+    const msg = screen.getByText('This field is required.')
+    expect(msg.closest('[data-field="durationSec"]')).toBeTruthy()
+  })
+
+  it('flags empty marks, penalty and category count too', () => {
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={vi.fn()} />)
+    fireEvent.input(screen.getByLabelText('Marks per question'), { target: { value: '' } })
+    fireEvent.click(screen.getByLabelText('Negative marking'))
+    fireEvent.input(screen.getByLabelText('Penalty per wrong answer'), { target: { value: '' } })
+    fireEvent.submit(save().closest('form')!)
+    expect(document.querySelector('[data-field="marksPerQuestion"]')).toBeTruthy()
+    expect(document.querySelector('[data-field="negativeMarking.penalty"]')).toBeTruthy()
   })
 })
