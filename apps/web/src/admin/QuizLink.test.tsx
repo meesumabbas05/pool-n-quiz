@@ -113,6 +113,24 @@ describe('open state', () => {
   })
 })
 
+describe('open state clock', () => {
+  it('judges a switch set after the page was opened against the current time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const opened = new Date('2026-12-21T10:00:00Z').getTime()
+      vi.setSystemTime(opened)
+      await open()
+      expect(screen.getByText('Closed')).toBeTruthy()
+      // five seconds later the server stamped the switch (after the page was opened)
+      vi.setSystemTime(opened + 5000)
+      await push('quizzes/quiz1', quizDoc({ state: 'open', setAt: ts(opened + 3000), until: null }))
+      expect(screen.getByText(/switched on by hand/)).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('manual switch', () => {
   it('opens now with no automatic close when the hours box is empty', async () => {
     await open()

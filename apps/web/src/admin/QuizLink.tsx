@@ -27,7 +27,9 @@ type QuizInfo = { title: string; slug: string; manual: ReturnType<typeof manualO
 export function QuizLink({ quizId }: { quizId: string }) {
   const [quiz, setQuiz] = useState<QuizInfo | 'missing' | null>(null)
   const [windows, setWindows] = useState<WindowRow[]>([])
-  const [now, setNow] = useState(() => Date.now())
+  // Only here to re-render on a timer: the clock itself is read at render time, so a switch
+  // set a moment ago is never judged against the time the page was opened.
+  const [, setTick] = useState(0)
 
   useEffect(() => {
     const offQuiz = onSnapshot(
@@ -61,7 +63,7 @@ export function QuizLink({ quizId }: { quizId: string }) {
 
   // The open state depends on the clock: keep it fresh while the page stays open.
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000)
+    const t = setInterval(() => setTick((n) => n + 1), 15_000)
     return () => clearInterval(t)
   }, [])
 
@@ -90,7 +92,7 @@ export function QuizLink({ quizId }: { quizId: string }) {
         </a>
       </p>
       <LinkAndQr slug={quiz.slug} />
-      <OpenState quizId={quizId} manual={quiz.manual} windows={windows} now={now} />
+      <OpenState quizId={quizId} manual={quiz.manual} windows={windows} now={Date.now()} />
       <Windows quizId={quizId} windows={windows} />
     </section>
   )
