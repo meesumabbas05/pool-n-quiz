@@ -187,9 +187,12 @@ export function PendingScreen({ flow, s, lang }: P) {
 function Countdown({ flow, deadlineAt, lang }: { flow: Flow; deadlineAt: number; lang: Lang }) {
   const [, tick] = useState(0)
   useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 1000)
+    const id = setInterval(() => {
+      tick((n) => n + 1)
+      flow.checkDeadline() // the one-shot timer can be throttled or missed in a background tab
+    }, 1000)
     return () => clearInterval(id)
-  }, [])
+  }, [flow])
   const ms = flow.clock.remainingMs(deadlineAt)
   return (
     <span>

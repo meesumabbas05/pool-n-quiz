@@ -73,6 +73,8 @@ export type Flow = {
   tabLeave(): void
   tabBack(): void
   dismissTabWarning(): void
+  /** Submits if the deadline has passed; safe to call often (timer, countdown tick, page return). */
+  checkDeadline(): void
   /** Done screen: forget the stored attempt and show a fresh form for the next candidate. */
   newCandidate(): void
   dispose(): void
@@ -95,7 +97,7 @@ const START_ERROR_SCREENS = new Set([
   'pending_rejected',
   'bank_too_small',
 ])
-/** Longest a manual submit waits for queued tab events. */
+/** Longest a manual submit waits for queued tab events (a deadline submit: until deadline + this). */
 const TAB_FLUSH_MS = 8000
 /** How long past the deadline a retrying save keeps going (the server accepts it for 10 s). */
 const SAVE_GRACE_MS = 7000
@@ -157,6 +159,8 @@ export function createFlow(deps: FlowDeps): Flow {
   let busyTimer: ReturnType<typeof setTimeout> | undefined
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined
   /** The save loop of the current Next press, so a deadline submit can wait for it. */
+  /** The deadline has triggered a submit; later triggers are ignored so it is sent once. */
+  let deadlineFired = false
   let savePromise: Promise<void> | null = null
   /** Bumped to cancel a running save/submit retry loop. */
   let saveGen = 0
@@ -181,6 +185,7 @@ export function createFlow(deps: FlowDeps): Flow {
     saveGen++
     clearTimeout(deadlineTimer)
     clearTimeout(busyTimer)
+    deadlineFired = false
     queue?.stop()
     queue = null
     tracker = null
@@ -246,7 +251,19 @@ export function createFlow(deps: FlowDeps): Flow {
 
   function armDeadline(deadlineAt: number) {
     clearTimeout(deadlineTimer)
-    deadlineTimer = setTimeout(() => void submit(), clock.remainingMs(deadlineAt))
+    deadlineTimer = setTimeout(onDeadline, clock.remainingMs(deadlineAt))
+  }
+
+  /** The attempt's time is up: submit once, whichever of timer, tick or page return notices first. */
+  function onDeadline() {
+    if (deadlineFired || !creds || (state.screen !== 'question' && state.screen !== 'submit'))
+      return
+    deadlineFired = true
+    void submit()
+  }
+
+  function checkDeadline() {
+    if (state.deadlineAt !== null && clock.remainingMs(state.deadlineAt) === 0) onDeadline()
   }
 
   /** An attempt is running: show its question (or the Submit screen when all are answered). */
@@ -494,7 +511,10 @@ export function createFlow(deps: FlowDeps): Flow {
     if (disposed || creds !== c || (state.screen as Screen) === 'done') return
     set({ saving: false, reconnecting: false })
     // queued tab switches go first so they are not lost (bounded: the page must not hang offline)
-    await queue?.flush(TAB_FLUSH_MS)
+    const flushMs = deadlineFired
+      ? Math.max(0, (state.deadlineAt ?? 0) + TAB_FLUSH_MS - clock.now())
+      : TAB_FLUSH_MS
+    await queue?.flush(flushMs)
     if (disposed || creds !== c || (state.screen as Screen) === 'done') return
     await submitLoop(c, ++saveGen, 0)
   }
@@ -561,7 +581,11 @@ export function createFlow(deps: FlowDeps): Flow {
     next,
     submit,
     tabLeave: () => tracker?.leave(),
-    tabBack: () => tracker?.back(),
+    tabBack() {
+      tracker?.back()
+      checkDeadline()
+    },
+    checkDeadline,
     dismissTabWarning: () => set({ tabWarning: false }),
     newCandidate() {
       stopRunning()

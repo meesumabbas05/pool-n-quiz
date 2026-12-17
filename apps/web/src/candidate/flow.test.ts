@@ -568,6 +568,72 @@ describe('server timer (FR-30)', () => {
   })
 })
 
+describe('deadline re-checks (E7.4)', () => {
+  it('submits when the page comes back after the deadline, even though the timer never fired', async () => {
+    const { flow, api } = await atQuestion()
+    vi.setSystemTime(NOW + 600_000 + 80_000) // asleep: the clock moved, the timer did not
+    flow.tabLeave()
+    flow.tabBack()
+    await flush()
+    expect(api.submitAttempt).toHaveBeenCalledTimes(1)
+    expect(flow.state().screen).toBe('done')
+    await vi.advanceTimersByTimeAsync(700_000) // the stale timer fires later: nothing more is sent
+    expect(api.submitAttempt).toHaveBeenCalledTimes(1)
+  })
+
+  it('checkDeadline() (the countdown tick) submits at 0 and not before', async () => {
+    const { flow, api } = await atQuestion()
+    vi.setSystemTime(NOW + 599_999)
+    flow.checkDeadline()
+    await flush()
+    expect(api.submitAttempt).not.toHaveBeenCalled()
+    vi.setSystemTime(NOW + 600_000)
+    flow.checkDeadline()
+    flow.checkDeadline()
+    await flush()
+    expect(api.submitAttempt).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(700_000)
+    expect(api.submitAttempt).toHaveBeenCalledTimes(1)
+  })
+
+  it('timer, tick and focus together still submit exactly once', async () => {
+    const { flow, api } = await atQuestion({
+      submitAttempt: vi.fn(async () => {
+        await new Promise((r) => setTimeout(r, 1000))
+        return { status: 'submitted' as const }
+      }),
+    })
+    await vi.advanceTimersByTimeAsync(600_000)
+    flow.checkDeadline()
+    flow.tabBack()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(api.submitAttempt).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing on the done screen or before an attempt runs', async () => {
+    const { flow, api } = setup()
+    await flow.init()
+    vi.setSystemTime(NOW + 10_000_000)
+    flow.checkDeadline()
+    flow.tabBack()
+    await flush()
+    expect(api.submitAttempt).not.toHaveBeenCalled()
+  })
+
+  it('a deadline submit waits for queued tab events only until deadline + 8 s', async () => {
+    const logTabEvent = vi.fn(async () => {
+      throw err('unavailable')
+    })
+    const { flow, api } = await atQuestion({ logTabEvent })
+    flow.tabLeave()
+    flow.tabBack()
+    await vi.advanceTimersByTimeAsync(600_000 + 7_999)
+    expect(api.submitAttempt).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(api.submitAttempt).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('resume on load (E3)', () => {
   const stored = (storage: ReturnType<typeof memoryStorage>) =>
     storage.m.set('quiz-attempt:maths', JSON.stringify(creds))
