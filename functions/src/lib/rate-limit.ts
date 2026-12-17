@@ -1,0 +1,97 @@
+// D5: Firestore-backed fixed-window rate limits (one document per subject per minute).
+import { createHash } from 'node:crypto'
+import { Timestamp, type DocumentSnapshot, type Transaction } from 'firebase-admin/firestore'
+import type { CallableRequest } from 'firebase-functions/v2/https'
+import { fail } from './errors.js'
+import { db } from './firebase.js'
+
+export const START_LIMIT_DEFAULT = 300
+export const ANSWER_LIMIT_DEFAULT = 120
+const WINDOW_MS = 60_000
+/** Counter documents are kept this long past their window (for a Firestore TTL policy). */
+const KEEP_MS = 60 * 60_000
+
+type Env = Record<string, string | undefined>
+
+/** A positive integer from the environment, else the default. */
+export function limitFromEnv(env: Env, name: string, fallback: number): number {
+  const raw = env[name]?.trim()
+  if (!raw || !/^\d+$/.test(raw)) return fallback
+  const n = Number(raw)
+  return n >= 1 ? n : fallback
+}
+
+export const startLimit = (env: Env = process.env) =>
+  limitFromEnv(env, 'START_RATE_LIMIT_PER_MIN', START_LIMIT_DEFAULT)
+export const answerLimit = (env: Env = process.env) =>
+  limitFromEnv(env, 'ANSWER_RATE_LIMIT_PER_MIN', ANSWER_LIMIT_DEFAULT)
+
+export function bucketId(kind: 'start' | 'answer', subject: string, now: number): string {
+  return `${kind}_${subject}_${Math.floor(now / WINDOW_MS)}`
+}
+
+/** The count after one more request, or null when the limit is already used up. */
+export function nextCount(stored: unknown, limit: number): number | null {
+  const count = typeof stored === 'number' && Number.isInteger(stored) && stored > 0 ? stored : 0
+  return count >= limit ? null : count + 1
+}
+
+type RawLike = {
+  headers?: Record<string, unknown>
+  ip?: unknown
+  socket?: { remoteAddress?: unknown }
+}
+
+/**
+ * The caller's address. Behind Google's front end the last X-Forwarded-For entry is the
+ * address that front end saw; earlier entries are whatever the client sent, so they are
+ * ignored (a spoofed header must not dodge the limit). Falls back to the socket address.
+ */
+export function clientIp(raw: RawLike | undefined): string {
+  const xff = raw?.headers?.['x-forwarded-for']
+  if (typeof xff === 'string') {
+    const parts = xff
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s !== '')
+    if (parts.length > 0) return parts[parts.length - 1]!
+  }
+  if (typeof raw?.ip === 'string' && raw.ip !== '') return raw.ip
+  const remote = raw?.socket?.remoteAddress
+  return typeof remote === 'string' && remote !== '' ? remote : 'unknown'
+}
+
+/** IPs are never stored in the clear. */
+export function hashIp(ip: string): string {
+  return createHash('sha256').update(ip, 'utf8').digest('hex').slice(0, 32)
+}
+
+export const rateRef = (id: string) => db().doc(`rateLimits/${id}`)
+
+export function tooMany() {
+  return fail('resource-exhausted', 'rate_limited', 'Too many requests, slow down and try again')
+}
+
+/**
+ * Counts one request inside a transaction whose reads have already happened (`snap` is the
+ * counter document). Over the limit it throws without writing, so a flood cannot turn its
+ * own counter into a write hotspot beyond the limit.
+ */
+export function countInTx(tx: Transaction, snap: DocumentSnapshot, limit: number, now: number) {
+  const next = nextCount(snap.get('count'), limit)
+  if (next === null) throw tooMany()
+  tx.set(snap.ref, {
+    count: next,
+    expireAt: Timestamp.fromMillis((Math.floor(now / WINDOW_MS) + 1) * WINDOW_MS + KEEP_MS),
+  })
+}
+
+/** startAttempt: one count per request against the caller's IP (hashed). */
+export async function limitStart(
+  request: CallableRequest<unknown>,
+  now: number,
+  limit: number = startLimit(),
+): Promise<void> {
+  const ref = rateRef(bucketId('start', hashIp(clientIp(request.rawRequest)), now))
+  await db().runTransaction(async (tx) => countInTx(tx, await tx.get(ref), limit, now))
+}
