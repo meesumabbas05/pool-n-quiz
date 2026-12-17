@@ -58,13 +58,18 @@ Reports every problem, not just the first. Codes (field in brackets):
 - `country_code_invalid` (rules.defaultCountryCode) — must match `^[1-9]\d{0,3}$` (digits only, no `+`).
 - `category_id_invalid` (`categories[i].id`) — must match `^[A-Za-z0-9_-]{1,64}$`.
 - `duplicate_category_id` (`categories[i].id`) — same id as an earlier category.
+- Types and limits (input may come straight from a browser, so every field is checked, never trusted):
+  - `type_invalid` (the field's path) — any field of the wrong JS type: strings must be strings, numbers finite numbers, `negativeMarking.enabled` and `display.shuffleOptions` booleans, `categories` an array of objects, `languages` an array, `display.tabWarningText` an object whose keys are only `ur`/`en`/`ro` with string values.
+  - `new_name_rule_invalid` (rules.newNameOnSamePhone) — not exactly `'auto'` or `'approval'`.
+  - `title_too_long` (title) — over 200 characters. `category_name_too_long` (`categories[i].name`) — over 100. `too_many_categories` (categories) — more than 50. `tab_warning_too_long` (`display.tabWarningText.<lang>`) — over 1000.
+  - Upper bounds reuse the existing codes: durationSec ≤ 86 400, questionsPerAttempt ≤ 500, category count ≤ 500, marksPerQuestion ≤ 1000, penalty ≤ 1000, autoNamesPerPhone ≤ 50, autoSubmitAfterSwitches ≤ 100.
 - `auto_submit_invalid` (display.autoSubmitAfterSwitches) — integer ≥ 0.
 
 ```ts
-LOCKED_FIELDS: readonly ['durationSec', 'questionsPerAttempt', 'categories', 'marksPerQuestion']
+LOCKED_FIELDS: readonly ['durationSec', 'questionsPerAttempt', 'categories', 'marksPerQuestion', 'rules.defaultCountryCode']
 lockedFieldChanges(before: QuizConfig, after: QuizConfig): string[]
 ```
-Returns the names from `LOCKED_FIELDS` whose values differ (deep compare; for `categories` compare id, name and count in order). `negativeMarking` is never locked (FR-1, FR-36).
+Returns the names from `LOCKED_FIELDS` whose values differ (deep compare; for `categories` compare id, name and count in order; `rules.defaultCountryCode` is the nested field). The country code is locked because changing it after attempts start would give the same phone a different `phoneNorm`, splitting identities (FR-14, FR-15, FR-24). `negativeMarking` is never locked (FR-1, FR-36).
 
 ```ts
 bankWarnings(categories: Category[], bankSizes: Record<string, number>, maxAttemptsPerPhone: number):
