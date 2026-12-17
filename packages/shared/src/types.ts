@@ -89,7 +89,12 @@ export type Phone = {
   seenCounts: Record<string, number>
 }
 
-export type AttemptStatus = 'pending' | 'in_progress' | 'submitted' | 'timed_out' | 'void'
+/**
+ * pending: waiting for the creator's approval (no questions, no timer).
+ * approved: creator approved it; it starts fresh when the candidate comes back.
+ */
+export type AttemptStatus =
+  'pending' | 'approved' | 'in_progress' | 'submitted' | 'timed_out' | 'void'
 
 export type AnswerResult = 'correct' | 'wrong' | 'unanswered'
 

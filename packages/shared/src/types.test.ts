@@ -19,7 +19,7 @@ describe('types', () => {
     expectTypeOf<Lang>().toEqualTypeOf<'ur' | 'en' | 'ro'>()
     expectTypeOf<AnswerResult>().toEqualTypeOf<'correct' | 'wrong' | 'unanswered'>()
     expectTypeOf<AttemptStatus>().toEqualTypeOf<
-      'pending' | 'in_progress' | 'submitted' | 'timed_out' | 'void'
+      'pending' | 'approved' | 'in_progress' | 'submitted' | 'timed_out' | 'void'
     >()
   })
 
