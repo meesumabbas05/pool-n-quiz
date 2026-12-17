@@ -13,6 +13,9 @@ describe('deployable bundle', () => {
     expect(bundle).not.toMatch(/from\s+["']@quiz\/shared/)
     expect(bundle).toContain('function validateQuizConfig')
     expect(bundle).toMatch(/from\s+["']firebase-functions\/v2\/https["']/)
+    // D6: the time-out helper is exported by name from the entry point (so tests can call it)
+    expect(bundle).toMatch(/export\s*\{[^}]*\bexpireOverdueAttempts\b[^}]*\}/)
+    expect(bundle).toContain('function expireOverdueAttempts')
 
     const pkg = JSON.parse(readFileSync(join(root, 'deploy/package.json'), 'utf8'))
     expect(pkg.main).toBe('index.js')

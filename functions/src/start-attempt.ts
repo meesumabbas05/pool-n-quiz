@@ -227,6 +227,14 @@ async function runStart(p: StartParams): Promise<TxResult> {
       const own = await tx.get(attemptsCol.doc(p.approved.attemptId))
       key = String(own.get('candidateKey') ?? '')
       phoneNorm = String(own.get('phoneNorm') ?? '')
+      // The attempt vanished or is not one of ours: nothing to start.
+      if (key === '' || phoneNorm === '') {
+        throw fail(
+          'failed-precondition',
+          'already_attempted',
+          'This attempt can no longer be started',
+        )
+      }
     } else {
       phoneNorm = p.identity!.phoneNorm
       key = await candidateKey(phoneNorm, p.identity!.nameNorm, p.identity!.fatherNorm)
