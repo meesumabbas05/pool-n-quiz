@@ -3,6 +3,7 @@ import {
   autoMapColumns,
   buildImport,
   detectCorrectFormat,
+  isValidQuestionId,
   mappableFields,
   type ColumnMapping,
 } from './question-import.js'
@@ -368,6 +369,25 @@ describe('buildImport', () => {
     ])
     expect(r.questions).toHaveLength(1)
     expect(r.problems.map((p) => p.row)).toEqual([2, 4, 5])
+  })
+
+  it('rejects ids Firestore reserves: ., .. and __x__', () => {
+    const r = run([
+      withCell(0, '.'),
+      withCell(0, '..'),
+      withCell(0, '__x__'),
+      withCell(0, '_x_'),
+      withCell(0, 'a.b'),
+      withCell(0, '...'),
+    ])
+    expect(codes(r).slice(0, 3)).toEqual([
+      ['invalid_id@question_id'],
+      ['invalid_id@question_id'],
+      ['invalid_id@question_id'],
+    ])
+    expect(r.questions.map((q) => q.externalId)).toEqual(['_x_', 'a.b', '...'])
+    expect(isValidQuestionId('__x__')).toBe(false)
+    expect(isValidQuestionId('a_b')).toBe(true)
   })
 
   it('parses active values', () => {

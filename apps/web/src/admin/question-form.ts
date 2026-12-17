@@ -1,6 +1,6 @@
 // Pure helpers behind the single-question form (Stage C, C3): drafts, client-side checks
 // that mirror the server's, and mapping of server error codes to form fields.
-import { QUESTION_ID_RE, QUESTION_LIMITS, type Lang } from '@quiz/shared'
+import { isValidQuestionId, QUESTION_LIMITS, type Lang } from '@quiz/shared'
 import type { QuestionRow } from './question-doc.js'
 import type { FieldError } from './quiz-form.js'
 
@@ -117,7 +117,7 @@ export function validateDraft(
   const add = (field: string, code: string) => errors.push({ field, code })
   if (!categoryIds.includes(draft.categoryId)) add('categoryId', 'unknown_category')
   const id = draft.externalId.trim()
-  if (id !== '' && !QUESTION_ID_RE.test(id)) add('externalId', 'invalid_id')
+  if (id !== '' && !isValidQuestionId(id)) add('externalId', 'invalid_id')
   for (const l of languages) {
     const t = (draft.text[l] ?? '').trim()
     if (t === '') add(`text.${l}`, 'missing_question_text')

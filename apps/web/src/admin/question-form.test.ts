@@ -82,6 +82,17 @@ describe('validateDraft', () => {
   it('accepts a valid draft', () => {
     expect(validateDraft(valid(), L, ['fiqh'])).toEqual([])
   })
+  it('rejects ids Firestore reserves', () => {
+    for (const id of ['.', '..', '__x__']) {
+      const d = emptyDraft(L, 'fiqh')
+      d.externalId = id
+      expect(validateDraft(d, L, ['fiqh'])).toContainEqual({
+        field: 'externalId',
+        code: 'invalid_id',
+      })
+    }
+  })
+
   it('reports each problem at its own field', () => {
     const d = emptyDraft(L, 'zzz')
     d.externalId = 'bad id'

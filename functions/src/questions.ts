@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { onCall } from 'firebase-functions/v2/https'
-import { QUESTION_LIMITS } from '@quiz/shared'
+import { isValidQuestionId, QUESTION_LIMITS } from '@quiz/shared'
 import { writeAudit, auditInTx } from './lib/audit.js'
 import { dataObject, fail, requireAuth, validationFailed, type FieldError } from './lib/errors.js'
 import { db } from './lib/firebase.js'
@@ -82,7 +82,7 @@ export const undoImportBatch = onCall({ timeoutSeconds: 300 }, async (request) =
   const quizId = requireQuizId(data)
   await loadOwnedQuiz(quizId, uid)
   const batchId = data.batchId
-  if (typeof batchId !== 'string' || batchId === '' || batchId.includes('/')) {
+  if (typeof batchId !== 'string' || !isValidQuestionId(batchId)) {
     throw fail('not-found', 'batch_not_found', 'Import batch not found')
   }
   const firestore = db()
@@ -180,7 +180,7 @@ export const setQuestionActive = onCall(async (request) => {
     await ownedQuiz(tx, quizId, uid)
     if (typeof active !== 'boolean')
       throw validationFailed([{ field: 'active', code: 'type_invalid' }])
-    if (typeof questionId !== 'string' || questionId === '' || questionId.includes('/')) {
+    if (typeof questionId !== 'string' || !isValidQuestionId(questionId)) {
       throw fail('not-found', 'question_not_found', 'Question not found')
     }
     const ref = db().doc(`quizzes/${quizId}/questions/${questionId}`)

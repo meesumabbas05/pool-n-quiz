@@ -238,6 +238,12 @@ describe('importQuestions', () => {
       { questions: [q(1, { externalId: 'a/b' })] },
       { field: 'questions[0]', code: 'invalid_id' },
     )
+    for (const id of ['.', '..', '__x__']) {
+      await bad(
+        { questions: [q(1, { externalId: id })] },
+        { field: 'questions[0]', code: 'invalid_id' },
+      )
+    }
     await bad(
       { questions: [q(1, { externalId: 7 })] },
       { field: 'questions[0]', code: 'type_invalid' },
@@ -356,7 +362,7 @@ describe('undoImportBatch', () => {
 
   it('unknown or malformed batch ids are batch_not_found', async () => {
     const { u, quizId } = await setup()
-    for (const batchId of ['nope', '', 5, 'a/b', undefined]) {
+    for (const batchId of ['nope', '', 5, 'a/b', '.', '..', '__x__', undefined]) {
       const r = await call('undoImportBatch', { quizId, batchId }, u.token)
       expect(r.error?.status).toBe('NOT_FOUND')
       expect(r.error?.details).toEqual({ code: 'batch_not_found' })
@@ -440,6 +446,10 @@ describe('saveQuestion', () => {
       'correct_out_of_range',
     ])
     expect(await code({ questionId: 'bad id' })).toEqual(['invalid_id'])
+    for (const id of ['.', '..', '__x__']) {
+      expect(await code({ questionId: id })).toEqual(['invalid_id'])
+      expect(await code({ externalId: id })).toEqual(['invalid_id'])
+    }
     expect(await code({ questionId: 5 })).toEqual(['type_invalid'])
     expect(await code({ active: 'x' })).toEqual(['type_invalid'])
     const notObj = await call('saveQuestion', { quizId, question: 'x' }, u.token)
@@ -469,7 +479,7 @@ describe('setQuestionActive', () => {
 
   it('unknown question is question_not_found; non-boolean active is rejected', async () => {
     const { u, quizId } = await setup()
-    for (const questionId of ['nope', 5, 'a/b', undefined]) {
+    for (const questionId of ['nope', 5, 'a/b', '.', '..', '__x__', undefined]) {
       const r = await call('setQuestionActive', { quizId, questionId, active: true }, u.token)
       expect(r.error?.status).toBe('NOT_FOUND')
       expect(r.error?.details).toEqual({ code: 'question_not_found' })

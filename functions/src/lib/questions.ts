@@ -2,7 +2,7 @@
 // and size is checked; nothing here throws on odd JSON.
 import {
   ALL_LANGS,
-  QUESTION_ID_RE,
+  isValidQuestionId,
   QUESTION_LIMITS,
   allFieldKeys,
   type ColumnMapping,
@@ -62,7 +62,7 @@ export function parseQuestion(
   let externalId: string | null = null
   if (raw.externalId !== null && raw.externalId !== undefined) {
     if (typeof raw.externalId !== 'string') add('type_invalid')
-    else if (!QUESTION_ID_RE.test(raw.externalId)) add('invalid_id')
+    else if (!isValidQuestionId(raw.externalId)) add('invalid_id')
     else externalId = raw.externalId
   }
 
@@ -170,7 +170,7 @@ export function parseQuestionId(
 ): { id: string | null; errors: FieldError[] } {
   if (raw === undefined || raw === null) return { id: null, errors: [] }
   if (typeof raw !== 'string') return { id: null, errors: [{ field, code: 'type_invalid' }] }
-  if (!QUESTION_ID_RE.test(raw)) return { id: null, errors: [{ field, code: 'invalid_id' }] }
+  if (!isValidQuestionId(raw)) return { id: null, errors: [{ field, code: 'invalid_id' }] }
   return { id: raw, errors: [] }
 }
 

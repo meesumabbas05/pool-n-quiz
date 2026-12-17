@@ -70,6 +70,9 @@ describe('parseQuestion', () => {
   it('checks category, ids and text per enabled language', () => {
     expect(codes({ ...good(), categoryId: 'nope' })).toEqual(['unknown_category'])
     expect(codes({ ...good(), externalId: 'bad id' })).toEqual(['invalid_id'])
+    for (const id of ['.', '..', '__x__']) {
+      expect(codes({ ...good(), externalId: id })).toEqual(['invalid_id'])
+    }
     expect(codes({ ...good(), text: { ur: 'x' } })).toEqual(['missing_question_text'])
     expect(codes({ ...good(), text: { ur: 'x', en: '  ' } })).toEqual(['missing_question_text'])
     expect(codes({ ...good(), text: { ur: 'x', en: 5 } })).toEqual(['type_invalid'])
@@ -125,6 +128,9 @@ describe('parseQuestionId', () => {
     expect(parseQuestionId('A-1', 'f').id).toBe('A-1')
     expect(parseQuestionId(1, 'f').errors).toEqual([{ field: 'f', code: 'type_invalid' }])
     expect(parseQuestionId('a/b', 'f').errors).toEqual([{ field: 'f', code: 'invalid_id' }])
+    for (const id of ['.', '..', '__x__']) {
+      expect(parseQuestionId(id, 'f').errors).toEqual([{ field: 'f', code: 'invalid_id' }])
+    }
   })
 })
 

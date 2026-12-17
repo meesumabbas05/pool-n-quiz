@@ -32,6 +32,16 @@ export const QUESTION_LIMITS = {
 /** Pattern for question ids (`question_id` column, `externalId`, `questionId`). */
 export const QUESTION_ID_RE = /^[A-Za-z0-9_.-]{1,100}$/
 
+/**
+ * True when `id` is usable as a question id: matches QUESTION_ID_RE and is not one of
+ * the names Firestore reserves for documents (`.`, `..`, or `__…__`).
+ */
+export function isValidQuestionId(id: string): boolean {
+  if (!QUESTION_ID_RE.test(id)) return false
+  if (id === '.' || id === '..') return false
+  return !/^__.*__$/.test(id)
+}
+
 export function optionField(letter: OptionLetter, lang: Lang): FieldKey {
   return `option_${letter}_${lang}`
 }
@@ -311,7 +321,7 @@ export function buildImport(input: {
     // id
     const idRaw = cell('question_id')
     if (idRaw !== '') {
-      if (!QUESTION_ID_RE.test(idRaw)) err('invalid_id', 'question_id')
+      if (!isValidQuestionId(idRaw)) err('invalid_id', 'question_id')
       else if (seenIds.has(idRaw)) err('duplicate_id', 'question_id')
       seenIds.add(idRaw)
     }
