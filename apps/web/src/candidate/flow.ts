@@ -138,6 +138,8 @@ export function createFlow(deps: FlowDeps): Flow {
   let disposed = false
   /** This session saw the attempt as pending approval, so a later `void` means it was rejected. */
   let pendingSeen = false
+  /** The current start carries the stored token (resume); busy retries must resend it. */
+  let tokenStart = false
 
   const set = (patch: Partial<FlowState>) => {
     state = { ...state, ...patch }
@@ -308,7 +310,9 @@ export function createFlow(deps: FlowDeps): Flow {
         phone: trim(id.phone),
         ...(trim(id.backupPhone) ? { backupPhone: trim(id.backupPhone) } : {}),
         ...(trim(id.email) ? { email: trim(id.email) } : {}),
+        ...(tokenStart && creds ? creds : {}),
       })
+      tokenStart = false
       handleStartResult(res)
     } catch (err) {
       if (!disposed) handleStartError(err)
@@ -327,15 +331,8 @@ export function createFlow(deps: FlowDeps): Flow {
       if (cur.status === 'pending' || cur.status === 'approved') {
         if (cur.status === 'pending') pendingSeen = true
         creds = c
-        const res = await api.startAttempt({
-          slug,
-          language: lang!,
-          name: '',
-          fatherName: '',
-          phone: '',
-          ...c,
-        })
-        return handleStartResult(res)
+        tokenStart = true
+        return startNow()
       }
       goDone() // submitted, timed_out
     } catch (err) {
@@ -351,6 +348,8 @@ export function createFlow(deps: FlowDeps): Flow {
 
   async function init() {
     stopRunning()
+    tokenStart = false
+    busyRetries = 0
     set({ ...initialState(), identity: state.identity })
     try {
       const info = await api.getQuizPublic(slug)
@@ -487,6 +486,9 @@ export function createFlow(deps: FlowDeps): Flow {
       if (!creds || state.checking || !state.lang) return
       set({ checking: true })
       try {
+        const cur = await api.getCurrentQuestion(creds)
+        if (disposed) return
+        if (cur.status === 'void') return handleVoid()
         handleStartResult(
           await api.startAttempt({
             slug,
@@ -499,10 +501,15 @@ export function createFlow(deps: FlowDeps): Flow {
         )
       } catch (err) {
         if (disposed) return
+        const code = codeOf(err)
         // still waiting: a busy or failed check just leaves the pending screen to press again
-        if (codeOf(err) === 'rate_limited' || NETWORK_CODES.has(codeOf(err)))
+        if (code === 'rate_limited' || NETWORK_CODES.has(code)) set({ checking: false })
+        else if (code === 'bad_token') {
+          store.clearAttempt()
+          creds = null
           set({ checking: false })
-        else handleStartError(err)
+          afterNoAttempt()
+        } else handleStartError(err)
       }
     },
     select(index) {
@@ -518,6 +525,7 @@ export function createFlow(deps: FlowDeps): Flow {
       store.clearAttempt()
       creds = null
       pendingSeen = false
+      tokenStart = false
       busyRetries = 0
       set({
         ...initialState(),

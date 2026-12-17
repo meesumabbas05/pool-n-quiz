@@ -686,6 +686,56 @@ describe('tab tracking (E5)', () => {
   })
 })
 
+describe('pending and approved with a token (E7.2)', () => {
+  it('"Check again" looks the token up first; void → the pending_rejected screen, storage cleared', async () => {
+    const getCurrentQuestion = vi.fn(async () => ({ status: 'void' as const }))
+    const startAttempt = vi.fn(async () => ({ status: 'pending' as const, ...creds }))
+    const { flow, api, storage } = setup({ startAttempt, getCurrentQuestion })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state().screen).toBe('pending')
+    await flow.checkPending()
+    expect(getCurrentQuestion).toHaveBeenCalledWith(creds)
+    expect(api.startAttempt).toHaveBeenCalledTimes(1)
+    expect(flow.state()).toMatchObject({ screen: 'error', errorCode: 'pending_rejected' })
+    expect(storage.m.has('quiz-attempt:maths')).toBe(false)
+  })
+
+  it('"Check again" on a non-void token goes on to startAttempt with the token', async () => {
+    const startAttempt = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'pending', ...creds })
+      .mockResolvedValueOnce({ status: 'started', ...creds, ...progress(0) })
+    const getCurrentQuestion = vi.fn(async () => ({ status: 'approved' as const }))
+    const { flow } = setup({ startAttempt, getCurrentQuestion })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    await flow.checkPending()
+    expect(flow.state().screen).toBe('question')
+  })
+
+  it('resume with a token: rate_limited retries resend the token and the identity in memory', async () => {
+    const startAttempt = vi
+      .fn()
+      .mockRejectedValueOnce(err('rate_limited'))
+      .mockResolvedValueOnce({ status: 'started', ...creds, ...progress(0) })
+    const s = setup({
+      startAttempt,
+      getCurrentQuestion: vi.fn(async () => ({ status: 'approved' as const })),
+    })
+    s.storage.m.set('quiz-attempt:maths', JSON.stringify(creds))
+    await s.flow.init()
+    expect(s.flow.state().screen).toBe('busy')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(startAttempt).toHaveBeenCalledTimes(2)
+    for (const call of startAttempt.mock.calls)
+      expect(call[0]).toMatchObject({ attemptId: 'a.1', attemptToken: 'tok', name: '' })
+    expect(s.flow.state().screen).toBe('question')
+  })
+})
+
 describe('pending check failures', () => {
   it('a busy or offline "check again" stays on the pending screen', async () => {
     const startAttempt = vi
