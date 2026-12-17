@@ -340,19 +340,26 @@ export function createFlow(deps: FlowDeps): Flow {
     }
   }
 
-  async function startNow() {
+  /** The identity typed so far, trimmed, as `startAttempt` takes it (optional fields only when filled). */
+  function identityPayload() {
     const id = state.identity
     const trim = (s: string) => s.trim()
+    return {
+      name: trim(id.name),
+      fatherName: trim(id.fatherName),
+      phone: trim(id.phone),
+      ...(trim(id.backupPhone) ? { backupPhone: trim(id.backupPhone) } : {}),
+      ...(trim(id.email) ? { email: trim(id.email) } : {}),
+    }
+  }
+
+  async function startNow() {
     set({ starting: true, fieldErrors: {} })
     try {
       const res = await api.startAttempt({
         slug,
         language: state.lang!,
-        name: trim(id.name),
-        fatherName: trim(id.fatherName),
-        phone: trim(id.phone),
-        ...(trim(id.backupPhone) ? { backupPhone: trim(id.backupPhone) } : {}),
-        ...(trim(id.email) ? { email: trim(id.email) } : {}),
+        ...identityPayload(),
         ...(tokenStart && creds ? creds : {}),
       })
       tokenStart = false
@@ -549,9 +556,7 @@ export function createFlow(deps: FlowDeps): Flow {
           await api.startAttempt({
             slug,
             language: state.lang,
-            name: '',
-            fatherName: '',
-            phone: '',
+            ...identityPayload(),
             ...creds,
           }),
         )

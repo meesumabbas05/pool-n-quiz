@@ -246,9 +246,9 @@ describe('identity and starting (E2 3, 7)', () => {
     expect(startAttempt.mock.calls[1]![0]).toMatchObject({
       slug: 'maths',
       language: 'en',
-      name: '',
-      fatherName: '',
-      phone: '',
+      name: 'Ali',
+      fatherName: 'Ahmed',
+      phone: '0300 1234567',
       attemptId: 'a.1',
       attemptToken: 'tok',
     })
