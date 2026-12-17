@@ -78,3 +78,6 @@ All take `{ attemptId, attemptToken }`; wrong token or unknown attempt → `perm
 - `startAttempt` assigns questions from the same per-instance bank cache (≤ 60 s old; one bank load per instance per minute, not one per start). A question deactivated less than 60 s earlier may still be assigned — accepted.
 - `saveAnswer` does at most 1 attempt read + 1 attempt write and reads the question text from an in-memory per-instance cache of the quiz's bank (refreshed when older than 60 s). No write to the quiz doc or phone doc per answer.
 - Functions set `minInstances` and `concurrency` from env (`FN_MIN_INSTANCES`, default 0; `FN_CONCURRENCY`, default 80).
+
+## D9. Amendment (Stage E review)
+- `getCurrentQuestion` for a `void` attempt also returns `rejectedPending: boolean` (true when the attempt was a pending one the admin rejected). It is the candidate's own attempt status, so nothing is leaked. Other statuses are unchanged.
