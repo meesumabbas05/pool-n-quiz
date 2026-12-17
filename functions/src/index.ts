@@ -1,9 +1,8 @@
 import { onRequest } from 'firebase-functions/v2/https'
-import { normalizePhone } from '@quiz/shared'
+import { REGION } from './lib/firebase.js'
 
-export const health = onRequest({ region: 'asia-south1' }, (_req, res) => {
+export const health = onRequest({ region: REGION }, (_req, res) => {
   res.json({ ok: true })
 })
 
-/** Runtime reference to @quiz/shared so the bundle must inline it (not a function endpoint). */
-export const sharedProbe = normalizePhone
+export { ensureAdmin } from './admin.js'

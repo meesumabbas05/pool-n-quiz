@@ -10,7 +10,9 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run "
+    "test": "pnpm test:unit && pnpm test:integration",
+    "test:unit": "vitest run",
+    "test:integration": "node build.mjs && firebase emulators:exec --only auth,firestore,functions --project demo-quiz --config ../firebase.json \"vitest run --config vitest.integration.config.ts\""
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

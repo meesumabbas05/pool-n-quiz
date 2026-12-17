@@ -4,14 +4,13 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 
 describe('deployable bundle', () => {
   it('inlines @quiz/shared and ships a package.json npm can install', () => {
     execFileSync('node', ['build.mjs'], { cwd: root })
     const bundle = readFileSync(join(root, 'deploy/index.js'), 'utf8')
     expect(bundle).not.toMatch(/from\s+["']@quiz\/shared/)
-    expect(bundle).toContain('function normalizePhone')
     expect(bundle).toMatch(/from\s+["']firebase-functions\/v2\/https["']/)
 
     const pkg = JSON.parse(readFileSync(join(root, 'deploy/package.json'), 'utf8'))
