@@ -1,0 +1,286 @@
+import { describe, expect, it } from 'vitest'
+import {
+  bankWarnings,
+  LOCKED_FIELDS,
+  lockedFieldChanges,
+  validateQuizConfig,
+} from './quiz-config.js'
+import type { QuizConfig } from './types.js'
+
+function valid(): QuizConfig {
+  return {
+    title: 'Audition',
+    slug: 'audition-2026',
+    durationSec: 600,
+    questionsPerAttempt: 5,
+    categories: [
+      { id: 'c1', name: 'Fiqh', count: 2 },
+      { id: 'c2', name: 'Seerah', count: 3 },
+    ],
+    languages: ['ur', 'en'],
+    marksPerQuestion: 1,
+    negativeMarking: { enabled: true, penalty: 0.25 },
+    rules: { newNameOnSamePhone: 'auto', autoNamesPerPhone: 3, defaultCountryCode: '92' },
+    display: { shuffleOptions: true, autoSubmitAfterSwitches: 3, tabWarningText: {} },
+  }
+}
+
+function errorsOf(patch: (c: QuizConfig) => void) {
+  const c = valid()
+  patch(c)
+  const r = validateQuizConfig(c)
+  return r.ok ? [] : r.errors
+}
+
+describe('validateQuizConfig', () => {
+  it('accepts a valid config', () => {
+    expect(validateQuizConfig(valid())).toEqual({ ok: true })
+  })
+
+  it('title_required', () => {
+    expect(errorsOf((c) => (c.title = ''))).toEqual([{ field: 'title', code: 'title_required' }])
+    expect(errorsOf((c) => (c.title = '   \n'))).toEqual([
+      { field: 'title', code: 'title_required' },
+    ])
+  })
+
+  it.each([
+    ['ab'],
+    ['Has-Caps'],
+    ['-lead'],
+    ['trail-'],
+    ['dou--ble'],
+    ['with space'],
+    ['a_b_c'],
+    ['x'.repeat(65)],
+    [''],
+  ])('slug_invalid for %j', (slug) => {
+    expect(errorsOf((c) => (c.slug = slug))).toEqual([{ field: 'slug', code: 'slug_invalid' }])
+  })
+
+  it.each([['abc'], ['a1-b2-c3'], ['x'.repeat(64)], ['123']])('slug ok for %j', (slug) => {
+    expect(errorsOf((c) => (c.slug = slug))).toEqual([])
+  })
+
+  it.each([[0], [-5], [1.5], [NaN]])('duration_invalid for %j', (v) => {
+    expect(errorsOf((c) => (c.durationSec = v))).toEqual([
+      { field: 'durationSec', code: 'duration_invalid' },
+    ])
+  })
+
+  it('questions_per_attempt_invalid', () => {
+    const errs = errorsOf((c) => (c.questionsPerAttempt = 0))
+    expect(errs).toContainEqual({
+      field: 'questionsPerAttempt',
+      code: 'questions_per_attempt_invalid',
+    })
+  })
+
+  it('no_categories', () => {
+    expect(errorsOf((c) => (c.categories = []))).toEqual([
+      { field: 'categories', code: 'no_categories' },
+    ])
+  })
+
+  it('category_count_invalid, per index, suppresses sum mismatch', () => {
+    const errs = errorsOf((c) => {
+      c.categories = [
+        { id: 'a', name: 'A', count: 0 },
+        { id: 'b', name: 'B', count: 2.5 },
+        { id: 'c', name: 'C', count: 3 },
+      ]
+    })
+    expect(errs).toEqual([
+      { field: 'categories[0].count', code: 'category_count_invalid' },
+      { field: 'categories[1].count', code: 'category_count_invalid' },
+    ])
+  })
+
+  it('category_name_required', () => {
+    const errs = errorsOf((c) => (c.categories[1]!.name = '  '))
+    expect(errs).toEqual([{ field: 'categories[1].name', code: 'category_name_required' }])
+  })
+
+  it('duplicate_category is case-insensitive after trim and flags the later one', () => {
+    const errs = errorsOf((c) => {
+      c.categories = [
+        { id: 'a', name: 'Fiqh', count: 2 },
+        { id: 'b', name: ' fiqh ', count: 3 },
+      ]
+    })
+    expect(errs).toEqual([{ field: 'categories[1].name', code: 'duplicate_category' }])
+  })
+
+  it('does not report two empty names as duplicates', () => {
+    const errs = errorsOf((c) => {
+      c.categories = [
+        { id: 'a', name: '', count: 2 },
+        { id: 'b', name: ' ', count: 3 },
+      ]
+    })
+    expect(errs).toEqual([
+      { field: 'categories[0].name', code: 'category_name_required' },
+      { field: 'categories[1].name', code: 'category_name_required' },
+    ])
+  })
+
+  it('categories_sum_mismatch', () => {
+    expect(errorsOf((c) => (c.questionsPerAttempt = 6))).toEqual([
+      { field: 'categories', code: 'categories_sum_mismatch' },
+    ])
+    expect(errorsOf((c) => (c.categories[0]!.count = 1))).toEqual([
+      { field: 'categories', code: 'categories_sum_mismatch' },
+    ])
+  })
+
+  it('languages', () => {
+    expect(errorsOf((c) => (c.languages = []))).toEqual([
+      { field: 'languages', code: 'no_languages' },
+    ])
+    expect(errorsOf((c) => (c.languages = ['en', 'fr' as never]))).toEqual([
+      { field: 'languages', code: 'invalid_language' },
+    ])
+    expect(errorsOf((c) => (c.languages = ['en', 'en']))).toEqual([
+      { field: 'languages', code: 'invalid_language' },
+    ])
+  })
+
+  it.each([[0], [-1], [NaN]])('marks_invalid for %j', (v) => {
+    expect(errorsOf((c) => (c.marksPerQuestion = v))).toEqual([
+      { field: 'marksPerQuestion', code: 'marks_invalid' },
+    ])
+  })
+
+  it('accepts fractional marks', () => {
+    expect(errorsOf((c) => (c.marksPerQuestion = 0.5))).toEqual([])
+  })
+
+  it('penalty_invalid (0 is fine, negative is not)', () => {
+    expect(errorsOf((c) => (c.negativeMarking.penalty = 0))).toEqual([])
+    expect(errorsOf((c) => (c.negativeMarking.penalty = -0.1))).toEqual([
+      { field: 'negativeMarking.penalty', code: 'penalty_invalid' },
+    ])
+  })
+
+  it('auto_names_invalid', () => {
+    expect(errorsOf((c) => (c.rules.autoNamesPerPhone = 0))).toEqual([
+      { field: 'rules.autoNamesPerPhone', code: 'auto_names_invalid' },
+    ])
+    expect(errorsOf((c) => (c.rules.autoNamesPerPhone = 1.2))).toEqual([
+      { field: 'rules.autoNamesPerPhone', code: 'auto_names_invalid' },
+    ])
+  })
+
+  it('auto_submit_invalid (0 allowed)', () => {
+    expect(errorsOf((c) => (c.display.autoSubmitAfterSwitches = 0))).toEqual([])
+    expect(errorsOf((c) => (c.display.autoSubmitAfterSwitches = -1))).toEqual([
+      { field: 'display.autoSubmitAfterSwitches', code: 'auto_submit_invalid' },
+    ])
+    expect(errorsOf((c) => (c.display.autoSubmitAfterSwitches = 2.5))).toEqual([
+      { field: 'display.autoSubmitAfterSwitches', code: 'auto_submit_invalid' },
+    ])
+  })
+
+  it('reports every problem, not just the first', () => {
+    const errs = errorsOf((c) => {
+      c.title = ''
+      c.slug = 'X'
+      c.durationSec = 0
+      c.languages = []
+      c.marksPerQuestion = 0
+      c.negativeMarking.penalty = -1
+      c.rules.autoNamesPerPhone = 0
+      c.display.autoSubmitAfterSwitches = -1
+    })
+    expect(errs.map((e) => e.code).sort()).toEqual(
+      [
+        'title_required',
+        'slug_invalid',
+        'duration_invalid',
+        'no_languages',
+        'marks_invalid',
+        'penalty_invalid',
+        'auto_names_invalid',
+        'auto_submit_invalid',
+      ].sort(),
+    )
+  })
+})
+
+describe('lockedFieldChanges', () => {
+  it('exposes LOCKED_FIELDS', () => {
+    expect(LOCKED_FIELDS).toEqual([
+      'durationSec',
+      'questionsPerAttempt',
+      'categories',
+      'marksPerQuestion',
+    ])
+  })
+
+  it('returns [] for equal configs and for negative marking changes', () => {
+    const a = valid()
+    const b = valid()
+    b.negativeMarking = { enabled: false, penalty: 2 }
+    b.title = 'Other'
+    expect(lockedFieldChanges(a, b)).toEqual([])
+  })
+
+  it('reports scalar locked fields in LOCKED_FIELDS order', () => {
+    const a = valid()
+    const b = valid()
+    b.marksPerQuestion = 2
+    b.durationSec = 1
+    b.questionsPerAttempt = 9
+    expect(lockedFieldChanges(a, b)).toEqual([
+      'durationSec',
+      'questionsPerAttempt',
+      'marksPerQuestion',
+    ])
+  })
+
+  it('deep-compares categories by id, name and count in order', () => {
+    const a = valid()
+    const same = valid()
+    expect(lockedFieldChanges(a, same)).toEqual([])
+    const renamed = valid()
+    renamed.categories[0]!.name = 'Other'
+    expect(lockedFieldChanges(a, renamed)).toEqual(['categories'])
+    const recount = valid()
+    recount.categories[0]!.count = 3
+    expect(lockedFieldChanges(a, recount)).toEqual(['categories'])
+    const reid = valid()
+    reid.categories[0]!.id = 'zzz'
+    expect(lockedFieldChanges(a, reid)).toEqual(['categories'])
+    const reordered = valid()
+    reordered.categories.reverse()
+    expect(lockedFieldChanges(a, reordered)).toEqual(['categories'])
+    const added = valid()
+    added.categories.push({ id: 'c3', name: 'X', count: 1 })
+    expect(lockedFieldChanges(a, added)).toEqual(['categories'])
+  })
+})
+
+describe('bankWarnings', () => {
+  const cats = [
+    { id: 'c1', name: 'A', count: 5 },
+    { id: 'c2', name: 'B', count: 3 },
+    { id: 'c3', name: 'C', count: 2 },
+  ]
+  it('flags categories whose bank is smaller than count x max attempts', () => {
+    expect(bankWarnings(cats, { c1: 10, c2: 9, c3: 3 }, 3)).toEqual([
+      { categoryId: 'c1', bankSize: 10, needed: 15 },
+      { categoryId: 'c3', bankSize: 3, needed: 6 },
+    ])
+  })
+  it('does not warn when bank equals exactly what is needed', () => {
+    expect(bankWarnings(cats, { c1: 15, c2: 9, c3: 6 }, 3)).toEqual([])
+  })
+  it('treats a missing bank size as 0', () => {
+    expect(bankWarnings(cats, { c1: 5, c2: 3 }, 1)).toEqual([
+      { categoryId: 'c3', bankSize: 0, needed: 2 },
+    ])
+  })
+  it('returns entries in category order', () => {
+    expect(bankWarnings(cats, {}, 1).map((w) => w.categoryId)).toEqual(['c1', 'c2', 'c3'])
+  })
+})
