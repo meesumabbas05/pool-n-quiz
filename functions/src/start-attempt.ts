@@ -1,0 +1,439 @@
+import { randomInt } from 'node:crypto'
+import {
+  FieldValue,
+  Timestamp,
+  type DocumentData,
+  type DocumentSnapshot,
+} from 'firebase-admin/firestore'
+import { onCall, type HttpsError } from 'firebase-functions/v2/https'
+import { assignQuestions, candidateKey, shuffledOrder, type Lang } from '@quiz/shared'
+import {
+  hashToken,
+  makeAttemptId,
+  newAttemptToken,
+  parseAttemptId,
+  tokenMatches,
+} from './lib/attempt-rules.js'
+import { bankCache } from './lib/bank.js'
+import { parseCredentials, parseIdentity, parseSlug, type Identity } from './lib/candidate-input.js'
+import { candidateOptions } from './lib/candidate-options.js'
+import { dataObject, fail, validationFailed } from './lib/errors.js'
+import { expireAttempt, expirePatch, isExpired, tsMs } from './lib/expiry.js'
+import { db } from './lib/firebase.js'
+import { openStateOf } from './lib/open-state.js'
+import {
+  hasLanguage,
+  toQuestionView,
+  type BankQuestion,
+  type QuestionView,
+} from './lib/question-view.js'
+import { quizBySlug, quizNotFound } from './lib/quiz-lookup.js'
+import { limitStart } from './lib/rate-limit.js'
+
+const ALL_LANGS: readonly Lang[] = ['ur', 'en', 'ro']
+const rng = () => randomInt(0, 2 ** 32) / 2 ** 32
+
+/** The question the attempt is on, from the per-instance bank cache; null once all are answered. */
+export async function currentView(
+  quizId: string,
+  a: DocumentData,
+  now: number,
+): Promise<QuestionView | null> {
+  const ids: string[] = Array.isArray(a.questionIds) ? a.questionIds : []
+  const index = typeof a.currentIndex === 'number' ? a.currentIndex : 0
+  const id = ids[index]
+  if (id === undefined) return null
+  const q = await bankCache.lookup(quizId, id, now)
+  if (!q) throw fail('failed-precondition', 'question_unavailable', 'A question is unavailable')
+  const order: number[] = a.optionOrder?.[id] ?? []
+  return toQuestionView(q, a.language as Lang, order)
+}
+
+type TokenOutcome =
+  | { kind: 'ignore' }
+  | { kind: 'resume'; data: DocumentData }
+  | { kind: 'pending' }
+  | { kind: 'approved'; attemptId: string; data: DocumentData }
+
+/** Step 2: what the presented attempt token says. An invalid token is simply ignored. */
+async function checkToken(
+  quizId: string,
+  durationSec: number,
+  cred: { attemptId: string; token: string },
+  now: number,
+): Promise<TokenOutcome> {
+  const parsed = parseAttemptId(cred.attemptId)
+  if (!parsed || parsed.quizId !== quizId) return { kind: 'ignore' }
+  const ref = db().doc(`quizzes/${quizId}/attempts/${cred.attemptId}`)
+  const snap = await ref.get()
+  const a = snap.data()
+  if (!a || !tokenMatches(a.attemptTokenHash, cred.token)) return { kind: 'ignore' }
+  switch (a.status) {
+    case 'in_progress':
+      if (!isExpired(a, now)) return { kind: 'resume', data: a }
+      await expireAttempt(ref, now, durationSec)
+      return { kind: 'ignore' }
+    case 'pending':
+      return { kind: 'pending' }
+    case 'approved':
+      return { kind: 'approved', attemptId: cred.attemptId, data: a }
+    default:
+      return { kind: 'ignore' }
+  }
+}
+
+type TxResult =
+  | { kind: 'error'; error: HttpsError }
+  | { kind: 'pending'; attemptId: string; token: string }
+  | {
+      kind: 'started'
+      attemptId: string
+      token: string
+      deadlineMs: number
+      count: number
+      first: BankQuestion
+      order: number[]
+      lang: Lang
+    }
+
+export const startAttempt = onCall(candidateOptions(), async (request): Promise<unknown> => {
+  const data = dataObject(request)
+  await limitStart(request, Date.now())
+
+  // 1. the quiz
+  const slug = parseSlug(data.slug)
+  if (slug === null) throw quizNotFound()
+  const quiz = await quizBySlug(slug)
+  if (!quiz) throw quizNotFound()
+  const quizId = quiz.quizId
+  const quizData = quiz.data
+  const durationSec = typeof quizData.durationSec === 'number' ? quizData.durationSec : 0
+
+  // 2. a presented token: resume, pending again, or the approved attempt to start
+  let approved: { attemptId: string; data: DocumentData } | null = null
+  const cred = parseCredentials(data)
+  if (cred) {
+    const outcome = await checkToken(quizId, durationSec, cred, Date.now())
+    if (outcome.kind === 'resume') {
+      const a = outcome.data
+      return {
+        status: 'resumed',
+        attemptId: cred.attemptId,
+        attemptToken: cred.token,
+        deadlineAt: tsMs(a.deadlineAt) ?? 0,
+        serverNow: Date.now(),
+        questionCount: Array.isArray(a.questionIds) ? a.questionIds.length : 0,
+        questionIndex: typeof a.currentIndex === 'number' ? a.currentIndex : 0,
+        question: await currentView(quizId, a, Date.now()),
+      }
+    }
+    if (outcome.kind === 'pending') {
+      return { status: 'pending', attemptId: cred.attemptId, attemptToken: cred.token }
+    }
+    if (outcome.kind === 'approved') approved = outcome
+  }
+
+  // 3. open now? (new attempts only; resuming above works on a closed quiz)
+  const open = await openStateOf(quizId, quizData, Date.now())
+  if (!open.open) throw fail('failed-precondition', 'quiz_closed', 'This quiz is closed')
+
+  // 4. language
+  const enabled = ALL_LANGS.filter(
+    (l) => Array.isArray(quizData.languages) && quizData.languages.includes(l),
+  )
+  let lang: Lang | undefined
+  if (approved) {
+    // The approved attempt keeps its own identity; the language is the one asked for now
+    // when it is enabled, else the one it was created with.
+    lang =
+      enabled.find((l) => l === data.language) ?? enabled.find((l) => l === approved.data.language)
+  } else {
+    if (typeof data.language !== 'string') {
+      throw validationFailed([{ field: 'language', code: 'type_invalid' }])
+    }
+    lang = enabled.find((l) => l === data.language)
+  }
+  if (!lang) throw fail('invalid-argument', 'language_not_enabled', 'Language not enabled')
+
+  // 5. identity (an approved attempt already has its own)
+  let identity: Identity | null = null
+  if (!approved) {
+    const rules = (quizData.rules ?? {}) as Record<string, unknown>
+    const parsed = parseIdentity(data, rules.defaultCountryCode)
+    if (!parsed.ok) throw validationFailed(parsed.errors)
+    identity = parsed.value
+  }
+
+  // 6 + 7. one transaction
+  const result = await runStart({
+    quizId,
+    quizData,
+    durationSec,
+    lang,
+    windowId: open.windowId,
+    identity,
+    approved,
+  })
+  if (result.kind === 'error') throw result.error
+  if (result.kind === 'pending') {
+    return { status: 'pending', attemptId: result.attemptId, attemptToken: result.token }
+  }
+  return {
+    status: 'started',
+    attemptId: result.attemptId,
+    attemptToken: result.token,
+    deadlineAt: result.deadlineMs,
+    serverNow: Date.now(),
+    questionCount: result.count,
+    questionIndex: 0,
+    question: toQuestionView(result.first, result.lang, result.order),
+  }
+})
+
+type StartParams = {
+  quizId: string
+  quizData: DocumentData
+  durationSec: number
+  lang: Lang
+  windowId: string | null
+  identity: Identity | null
+  approved: { attemptId: string; data: DocumentData } | null
+}
+
+/**
+ * D3 steps 6-7 as ONE transaction. Everything that decides the outcome is read inside it:
+ * the candidate document, the phone document and every attempt of the identity key (and the
+ * quiz document when it still has to be locked). Both documents are also written on every
+ * path, so two simultaneous starts for one identity (or one phone) conflict on them and
+ * Firestore serialises the two runs: the second sees the first one's attempt and is refused
+ * with attempt_in_progress_elsewhere, and the phone's name count and seen-question counts
+ * are updated one start at a time. Errors raised after a write (a time-out) are returned
+ * rather than thrown so that write is committed.
+ */
+async function runStart(p: StartParams): Promise<TxResult> {
+  const firestore = db()
+  const quizRef = firestore.doc(`quizzes/${p.quizId}`)
+  const attemptsCol = quizRef.collection('attempts')
+  const rules = (p.quizData.rules ?? {}) as Record<string, unknown>
+  const needLock = p.quizData.lockedAt == null
+  let bank: Map<string, BankQuestion> | undefined
+  const getBank = async () => (bank ??= await bankCache.fresh(p.quizId, Date.now()))
+
+  return firestore.runTransaction(async (tx): Promise<TxResult> => {
+    // ---- reads ----
+    let key: string
+    let phoneNorm: string
+    if (p.approved) {
+      const own = await tx.get(attemptsCol.doc(p.approved.attemptId))
+      key = String(own.get('candidateKey') ?? '')
+      phoneNorm = String(own.get('phoneNorm') ?? '')
+    } else {
+      phoneNorm = p.identity!.phoneNorm
+      key = await candidateKey(phoneNorm, p.identity!.nameNorm, p.identity!.fatherNorm)
+    }
+    const candRef = quizRef.collection('candidates').doc(key)
+    const phoneRef = quizRef.collection('phones').doc(phoneNorm)
+    const [candSnap, phoneSnap] = (await tx.getAll(candRef, phoneRef)) as [
+      DocumentSnapshot,
+      DocumentSnapshot,
+    ]
+    const attemptSnaps = await tx.get(attemptsCol.where('candidateKey', '==', key))
+    const lockSnap = needLock ? await tx.get(quizRef) : null
+
+    // ---- decide (step 6) ----
+    const now = Date.now()
+    const docs = attemptSnaps.docs.map((d) => ({ ref: d.ref, id: d.id, data: d.data() }))
+    let finished = 0
+    let expiredWritten = false
+    let inProgress = false
+    const pending: typeof docs = []
+    const approvedDocs: typeof docs = []
+    for (const d of docs) {
+      const status = d.data.status
+      if (status === 'in_progress') {
+        if (isExpired(d.data, now)) {
+          tx.update(d.ref, expirePatch(d.data, p.durationSec))
+          expiredWritten = true
+          finished++
+        } else inProgress = true
+      } else if (status === 'submitted' || status === 'timed_out') finished++
+      else if (status === 'pending') pending.push(d)
+      else if (status === 'approved') approvedDocs.push(d)
+    }
+    // After a write (the time-out above) an error is returned so the write still commits.
+    const refuse = (code: string, message: string): TxResult => {
+      const error = fail('failed-precondition', code, message)
+      if (expiredWritten) return { kind: 'error', error }
+      throw error
+    }
+    if (inProgress) {
+      return refuse('attempt_in_progress_elsewhere', 'An attempt for this candidate is in progress')
+    }
+    if (pending.length > 0)
+      return refuse('pending_approval', 'This attempt is waiting for approval')
+
+    const granted = candSnap.get('extraAttemptsGranted')
+    const extra = typeof granted === 'number' ? granted : 0
+    const toStart = p.approved
+      ? approvedDocs.find((d) => d.id === p.approved!.attemptId)
+      : [...approvedDocs].sort((a, b) => (a.id < b.id ? -1 : 1))[0]
+    if (p.approved && !toStart) {
+      return refuse('already_attempted', 'This attempt can no longer be started')
+    }
+    if (!toStart && finished >= 1 + extra) {
+      return refuse('already_attempted', 'This candidate has already attempted this quiz')
+    }
+
+    const storedKeys = phoneSnap.get('candidateKeys')
+    const known: string[] = Array.isArray(storedKeys) ? storedKeys : []
+    const seen: Record<string, number> = { ...(phoneSnap.get('seenCounts') ?? {}) }
+    const keys = known.includes(key) ? known : [...known, key]
+    const token = newAttemptToken()
+    const tokenHash = hashToken(token)
+
+    const writeCandidate = () => {
+      if (!p.identity) return
+      const i = p.identity
+      tx.set(
+        candRef,
+        {
+          candidateKey: key,
+          phoneNorm,
+          nameNorm: i.nameNorm,
+          fatherNorm: i.fatherNorm,
+          name: i.name,
+          fatherName: i.fatherName,
+          ...(i.backupPhone ? { backupPhone: i.backupPhone } : {}),
+          ...(i.email ? { email: i.email } : {}),
+          ...(candSnap.exists
+            ? {}
+            : { extraAttemptsGranted: 0, createdAt: FieldValue.serverTimestamp() }),
+        },
+        { merge: true },
+      )
+    }
+
+    // ---- phone rule (FR-16, FR-17): a new name on a phone that already has one ----
+    if (!toStart && !known.includes(key) && known.length > 0) {
+      const limit = typeof rules.autoNamesPerPhone === 'number' ? rules.autoNamesPerPhone : 3
+      if (rules.newNameOnSamePhone === 'approval' || known.length >= limit) {
+        const attemptId = makeAttemptId(p.quizId, attemptsCol.doc().id)
+        tx.create(attemptsCol.doc(attemptId), {
+          ...blankAttempt(key, phoneNorm, p.lang, tokenHash, p.durationSec),
+          status: 'pending',
+        })
+        writeCandidate()
+        tx.set(phoneRef, { phoneNorm, candidateKeys: keys, seenCounts: seen })
+        return { kind: 'pending', attemptId, token }
+      }
+    }
+
+    // ---- start (step 7) ----
+    const all = await getBank()
+    const usable = [...all.values()].filter((q) => q.active && hasLanguage(q, p.lang))
+    let assigned: { questionIds: string[]; reusedCategoryIds: string[] }
+    try {
+      assigned = assignQuestions({
+        categories: p.quizData.categories,
+        bank: usable.map((q) => ({ id: q.id, categoryId: q.categoryId, active: q.active })),
+        seenCounts: seen,
+        rng,
+      })
+    } catch (e) {
+      if (e instanceof Error && e.message === 'bank_too_small') {
+        return refuse('bank_too_small', 'Not enough questions in the bank')
+      }
+      throw e
+    }
+    const display = (p.quizData.display ?? {}) as Record<string, unknown>
+    const optionOrder: Record<string, number[]> = {}
+    for (const id of assigned.questionIds) {
+      const n = all.get(id)!.options[p.lang]!.length
+      optionOrder[id] =
+        display.shuffleOptions === true
+          ? shuffledOrder(n, rng)
+          : Array.from({ length: n }, (_, i) => i)
+      seen[id] = (seen[id] ?? 0) + 1
+    }
+    const deadlineMs = now + p.durationSec * 1000
+    const fields = {
+      status: 'in_progress',
+      language: p.lang,
+      windowId: p.windowId,
+      startedAt: Timestamp.fromMillis(now),
+      deadlineAt: Timestamp.fromMillis(deadlineMs),
+      questionIds: assigned.questionIds,
+      optionOrder,
+      currentIndex: 0,
+      answers: {},
+      flags: assigned.reusedCategoryIds.length > 0 ? ['bank_reused'] : [],
+      isRedo: finished >= 1,
+      attemptTokenHash: tokenHash,
+      durationSec: p.durationSec,
+    }
+    let attemptId: string
+    if (toStart) {
+      attemptId = toStart.id
+      tx.update(toStart.ref, fields)
+    } else {
+      attemptId = makeAttemptId(p.quizId, attemptsCol.doc().id)
+      tx.create(attemptsCol.doc(attemptId), {
+        ...blankAttempt(key, phoneNorm, p.lang, tokenHash, p.durationSec),
+        ...fields,
+      })
+    }
+    writeCandidate()
+    tx.set(phoneRef, { phoneNorm, candidateKeys: keys, seenCounts: seen })
+    if (lockSnap && lockSnap.get('lockedAt') == null) {
+      tx.update(quizRef, { lockedAt: FieldValue.serverTimestamp() })
+    }
+    const firstId = assigned.questionIds[0]!
+    return {
+      kind: 'started',
+      attemptId,
+      token,
+      deadlineMs,
+      count: assigned.questionIds.length,
+      first: all.get(firstId)!,
+      order: optionOrder[firstId]!,
+      lang: p.lang,
+    }
+  })
+}
+
+/** An attempt document with every field at its initial value (D3). */
+function blankAttempt(
+  key: string,
+  phoneNorm: string,
+  lang: Lang,
+  tokenHash: string,
+  durationSec: number,
+) {
+  return {
+    candidateKey: key,
+    phoneNorm,
+    windowId: null as string | null,
+    language: lang,
+    status: 'pending',
+    startedAt: null as Timestamp | null,
+    deadlineAt: null as Timestamp | null,
+    submittedAt: null as Timestamp | null,
+    questionIds: [] as string[],
+    optionOrder: {} as Record<string, number[]>,
+    currentIndex: 0,
+    answers: {},
+    correctCount: 0,
+    wrongCount: 0,
+    unansweredCount: 0,
+    timeTakenSec: null as number | null,
+    tabEvents: [],
+    tabSwitchCount: 0,
+    tabAwayMs: 0,
+    isRedo: false,
+    flags: [] as string[],
+    disqualified: null,
+    attemptTokenHash: tokenHash,
+    durationSec,
+    createdAt: FieldValue.serverTimestamp(),
+  }
+}

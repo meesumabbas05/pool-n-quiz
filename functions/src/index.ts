@@ -10,3 +10,5 @@ export { createQuiz, updateQuiz, duplicateQuiz, archiveQuiz } from './quizzes.js
 export { importQuestions, undoImportBatch, saveQuestion, setQuestionActive } from './questions.js'
 export { saveWindow, deleteWindow, setManualState } from './windows.js'
 export { getQuizPublic } from './public.js'
+export { startAttempt } from './start-attempt.js'
+export { expireOverdueAttempts } from './lib/expiry.js'
