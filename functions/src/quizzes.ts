@@ -3,6 +3,7 @@ import { onCall } from 'firebase-functions/v2/https'
 import { lockedFieldChanges, validateQuizConfig, type QuizConfig } from '@quiz/shared'
 import { changedFields, pickConfig } from './lib/config.js'
 import { dataObject, fail, requireAuth, validationFailed } from './lib/errors.js'
+import { finishDuplicate } from './lib/duplicate.js'
 import { db, REGION } from './lib/firebase.js'
 
 const NO_MANUAL_STATE = { state: null, until: null, setAt: null }
@@ -49,7 +50,7 @@ async function reserveAndCreate(
   tx: Transaction,
   uid: string,
   config: QuizConfig,
-  action: string,
+  action: string | null,
   auditAfter: unknown,
 ): Promise<string> {
   const firestore = db()
@@ -67,7 +68,9 @@ async function reserveAndCreate(
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   })
-  audit(tx, { quizId: quizRef.id, actorUid: uid, action, before: null, after: auditAfter })
+  if (action) {
+    audit(tx, { quizId: quizRef.id, actorUid: uid, action, before: null, after: auditAfter })
+  }
   return quizRef.id
 }
 
@@ -118,30 +121,24 @@ export const duplicateQuiz = onCall({ region: REGION }, async (request) => {
   const quizId = requireQuizId(data)
   const firestore = db()
 
-  const newId = await firestore.runTransaction(async (tx) => {
+  const created = await firestore.runTransaction(async (tx) => {
     const { data: stored } = await ownedQuiz(tx, quizId, uid)
     const source = pickConfig(stored)
     const title = typeof data.title === 'string' ? data.title : `${source.title} (copy)`
     const config = validated({ ...source, slug: data.slug as string, title })
-    return reserveAndCreate(tx, uid, config, 'quiz_duplicated', { fromQuizId: quizId })
+    return { slug: config.slug, id: await reserveAndCreate(tx, uid, config, null, null) }
   })
 
-  // Questions can exceed one transaction's limits, so they are copied afterwards.
-  // If the copy fails, remove the half-made quiz so the slug is free again.
-  try {
-    const questions = await firestore.collection(`quizzes/${quizId}/questions`).get()
-    const writer = firestore.bulkWriter()
-    for (const q of questions.docs) {
-      void writer.create(firestore.doc(`quizzes/${newId}/questions/${q.id}`), q.data())
-    }
-    await writer.close()
-  } catch (err) {
-    const slug = (await firestore.doc(`quizzes/${newId}`).get()).get('slug') as string
-    await firestore.recursiveDelete(firestore.doc(`quizzes/${newId}`))
-    await firestore.doc(`slugs/${slug}`).delete()
-    throw err
-  }
-  return { quizId: newId }
+  // Questions can exceed one transaction's limits, so they are copied afterwards; the
+  // audit entry is written only once the copy succeeded (see finishDuplicate).
+  await finishDuplicate({
+    firestore,
+    fromQuizId: quizId,
+    newQuizId: created.id,
+    slug: created.slug,
+    uid,
+  })
+  return { quizId: created.id }
 })
 
 export const archiveQuiz = onCall({ region: REGION }, async (request) => {
