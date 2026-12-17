@@ -64,4 +64,5 @@ export const FIELD_LABELS: Record<string, string> = {
   questionsPerAttempt: 'Questions per candidate',
   categories: 'Categories',
   marksPerQuestion: 'Marks per question',
+  'rules.defaultCountryCode': 'Default country code',
 }

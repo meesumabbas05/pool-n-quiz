@@ -120,8 +120,8 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
     <form onSubmit={submit} noValidate>
       {frozen && (
         <p class="note">
-          Duration, question counts, categories and marks are locked because attempts have started.
-          Negative marking can still change.
+          Duration, question counts, categories, marks and the default country code are locked
+          because attempts have started. Negative marking can still change.
         </p>
       )}
 
@@ -283,6 +283,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
           'Default country code',
           <input
             value={config.rules.defaultCountryCode}
+            readOnly={frozen}
             onInput={(e) =>
               patch({ rules: { ...config.rules, defaultCountryCode: e.currentTarget.value } })
             }

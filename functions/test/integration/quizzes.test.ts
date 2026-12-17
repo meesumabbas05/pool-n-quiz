@@ -199,6 +199,23 @@ describe('updateQuiz (B2)', () => {
     expect((await db().doc('slugs/other-slug').get()).exists).toBe(false)
   })
 
+  it('rejects a default country code change on a locked quiz, allows it before locking', async () => {
+    const u = await createUser()
+    const { config, quizId } = await create(u.token)
+    const next = { ...config, rules: { ...config.rules, defaultCountryCode: '1' } }
+    expect((await call('updateQuiz', { quizId, config: next }, u.token)).result).toEqual({
+      ok: true,
+    })
+    await db().doc(`quizzes/${quizId}`).update({ lockedAt: new Date() })
+    const r = await call('updateQuiz', { quizId, config }, u.token)
+    expect(r.error?.status).toBe('FAILED_PRECONDITION')
+    expect(r.error?.details).toEqual({
+      code: 'locked_fields',
+      fields: ['rules.defaultCountryCode'],
+    })
+    expect((await db().doc(`quizzes/${quizId}`).get()).data()!.rules.defaultCountryCode).toBe('1')
+  })
+
   it('freezes locked fields once lockedAt is set but still allows negative marking', async () => {
     const u = await createUser()
     const { config, quizId } = await create(u.token)

@@ -122,11 +122,17 @@ describe('QuizForm locked quizzes', () => {
     for (const label of ['Duration (minutes)', 'Questions per candidate', 'Marks per question']) {
       expect((screen.getByLabelText(label) as HTMLInputElement).readOnly).toBe(true)
     }
+    expect((screen.getByLabelText('Default country code') as HTMLInputElement).readOnly).toBe(true)
     expect((screen.getByLabelText('Count for category 1') as HTMLInputElement).readOnly).toBe(true)
     expect((screen.getByLabelText('Name for category 1') as HTMLInputElement).readOnly).toBe(true)
     expect(screen.queryByRole('button', { name: /add category/i })).toBeNull()
     expect((screen.getByLabelText('Negative marking') as HTMLInputElement).disabled).toBe(false)
     expect((screen.getByLabelText('Title') as HTMLInputElement).readOnly).toBe(false)
+  })
+
+  it('keeps the country code editable while unlocked', () => {
+    render(<QuizForm mode="edit" initial={filled()} locked={false} onSave={vi.fn()} />)
+    expect((screen.getByLabelText('Default country code') as HTMLInputElement).readOnly).toBe(false)
   })
 
   it('keeps the slug read-only when editing', () => {
