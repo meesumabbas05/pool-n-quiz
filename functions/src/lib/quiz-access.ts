@@ -20,3 +20,16 @@ export async function ownedQuiz(tx: Transaction, quizId: string, uid: string) {
   if (data.ownerUid !== uid) throw fail('permission-denied', 'not_owner', 'Not the quiz owner')
   return { ref, data }
 }
+
+/**
+ * Loads a quiz outside a transaction (for functions that do their own batched writes);
+ * quiz_not_found / not_owner unless `uid` owns it.
+ */
+export async function loadOwnedQuiz(quizId: string, uid: string) {
+  const ref = db().doc(`quizzes/${quizId}`)
+  const snap = await ref.get()
+  if (!snap.exists) throw fail('not-found', 'quiz_not_found', 'Quiz not found')
+  const data = snap.data() as DocumentData
+  if (data.ownerUid !== uid) throw fail('permission-denied', 'not_owner', 'Not the quiz owner')
+  return { ref, data }
+}

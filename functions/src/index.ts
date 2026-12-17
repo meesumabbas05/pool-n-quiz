@@ -7,3 +7,4 @@ export const health = onRequest((_req, res) => {
 
 export { ensureAdmin } from './admin.js'
 export { createQuiz, updateQuiz, duplicateQuiz, archiveQuiz } from './quizzes.js'
+export { importQuestions, undoImportBatch, saveQuestion, setQuestionActive } from './questions.js'
