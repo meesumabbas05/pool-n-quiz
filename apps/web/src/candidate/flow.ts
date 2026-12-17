@@ -507,6 +507,8 @@ export function createFlow(deps: FlowDeps): Flow {
     clearTimeout(deadlineTimer)
     const c = creds
     set({ submitting: true, saveError: null })
+    // away when the attempt ends: close the open leave now so it is recorded (E7.9)
+    tracker?.back()
     // a save that is in flight or retrying finishes first (never concurrently with the submit)
     await savePromise?.catch(() => {})
     if (disposed || creds !== c || (state.screen as Screen) === 'done') return

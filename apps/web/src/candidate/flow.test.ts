@@ -568,6 +568,27 @@ describe('server timer (FR-30)', () => {
   })
 })
 
+describe('a leave still open when the attempt ends (E7.9)', () => {
+  it('is closed at the deadline and sent before submitAttempt', async () => {
+    const order: unknown[] = []
+    const logTabEvent = vi.fn(async (r: { leftAt: number; returnedAt: number }) => {
+      order.push(['tab', r.leftAt, r.returnedAt])
+      return { tabSwitchCount: 1, autoSubmitted: false }
+    })
+    const submitAttempt = vi.fn(async () => {
+      order.push('submit')
+      return { status: 'submitted' as const }
+    })
+    const { flow } = await atQuestion({ logTabEvent, submitAttempt })
+    await vi.advanceTimersByTimeAsync(599_999)
+    flow.tabLeave()
+    await vi.advanceTimersByTimeAsync(1) // the deadline timer fires while the candidate is away
+    await vi.advanceTimersByTimeAsync(5)
+    expect(order).toEqual([['tab', NOW + 599_999, NOW + 600_000], 'submit'])
+    expect(flow.state().screen).toBe('done')
+  })
+})
+
 describe('deadline re-checks (E7.4)', () => {
   it('submits when the page comes back after the deadline, even though the timer never fired', async () => {
     const { flow, api } = await atQuestion()
