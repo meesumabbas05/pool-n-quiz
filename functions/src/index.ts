@@ -16,3 +16,4 @@ export { getCurrentQuestion, saveAnswer, submitAttempt, logTabEvent } from './at
 export { expireAttempts } from './schedule.js'
 export { gradeQuiz } from './grading.js'
 export { decidePending, grantExtraAttempt, voidAttempt, setDisqualified } from './control.js'
+export { dailyFirestoreExport } from './backup.js'

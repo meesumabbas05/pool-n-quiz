@@ -23,5 +23,19 @@ describe('deployable bundle', () => {
     expect(specs).not.toContain('workspace:')
     expect(specs).not.toContain('@quiz/')
     expect(pkg.dependencies).toHaveProperty('firebase-functions')
+    // G4: the export function is in the bundle and its client is a declared runtime dependency
+    expect(bundle).toContain('dailyFirestoreExport')
+    expect(bundle).toMatch(/from\s+["']@google-cloud\/firestore["']/)
+    // ...and Node ESM can really resolve the client the bundle imports (named `v1` is not exported)
+    execFileSync(
+      'node',
+      [
+        '--input-type=module',
+        '-e',
+        "import f from '@google-cloud/firestore'; if (typeof f.v1.FirestoreAdminClient !== 'function') process.exit(1)",
+      ],
+      { cwd: root },
+    )
+    expect(pkg.dependencies).toHaveProperty('@google-cloud/firestore')
   }, 30000)
 })
