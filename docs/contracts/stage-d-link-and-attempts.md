@@ -81,3 +81,8 @@ All take `{ attemptId, attemptToken }`; wrong token or unknown attempt → `perm
 
 ## D9. Amendment (Stage E review)
 - `getCurrentQuestion` for a `void` attempt also returns `rejectedPending: boolean` (true when the attempt was a pending one the admin rejected). It is the candidate's own attempt status, so nothing is leaked. Other statuses are unchanged.
+
+## D10. English-only names (binding; PLAN Decision 9)
+- `@quiz/shared` exports `isEnglishName(input: string): boolean`: true when the trimmed input contains at least one ASCII letter and only the characters `A–Z a–z`, space, `.`, `'` and `-`. Anything else (Urdu or Arabic script, digits, accented letters, emoji, other punctuation) → false.
+- `startAttempt`: after the existing checks, a non-empty `name` that fails `isEnglishName` → `validation_failed` with `{ field: 'name', code: 'name_not_english' }`; the same for `fatherName` with `father_name_not_english`. `name_required` / `father_name_required` still win for empty input. Nothing is written when this fails.
+- The candidate page checks the same rule before calling `startAttempt` and shows a message in the chosen language that says to type the name in English letters (both fields). The name inputs are `dir="ltr"` and `lang="en"`. A `name_not_english` / `father_name_not_english` from the server shows the same message.
