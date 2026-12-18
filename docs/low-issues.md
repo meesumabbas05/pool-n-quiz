@@ -3,10 +3,7 @@
 Every IMPORTANT review finding was fixed and re-reviewed during the build. What is left here is low priority. Nothing below blocks phase 1.
 
 ## Decisions for you
-1. **Zero-width non-joiner (R-C-L10).** Question import strips U+200C. Keep it, since it can matter in Urdu spelling?
-2. **Void + extra attempt (R-F-L2).** Voiding already frees the candidate, so "void + grant one more" gives two retries. Keep it, or make void alone not free them?
-3. **isRedo after a rejected pending name (R-D-L15).** It currently marks their first real quiz as a redo. Should it?
-4. **Urdu and Roman Urdu screen text (Stage E).** It was drafted by the builder and needs a native speaker's read.
+1. **Urdu and Roman Urdu screen text (Stage E).** It was drafted by the builder and needs a native speaker's read.
 
 ## Worth doing before 12 Rajab (my recommendation)
 - **Start limit (R-D-L5, R-D-L13).** It is 300 starts a minute per IP, with an effective cap of about 270. A 1,000-candidate burst over one venue Wi-Fi IP needs `START_RATE_LIMIT_PER_MIN` raised for the event (runbook §9).
@@ -63,7 +60,7 @@ Format: stage · file:line · issue · reviewer suggestion
 - R-C-L7 · buildImport · blank separator rows shift reported row numbers away from Excel's.
 - R-C-L8 · problemRowsCsv · cells starting with = + - @ are written as-is (formula injection; admin's own data, low risk).
 - R-C-L9 · saveQuestion · "Add question" with an existing id silently overwrites; server accepts questionId ≠ externalId from hand-crafted calls.
-- R-C-L10 · autoMapColumns/buildImport · "Question Urdu Roman" maps to ur; text-format answer `yes` with options Yes/yes picks the first; cleaning strips ZWNJ (U+200C), which can matter in Urdu — contract decision for the owner.
+- R-C-L10 · **ZWNJ part decided: keep joiners in question text (Stage C §C4)** · autoMapColumns/buildImport · "Question Urdu Roman" maps to ur; text-format answer `yes` with options Yes/yes picks the first; cleaning strips ZWNJ (U+200C), which can matter in Urdu — contract decision for the owner.
 - R-C-L11 · ImportWizard · Urdu shown right-to-left only in the preview step (add dir="auto" elsewhere).
 - R-C-L12 · ImportWizard · download URL revoked immediately (may cancel in Safari/Firefox); hidden update/skip choice if loading existing ids fails; >2000-row files appear as several same-named batches each needing Undo.
 - R-C-L13 · undoImportBatch · concurrent undos both run and both audit (idempotent writes, no data loss).
@@ -86,7 +83,7 @@ Format: stage · file:line · issue · reviewer suggestion
 - R-D-L12 · rate-limit.ts · a real Firestore failure on the start path is reported to candidates as rate_limited; log the original error before mapping it.
 - R-D-L13 · rate-limit.ts · random shard choice refuses ~7% of requests at exactly the limit (effective cap ≈ 270/min at 300); try a second shard before refusing, or add headroom.
 - R-D-L14 · start-attempt.ts · while the bank is genuinely too small, every start reloads the whole bank (bounded only by the start limit); throttle the invalidation to once every few seconds.
-- R-D-L15 · start-attempt.ts · (owner decision) a candidate rejected at pending approval and then granted an extra attempt is marked isRedo: true on what is really their first quiz. Also order timed-out attempts by deadlineAt rather than createdAt.
+- R-D-L15 · **decided: not a redo (Stage D §D11)** · start-attempt.ts · (owner decision) a candidate rejected at pending approval and then granted an extra attempt is marked isRedo: true on what is really their first quiz. Also order timed-out attempts by deadlineAt rather than createdAt.
 
 ## Stage E
 - R-E-L4 · QuizView · loading / not found / network error before a language is chosen show English only; use the stored language or show Urdu and English together.
@@ -97,7 +94,7 @@ Format: stage · file:line · issue · reviewer suggestion
 - Owner check · Urdu and Roman Urdu UI strings were drafted by the builder; need a native speaker's review.
 
 ## Stage F
-- R-F-L2 · contract wording · voiding an attempt already frees the candidate, so "void + grant one more" (Decision 1) gives two retries; voiding a submitted attempt gives a free retry and brings back their previous attempt as the counting one. The admin UI explains this; owner may want to tighten the rule.
+- R-F-L2 · **decided: void uses up the attempt (Stage F §F6)** · contract wording · voiding an attempt already frees the candidate, so "void + grant one more" (Decision 1) gives two retries; voiding a submitted attempt gives a free retry and brings back their previous attempt as the counting one. The admin UI explains this; owner may want to tighten the rule.
 - R-F-L3 · grading.ts · two gradeQuiz runs at the same time: last writer wins (stale until the next run; the page re-grades on open).
 - R-F-L6 · CSV export · the formula-guard apostrophe stays visible in Excel; Excel shows long phone numbers in scientific notation (cosmetic).
 - R-F-L7 · results.ts filterResults · a row that is both ungraded and disqualified with no reason is placed in the disqualified block but the filter treats it as not disqualified; unreachable through the app (setDisqualified requires a reason).

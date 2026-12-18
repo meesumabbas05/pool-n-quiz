@@ -101,3 +101,10 @@ Data: questions are stored at `quizzes/{quizId}/questions/{questionId}` with `{ 
 - Question bank page `/admin/quizzes/:quizId/questions`: list by category, add/edit a single question, deactivate/activate, list of import batches with Undo.
 - Bank-size panel (FR-3): per category, active bank size vs `count × autoNamesPerPhone`, warning badge via `bankWarnings`.
 - Mapping presets are phase 2: not in this stage.
+
+## C4. Keep Urdu joiners in question text (binding; owner, 2026-12-18; amends the cleaning rule in C1)
+- In **question text and option text** (every language), cleaning keeps U+200C (zero-width non-joiner) and U+200D (zero-width joiner) exactly as typed. They decide how Urdu letters join (e.g. خوش‌قسمت vs خوشقسمت).
+- Every other column (id, category, answer, type, notes and any mapped non-text field) is still cleaned with the full rule, joiners included, so ids and answer letters stay plain.
+- U+200B, U+FEFF, U+2060, U+200E and U+200F are still removed everywhere.
+- A text cell that holds nothing but joiners and spaces counts as empty (`missing_question_text` / missing option as today).
+- The same applies to questions added or edited by hand (`saveQuestion`), and nothing between import, storage and the candidate page strips the joiners.
