@@ -10,7 +10,26 @@ Files:
 - `load/seed.mjs`: creates an admin, a quiz (2 categories, English), imports a bank and opens the
   quiz, using the Admin SDK and the real callables. The **last stdout line** is
   `{"slug":"...","quizId":"..."}`; progress goes to stderr.
+- `load/cleanup.mjs <quizId> [--project <id>]`: removes what the seed made (see Cleanup below).
 - `load/k6/attempt.js`: the test.
+
+## Cleanup
+
+`seed.mjs` creates a throwaway admin (`load-admin-<ts>@example.com`) plus a quiz. Remove them with
+the `quizId` the seed printed:
+
+```sh
+# emulators (same env vars as the seed)
+node load/cleanup.mjs <quizId>
+# a real project: user credentials AND a quota project
+GOOGLE_CLOUD_QUOTA_PROJECT=<project-id> node load/cleanup.mjs <quizId> --project <project-id>
+```
+
+It refuses unless the quiz's slug starts with `load-`. It recursively deletes `quizzes/{quizId}`,
+`slugs/{slug}` and the quiz's `auditLog` entries, then deletes the owner's `admins/{uid}` document
+and Auth user unless they own another quiz. A real project needs
+`gcloud auth application-default login` and `GOOGLE_CLOUD_QUOTA_PROJECT=<project-id>`, because user
+credentials otherwise bill and authorise against gcloud's own project.
 
 ## Smoke run on the emulators (50 candidates)
 
@@ -58,8 +77,7 @@ default start limit (300 per minute per IP), so nothing needs raising for the sm
    k6 run -e BASE_URL=https://asia-south1-<staging-project-id>.cloudfunctions.net \
           -e SLUG=<slug> -e VUS=1000 -e RAMP_SEC=60 load/k6/attempt.js
    ```
-4. Afterwards: delete the load-test quiz in the admin screen (or leave it; it is its own quiz) and
-   put `CANDIDATE_MIN_INSTANCES` and `START_RATE_LIMIT_PER_MIN` back.
+4. Afterwards: run `load/cleanup.mjs` (above) and put `CANDIDATE_MIN_INSTANCES` and `START_RATE_LIMIT_PER_MIN` back.
 
 Run k6 from a machine with a good connection (not the phone hotspot you will use on the day); the
 numbers measure the backend plus the path from that machine.
