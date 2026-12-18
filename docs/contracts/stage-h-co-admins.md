@@ -87,3 +87,20 @@ Firebase does not verify emails at sign-up, so an account that already exists fo
 - **`addQuizAdmin` return value.** It returns `verified`. When `created` is true **or** `verified` is false, the client sends `sendPasswordResetEmail` and shows the "We emailed them a link to set their password…" message. The "existing password" message is used only when `verified` is true.
 - **Racing adds of a new email.** When two adds race and `createUser` fails with `auth/email-already-exists`, the function looks the user up again instead of failing. If the add is then refused inside the transaction, an account this call created is deleted.
 - **Admins card status.** Co-admins whose account is not yet verified are shown with "Waiting for them to set their password" and a "Send the link again" button (owner only). The client may learn this status from `coAdmins[uid].verified`. That field is written by `addQuizAdmin` and refreshed by `ensureAdmin`, which on each sign-in sets `verified: true` in every quiz where the caller is a co-admin and their token is verified. The field is display-only: access still comes only from the token.
+
+## H7. The invited email, not just any verified email (re-review H-A, 2026-12-18)
+Section H6 alone can be bypassed. A squatter who holds the unverified account can change its email to an inbox they own and verify that. H7 closes this.
+- **Take the account back on invite.** When `addQuizAdmin` finds an **existing account with `emailVerified: false`**, it first sets a new random password (at least 32 random bytes) on it and revokes its refresh tokens (`revokeRefreshTokens`). Only then does it add the uid. The result is unchanged: `created: false, verified: false`, and the client sends the set-password link. The squatter is locked out, and only the inbox owner can get back in.
+- **Effect on real admins.** This also forces a password reset on a real admin who self-registered and never verified. The link goes to their own inbox. The runbook says so.
+- **Callable access.** The co-admin branch also requires the token's `email`, lower-cased, to equal `coAdmins[uid].email`. A different email gets `not_owner`.
+- **Rules.**
+  - Every read under a quiz (subcollections, and single-document gets of the quiz) also requires `request.auth.token.email == quiz.coAdmins[uid].email` for the co-admin branch.
+  - The `adminUids array-contains` list query on `quizzes` keeps only the `adminUids` + `email_verified` check, because the rule for a list query cannot reference per-document map entries. The account takeover above is what protects it.
+- **Cleanup of an account the call created.** It is deleted only if no quiz lists it in `adminUids` and `admins/{uid}` was not created by another call. Otherwise it is left alone, since it is harmless with no password and no verified email.
+- **`ensureAdmin`.**
+  - Its `coAdmins[uid].verified` refresh runs per quiz inside a transaction that re-checks the uid is still in `adminUids`.
+  - The web app also calls `ensureAdmin` once when a session is restored, not only after the sign-in form.
+- **Web.**
+  - After sign-in, call `user.reload()` and `getIdToken(true)`.
+  - `AdminApp` listens with `onIdTokenChanged`, so `emailVerified` is re-read.
+  - When the account is not verified, the dashboard shows: "Added to someone's quiz? Set your password with the link we emailed you, then sign in again."
