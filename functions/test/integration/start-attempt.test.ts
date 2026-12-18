@@ -535,7 +535,8 @@ describe('startAttempt: second attempts (step 6)', () => {
 })
 
 describe('startAttempt: rejected pending attempts count (D3 step 6)', () => {
-  const rejected = { status: 'void', rejectedPending: true }
+  // a real rejected pending attempt never started (startedAt stays null)
+  const rejected = { status: 'void', rejectedPending: true, startedAt: null }
   const at = (ms: number) => Timestamp.fromMillis(ms)
 
   it('a rejected pending attempt blocks the identity with pending_rejected, even with its old token', async () => {
@@ -561,7 +562,7 @@ describe('startAttempt: rejected pending attempts count (D3 step 6)', () => {
     expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'attempt_voided' })
   })
 
-  it('an extra attempt lets a rejected candidate start, marked as a redo', async () => {
+  it('an extra attempt lets a rejected candidate start; it never started, so not a redo (D11.3)', async () => {
     const q = await seedQuiz({ fiqh: 12, seerah: 4 })
     const id = identity()
     const s1 = await start(q.slug, id)
@@ -569,7 +570,22 @@ describe('startAttempt: rejected pending attempts count (D3 step 6)', () => {
     const key = await keyOf(id)
     await db().doc(`quizzes/${q.quizId}/candidates/${key}`).update({ extraAttemptsGranted: 1 })
     const s2 = await start(q.slug, id)
-    expect((await attemptDoc(q.quizId, s2.attemptId))!.isRedo).toBe(true)
+    expect((await attemptDoc(q.quizId, s2.attemptId))!.isRedo).toBe(false)
+  })
+
+  it('rejected, granted, started gives isRedo false; then voided, granted, started gives true', async () => {
+    const q = await seedQuiz({ fiqh: 12, seerah: 4 })
+    const id = identity()
+    const s1 = await start(q.slug, id)
+    await setStatus(q.quizId, s1.attemptId, rejected)
+    const ref = db().doc(`quizzes/${q.quizId}/candidates/${await keyOf(id)}`)
+    await ref.update({ extraAttemptsGranted: 1 })
+    const s2 = await start(q.slug, id)
+    expect((await attemptDoc(q.quizId, s2.attemptId))!.isRedo).toBe(false)
+    await setStatus(q.quizId, s2.attemptId, { status: 'void' })
+    await ref.update({ extraAttemptsGranted: 2 })
+    const s3 = await start(q.slug, id)
+    expect((await attemptDoc(q.quizId, s3.attemptId))!.isRedo).toBe(true)
   })
 
   it('reports the most recent used attempt: rejected last -> pending_rejected, else already_attempted', async () => {

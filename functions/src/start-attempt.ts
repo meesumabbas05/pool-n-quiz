@@ -320,6 +320,8 @@ async function runStartOnce(
         lastUsed = { at, id: d.id, kind }
       }
     }
+    // D11.3: a redo needs an earlier attempt that actually started.
+    const hasStarted = docs.some((d) => tsMs(d.data.startedAt) != null)
     let expiredWritten = false
     let inProgress = false
     const pending: typeof docs = []
@@ -454,7 +456,7 @@ async function runStartOnce(
       currentIndex: 0,
       answers: {},
       flags: assigned.reusedCategoryIds.length > 0 ? ['bank_reused'] : [],
-      isRedo: finished >= 1,
+      isRedo: hasStarted,
       attemptTokenHash: tokenHash,
       durationSec: p.durationSec,
     }
