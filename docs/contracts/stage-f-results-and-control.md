@@ -69,3 +69,8 @@ UTF-8 with BOM (so Excel opens Urdu correctly), CRLF, RFC 4180 quoting; header =
 1. `voidAttempt` on a `pending` attempt → `failed-precondition` / `not_voidable` (use `decidePending`). Voiding it would otherwise make the new name known to the phone and let it start without approval (FR-17, Decision 5).
 2. Ungraded attempts: the `buildResultRows` attempt input carries `gradedAt` (null when not graded yet). A counting attempt with `gradedAt === null` gives a row with `rank: null`, flag `'not_graded'`, placed after the ranked rows (before disqualified ones), and it never displaces ranking of other candidates. The results page re-runs `gradeQuiz` before every CSV export and offers a "Re-grade" action; it shows a notice when any row is `not_graded`.
 3. `groupByPhone` ignores rows with an empty `phoneNorm`.
+
+## F6. Void semantics (binding; owner, 2026-12-18; supersedes the last sentence of `voidAttempt` in F2)
+- A void attempt is left out of results, ranks, the shortlist and exports. It **uses up** the attempt (Stage D §D11): voiding alone never lets the candidate start again. "Void + grant extra attempt" gives exactly **one** more attempt.
+- When a voided attempt was the candidate's counting attempt, their latest other finished, non-void attempt (if any) counts instead (FR-22, unchanged).
+- The results page's help text and the void / void + extra attempt confirmations say exactly this. The "two retries" wording is removed.
