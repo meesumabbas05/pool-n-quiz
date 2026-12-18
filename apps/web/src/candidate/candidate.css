@@ -1,17 +1,12 @@
-/* Candidate page: mobile first (320 px and up), logical properties so rtl just works. */
+/* Candidate page (theme: docs/design/theme.md). Mobile first, logical properties so rtl just works. */
 .cq {
   box-sizing: border-box;
-  max-width: 36rem;
-  margin: 0 auto;
-  padding: 1rem;
   min-height: 100vh;
-  font:
-    16px/1.5 system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  color: #1b1f23;
+  font: 16px/1.5 var(--font-ui);
+  color: var(--ink);
+  background-color: var(--ivory);
+  background-image: var(--pattern);
+  background-size: 18px 18px;
   overflow-wrap: anywhere;
 }
 .cq *,
@@ -21,98 +16,289 @@
 }
 .cq[lang='ur'],
 .cq .ur {
-  font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Noto Naskh Arabic', serif;
-  line-height: 2.4;
-  font-size: 1.12em;
+  font-family: var(--font-ur);
+  line-height: 2.3;
+  font-size: 1.1em;
+}
+.cq :focus-visible {
+  outline: 3px solid var(--teal-500);
+  outline-offset: 2px;
 }
 .cq h1 {
-  font-size: 1.4rem;
-  margin: 0.5rem 0 1rem;
-  line-height: 1.5;
+  font-size: 1.35rem;
+  margin: 0.25rem 0 0.75rem;
+  line-height: 1.4;
+  color: var(--teal-800);
 }
 .cq[lang='ur'] h1,
 .cq .ur h1 {
-  line-height: 2.2;
+  line-height: 2.1;
 }
 .cq p {
   margin: 0.5rem 0 1rem;
 }
+.cq button {
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Hero: radial teal gradient, centred logo, ivory sheet rounding over the bottom edge. */
+.cq-hero {
+  position: relative;
+  text-align: center;
+  color: #fff;
+  padding: 1.5rem 1.5rem 3rem;
+  background: radial-gradient(
+    120% 90% at 50% 0%,
+    var(--teal-500) 0%,
+    var(--teal-700) 45%,
+    var(--teal-900) 100%
+  );
+}
+.cq-hero::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 1.75rem;
+  background: var(--ivory);
+  border-radius: 1.75rem 1.75rem 0 0;
+}
+.cq-hero img {
+  display: block;
+  margin: 0 auto;
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 6px 16px #0006);
+}
+.cq .cq-hero h1 {
+  color: #fff;
+  margin: 0.6rem 0 0;
+  font-size: 1.45rem;
+  letter-spacing: 0.3px;
+}
+.cq-hero .sub {
+  margin: 0.15rem 0 0;
+  color: var(--gold-300);
+}
+
+/* Quiz bar: teal gradient, small logo, title, timer pill; gold progress bar below. */
+.cq-top {
+  background: linear-gradient(90deg, var(--teal-900), var(--teal-700));
+  color: #fff;
+}
+.cq-top-in {
+  max-width: 36rem;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 1rem;
+}
+.cq-top img {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.cq-top .t {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.cq-progress {
+  height: 6px;
+  background: #ffffff22;
+}
+.cq-progress i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold-500), var(--gold-300));
+  transition: width 0.3s ease;
+}
+.cq-in {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 1rem 1rem 2rem;
+}
+.cq-card {
+  background: #fff;
+  border-radius: 18px;
+  padding: 1.1rem 1.25rem;
+  margin: 0 0 1rem;
+  border: 1px solid #ecc97c66;
+  box-shadow:
+    0 2px 0 var(--gold-300),
+    0 8px 24px #0b2a2a14;
+}
+.cq-card > :first-child {
+  margin-top: 0;
+}
+.cq-card > :last-child {
+  margin-bottom: 0;
+}
+.cq-hero + .cq-in {
+  padding-top: 0;
+}
+
+/* Question and timer. */
 .cq-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 1rem;
-  font-weight: 600;
+  margin: 0.5rem 0 0.75rem;
+}
+.cq-bar .cq-count {
+  color: var(--gold-700);
+  font-weight: 700;
+  font-size: 0.9rem;
+  letter-spacing: 1px;
+}
+.cq-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 .cq-time {
   font-variant-numeric: tabular-nums;
   direction: ltr;
+  font-weight: 700;
+  font-size: 1rem;
+  padding: 0.15rem 0.7rem;
+  border-radius: 999px;
+  background: var(--teal-900);
+  color: var(--gold-300);
+  border: 1px solid var(--gold-300);
 }
 .cq-time.low {
-  color: #b00020;
+  background: var(--danger);
+  color: #fff;
+  border-color: var(--danger);
 }
 .cq-qtext {
   font-size: 1.15rem;
-  margin: 0.5rem 0 1rem;
+  font-weight: 600;
+  margin: 0 0 1rem;
+}
+.cq[lang='ur'] .cq-qtext {
+  font-weight: 400;
 }
 .cq-img {
   max-width: 100%;
   height: auto;
   display: block;
   margin: 0 0 1rem;
+  border-radius: 12px;
 }
 .cq-opts {
   display: grid;
-  gap: 0.6rem;
-  margin: 0 0 1rem;
+  gap: 0.65rem;
+  margin: 0 0 1.25rem;
   padding: 0;
   list-style: none;
+  counter-reset: opt;
 }
-.cq button {
-  font: inherit;
-  cursor: pointer;
+@counter-style ur-letters {
+  system: fixed;
+  symbols: 'ا' 'ب' 'ج' 'د' 'ہ' 'و' 'ز' 'ح';
+  fallback: decimal;
 }
 .cq-opt {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   width: 100%;
-  min-height: 48px;
-  padding: 0.6rem 0.9rem;
+  min-height: 56px;
+  padding: 0.55rem 0.9rem;
   text-align: start;
   background: #fff;
   color: inherit;
-  border: 2px solid #9aa4b0;
-  border-radius: 0.6rem;
+  font-weight: 500;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.cq-opt::before {
+  counter-increment: opt;
+  content: counter(opt, upper-alpha);
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--teal-50);
+  color: var(--teal-700);
+  font: 700 0.9rem/1 var(--font-ui);
+}
+.cq[lang='ur'] .cq-opt::before {
+  content: counter(opt, ur-letters);
+  font-family: var(--font-ur);
+  padding-top: 0.25rem;
+}
+.cq-opt:hover:not(:disabled) {
+  border-color: var(--teal-500);
 }
 .cq-opt[aria-checked='true'] {
-  border-color: #0b5bd3;
-  background: #e8f0fe;
+  border-color: var(--teal-500);
+  background: var(--teal-50);
+  box-shadow: 0 0 0 3px #2e8a7222;
+}
+.cq-opt[aria-checked='true']::before {
+  background: var(--teal-700);
+  color: var(--gold-300);
 }
 .cq-opt:disabled {
   opacity: 0.7;
+  cursor: default;
 }
+.cq[lang='ur'] .cq-opt {
+  line-height: 2;
+}
+
+/* Buttons: gold primary, white secondary with teal border. */
 .cq-btn {
+  display: block;
   width: 100%;
-  min-height: 48px;
-  padding: 0.6rem 1rem;
+  min-height: 52px;
+  padding: 0.7rem 1rem;
   border: 0;
-  border-radius: 0.6rem;
-  background: #0b5bd3;
-  color: #fff;
-  font-weight: 600;
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--gold-300), var(--gold-500));
+  color: var(--teal-900);
+  font-weight: 700;
+  box-shadow:
+    0 4px 0 var(--gold-600),
+    0 8px 18px #b8873a44;
+  margin-bottom: 6px;
+}
+.cq-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--gold-600);
 }
 .cq-btn:disabled {
-  background: #8da4c9;
+  opacity: 0.6;
   cursor: default;
 }
 .cq-btn.alt {
   background: #fff;
-  color: #0b5bd3;
-  border: 2px solid #0b5bd3;
+  color: var(--teal-800);
+  border: 2px solid var(--teal-700);
+  box-shadow: none;
+}
+.cq-btn.alt:hover:not(:disabled) {
+  background: var(--teal-50);
 }
 .cq-lang {
   display: grid;
-  gap: 0.6rem;
+  gap: 0.75rem;
 }
+
+/* Identity form. */
 .cq-field {
   display: block;
   margin: 0 0 1rem;
@@ -120,23 +306,30 @@
 .cq-field span.lbl {
   display: block;
   font-weight: 600;
-  margin-bottom: 0.2rem;
+  margin-bottom: 0.25rem;
+  color: var(--teal-800);
 }
 .cq-field span.opt {
+  display: inline;
   font-weight: 400;
-  color: #586069;
+  color: var(--muted);
 }
 .cq-field input {
   width: 100%;
   min-height: 48px;
-  padding: 0.5rem 0.7rem;
+  padding: 0.5rem 0.75rem;
   font: inherit;
   font-size: 16px;
-  border: 2px solid #9aa4b0;
-  border-radius: 0.5rem;
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid #9fb3ae;
+  border-radius: 12px;
+}
+.cq-field input:focus-visible {
+  border-color: var(--teal-500);
 }
 .cq-field input[aria-invalid='true'] {
-  border-color: #b00020;
+  border-color: var(--danger);
 }
 .cq-field input.ltr {
   direction: ltr;
@@ -146,43 +339,130 @@
   text-align: right;
 }
 .cq-err {
-  color: #b00020;
+  color: var(--danger);
   margin: 0.25rem 0 0;
   font-size: 0.95rem;
 }
+.cq-small {
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+/* Notices and banners. */
 .cq-banner {
   position: sticky;
   top: 0;
   z-index: 2;
-  margin: 0 -1rem 1rem;
   padding: 0.6rem 1rem;
-  background: #fff4ce;
-  border-bottom: 2px solid #c9a100;
+  background: var(--gold-100);
+  color: var(--teal-900);
+  border-bottom: 2px solid var(--gold-500);
   font-weight: 600;
 }
 .cq-banner.warn {
-  background: #fde7e9;
-  border-color: #b00020;
+  background: var(--danger-50);
+  color: var(--danger);
+  border-color: var(--danger);
   display: flex;
   gap: 0.75rem;
   align-items: center;
   justify-content: space-between;
 }
 .cq-banner.warn button {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 48px;
+  min-height: 48px;
   padding: 0 1rem;
-  border: 2px solid #b00020;
-  border-radius: 0.5rem;
+  border: 2px solid var(--danger);
+  border-radius: 12px;
   background: #fff;
-  color: #b00020;
+  color: var(--danger);
+  font-weight: 700;
+}
+.cq-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 2rem 0;
+  color: var(--teal-800);
+}
+.cq-spin {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  border-radius: 50%;
+  border: 3px solid var(--gold-300);
+  border-top-color: var(--gold-600);
+  animation: cq-spin 0.9s linear infinite;
+}
+@keyframes cq-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .cq-closed section {
-  border-top: 1px solid #d0d7de;
+  border-top: 1px solid var(--gold-300);
   padding-top: 0.5rem;
   margin-top: 0.5rem;
 }
-.cq-small {
-  color: #586069;
-  font-size: 0.9rem;
+.cq-closed section:first-of-type {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0;
+}
+.cq-state {
+  text-align: center;
+}
+.cq-state .mark {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  margin: 0 auto 0.75rem;
+  border-radius: 50%;
+  background: var(--teal-700);
+  color: var(--gold-300);
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.cq-state .mark.bad {
+  background: var(--danger);
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cq *,
+  .cq *::before,
+  .cq *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.cq-top .cq-clock {
+  color: #fff;
+}
+.cq-top .cq-clock .lbl {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.cq-card .cq-clock {
+  margin-bottom: 0.75rem;
+}
+.cq[lang='ur'] .cq-top .t {
+  line-height: 1.6;
+  font-size: 1rem;
+}
+.cq[lang='ur'] .cq-top-in {
+  padding-block: 0.5rem;
+}
+.cq[lang='ur'] .cq-opt::before {
+  font-size: 1.15rem;
+  line-height: 1;
+  padding-top: 0.45rem;
 }

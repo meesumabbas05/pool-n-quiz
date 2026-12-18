@@ -1,0 +1,28 @@
+/* Bahar-e-Danish theme tokens (docs/design/theme.md). Loaded with the entry chunk (a few hundred bytes). */
+:root {
+  --teal-900: #0b2a2a;
+  --teal-800: #123d3a;
+  --teal-700: #1a5a50;
+  --teal-500: #2e8a72;
+  --teal-50: #eaf4f0;
+  --gold-700: #8a5f17; /* gold for small text on light backgrounds (5.3:1 on ivory) */
+  --gold-600: #b8873a;
+  --gold-500: #d0a24e;
+  --gold-300: #ecc97c;
+  --gold-100: #f8ecd2;
+  --ivory: #fbf7ee;
+  --ink: #14302d;
+  --muted: #566a66;
+  --line: #dfe7e4;
+  --danger: #b3261e;
+  --danger-50: #fdecea;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-ur: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Noto Naskh Arabic', serif;
+  --pattern: radial-gradient(circle at 1px 1px, #d0a24e22 1px, transparent 0);
+}
+body {
+  margin: 0;
+  background-color: var(--ivory);
+  background-image: var(--pattern);
+  background-size: 18px 18px;
+}

@@ -89,7 +89,7 @@ export function QuizView({ flow }: { flow: Flow }) {
       {s.screen === 'pending' && <PendingScreen {...props} />}
       {s.screen === 'question' && s.question && <QuestionScreen {...props} />}
       {s.screen === 'submit' && <SubmitScreen {...props} />}
-      {s.screen === 'done' && <DoneScreen flow={flow} lang={lang} />}
+      {s.screen === 'done' && <DoneScreen flow={flow} s={s} lang={lang} />}
       {s.screen === 'error' && <ErrorScreen {...props} />}
     </div>
   )

@@ -1,6 +1,7 @@
 import { render } from 'preact'
 import { lazy, Suspense } from 'preact/compat'
 import { isCandidatePath } from './candidate/route.js'
+import './theme.css'
 import { Home } from './Home.js'
 
 // Admin code (Firebase SDK, forms) lives in its own chunk and is never loaded on /q/*.

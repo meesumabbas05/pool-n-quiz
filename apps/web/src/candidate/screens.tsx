@@ -16,15 +16,93 @@ export function InLang({ lang, children }: { lang: Lang; children: preact.Compon
   )
 }
 
+const LOGO = 'Bahar-e-Danish'
+
+/** Hero header: radial teal gradient, centred logo, title in white (language, identity and closed screens). */
+function Hero({ title }: { title?: string }) {
+  return (
+    <header class="cq-hero">
+      <img src="/brand/logo-192.webp" width={96} height={96} alt={LOGO} />
+      {title && <h1>{title}</h1>}
+    </header>
+  )
+}
+
+/** Quiz bar: small logo, quiz title and, on question screens, the timer; optional gold progress bar. */
+function Top({
+  title,
+  progress,
+  children,
+}: {
+  title?: string
+  progress?: number
+  children?: preact.ComponentChildren
+}) {
+  return (
+    <>
+      <header class="cq-top">
+        <div class="cq-top-in">
+          <img src="/brand/logo-96.webp" width={38} height={38} alt={LOGO} />
+          <span class="t">{title}</span>
+          {children}
+        </div>
+      </header>
+      {progress !== undefined && (
+        <div class="cq-progress" aria-hidden="true">
+          <i style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** A bar plus one white card: the layout of every plain message screen. */
+function Plain({
+  s,
+  children,
+  state,
+}: {
+  s: FlowState
+  children: preact.ComponentChildren
+  state?: preact.ComponentChildren
+}) {
+  return (
+    <>
+      <Top title={s.info?.title} />
+      <div class="cq-in">
+        <div class="cq-card cq-state">
+          {state}
+          {children}
+        </div>
+      </div>
+    </>
+  )
+}
+
 export function LoadingScreen({ lang }: { lang: Lang }) {
-  return <p role="status">{t(lang, 'loading')}</p>
+  return (
+    <>
+      <Hero />
+      <div class="cq-in">
+        <p role="status" class="cq-status">
+          <span class="cq-spin" aria-hidden="true" />
+          {t(lang, 'loading')}
+        </p>
+      </div>
+    </>
+  )
 }
 
 export function NotFoundScreen({ lang }: { lang: Lang }) {
   return (
     <>
-      <h1>{t(lang, 'notFound.title')}</h1>
-      <p>{t(lang, 'notFound.body')}</p>
+      <Hero />
+      <div class="cq-in">
+        <div class="cq-card cq-state">
+          <h1>{t(lang, 'notFound.title')}</h1>
+          <p>{t(lang, 'notFound.body')}</p>
+        </div>
+      </div>
     </>
   )
 }
@@ -34,14 +112,18 @@ export function ClosedScreen({ s }: { s: FlowState }) {
   const info = s.info!
   return (
     <div class="cq-closed">
-      <h1>{info.title}</h1>
-      {info.languages.map((l) => (
-        <section key={l}>
-          <InLang lang={l}>
-            <p>{t(l, 'closed.notOpen')}</p>
-          </InLang>
-        </section>
-      ))}
+      <Hero title={info.title} />
+      <div class="cq-in">
+        <div class="cq-card">
+          {info.languages.map((l) => (
+            <section key={l}>
+              <InLang lang={l}>
+                <p>{t(l, 'closed.notOpen')}</p>
+              </InLang>
+            </section>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
@@ -50,20 +132,22 @@ export function LanguageScreen({ flow, s }: Omit<P, 'lang'>) {
   const info = s.info!
   return (
     <>
-      <h1>{info.title}</h1>
-      <div class="cq-lang">
-        {info.languages.map((l) => (
-          <button
-            key={l}
-            type="button"
-            class={l === 'ur' ? 'cq-btn alt ur' : 'cq-btn alt'}
-            lang={l}
-            dir={dirOf(l)}
-            onClick={() => flow.chooseLanguage(l)}
-          >
-            {LANGUAGE_NAMES[l]}
-          </button>
-        ))}
+      <Hero title={info.title} />
+      <div class="cq-in">
+        <div class="cq-card cq-lang">
+          {info.languages.map((l) => (
+            <button
+              key={l}
+              type="button"
+              class={l === 'ur' ? 'cq-btn alt ur' : 'cq-btn alt'}
+              lang={l}
+              dir={dirOf(l)}
+              onClick={() => flow.chooseLanguage(l)}
+            >
+              {LANGUAGE_NAMES[l]}
+            </button>
+          ))}
+        </div>
       </div>
     </>
   )
@@ -111,76 +195,93 @@ const FIELDS: {
 export function IdentityScreen({ flow, s, lang }: P) {
   const info = s.info!
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault()
-        void flow.submitIdentity()
-      }}
-    >
-      <h1>{info.title}</h1>
-      <p>{t(lang, 'identity.title')}</p>
-      {FIELDS.map((f) => {
-        const code = s.fieldErrors[f.key]
-        const errKey = code ? (`err.${code}` as Key) : null
-        const message = code
-          ? errKey && errKey in en
-            ? t(lang, errKey)
-            : t(lang, 'err.invalid')
-          : null
-        return (
-          <label class="cq-field" key={f.key}>
-            <span class="lbl">
-              {t(lang, f.label)}
-              {!f.required && <span class="opt"> ({t(lang, 'optional')})</span>}
-            </span>
-            <input
-              name={f.key}
-              type={f.type}
-              inputMode={f.type === 'tel' ? 'tel' : undefined}
-              autoComplete={f.auto}
-              class={f.ltr ? 'ltr' : undefined}
-              dir={f.ltr || f.english ? 'ltr' : undefined}
-              lang={f.english ? 'en' : undefined}
-              value={s.identity[f.key]}
-              required={f.required}
-              aria-invalid={code ? 'true' : undefined}
-              aria-describedby={code ? `err-${f.key}` : undefined}
-              onInput={(e) =>
-                flow.setIdentity({ [f.key]: (e.currentTarget as HTMLInputElement).value })
-              }
-            />
-            {message && (
-              <p class="cq-err" id={`err-${f.key}`} role="alert">
-                {message}
-              </p>
-            )}
-          </label>
-        )
-      })}
-      <button class="cq-btn" type="submit" disabled={s.starting}>
-        {t(lang, s.starting ? 'starting' : 'start')}
-      </button>
-    </form>
+    <>
+      <Hero title={info.title} />
+      <div class="cq-in">
+        <form
+          class="cq-card"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            void flow.submitIdentity()
+          }}
+        >
+          <p>
+            <strong>{t(lang, 'identity.title')}</strong>
+          </p>
+          {FIELDS.map((f) => {
+            const code = s.fieldErrors[f.key]
+            const errKey = code ? (`err.${code}` as Key) : null
+            const message = code
+              ? errKey && errKey in en
+                ? t(lang, errKey)
+                : t(lang, 'err.invalid')
+              : null
+            return (
+              <label class="cq-field" key={f.key}>
+                <span class="lbl">
+                  {t(lang, f.label)}
+                  {!f.required && <span class="opt"> ({t(lang, 'optional')})</span>}
+                </span>
+                <input
+                  name={f.key}
+                  type={f.type}
+                  inputMode={f.type === 'tel' ? 'tel' : undefined}
+                  autoComplete={f.auto}
+                  class={f.ltr ? 'ltr' : undefined}
+                  dir={f.ltr || f.english ? 'ltr' : undefined}
+                  lang={f.english ? 'en' : undefined}
+                  value={s.identity[f.key]}
+                  required={f.required}
+                  aria-invalid={code ? 'true' : undefined}
+                  aria-describedby={code ? `err-${f.key}` : undefined}
+                  onInput={(e) =>
+                    flow.setIdentity({ [f.key]: (e.currentTarget as HTMLInputElement).value })
+                  }
+                />
+                {message && (
+                  <p class="cq-err" id={`err-${f.key}`} role="alert">
+                    {message}
+                  </p>
+                )}
+              </label>
+            )
+          })}
+          <button class="cq-btn" type="submit" disabled={s.starting}>
+            {t(lang, s.starting ? 'starting' : 'start')}
+          </button>
+        </form>
+      </div>
+    </>
   )
 }
 
 export function BusyScreen({ flow, s, lang }: P) {
   return (
-    <>
-      <p role="status">{t(lang, s.busyExhausted ? 'busy.exhausted' : 'busy')}</p>
+    <Plain s={s}>
+      <p role="status" class="cq-status">
+        {!s.busyExhausted && <span class="cq-spin" aria-hidden="true" />}
+        {t(lang, s.busyExhausted ? 'busy.exhausted' : 'busy')}
+      </p>
       {s.busyExhausted && (
         <button class="cq-btn" type="button" onClick={() => void flow.submitIdentity()}>
           {t(lang, 'retry')}
         </button>
       )}
-    </>
+    </Plain>
   )
 }
 
 export function PendingScreen({ flow, s, lang }: P) {
   return (
-    <>
+    <Plain
+      s={s}
+      state={
+        <span class="mark" aria-hidden="true">
+          ⏳
+        </span>
+      }
+    >
       <h1>{t(lang, 'pending.title')}</h1>
       <p>{t(lang, 'pending.body')}</p>
       <button
@@ -191,7 +292,7 @@ export function PendingScreen({ flow, s, lang }: P) {
       >
         {t(lang, s.checking ? 'pending.checking' : 'pending.check')}
       </button>
-    </>
+    </Plain>
   )
 }
 
@@ -206,8 +307,8 @@ function Countdown({ flow, deadlineAt, lang }: { flow: Flow; deadlineAt: number;
   }, [flow])
   const ms = flow.clock.remainingMs(deadlineAt)
   return (
-    <span>
-      {t(lang, 'timeLeft')}{' '}
+    <span class="cq-clock">
+      <span class="lbl">{t(lang, 'timeLeft')}</span>{' '}
       <span class={`cq-time${ms <= 60_000 ? ' low' : ''}`}>{formatRemaining(ms)}</span>
     </span>
   )
@@ -217,54 +318,64 @@ export function QuestionScreen({ flow, s, lang }: P) {
   const q = s.question!
   return (
     <>
-      <div class="cq-bar">
-        <span dir="ltr">{t(lang, 'progress', { n: q.index + 1, total: q.count })}</span>
+      <Top title={s.info?.title} progress={(q.index + 1) / q.count}>
         <Countdown flow={flow} deadlineAt={q.deadlineAt} lang={lang} />
+      </Top>
+      <div class="cq-in">
+        <div class="cq-bar">
+          <span class="cq-count" dir="ltr">
+            {t(lang, 'progress', { n: q.index + 1, total: q.count })}
+          </span>
+        </div>
+        <div class="cq-card">
+          <p class="cq-qtext">{q.view.text}</p>
+          {q.view.image && <img class="cq-img" src={q.view.image} alt="" />}
+        </div>
+        <ul class="cq-opts" role="radiogroup" aria-label={q.view.text}>
+          {q.view.options.map((text, i) => (
+            <li key={`${q.view.id}-${i}`}>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={s.selected === i}
+                class="cq-opt"
+                disabled={s.saving || s.submitting}
+                onClick={() => flow.select(i)}
+              >
+                {text}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {s.saveError && (
+          <p class="cq-err" role="alert">
+            {t(lang, 'error.generic')}
+          </p>
+        )}
+        <button
+          class="cq-btn"
+          type="button"
+          disabled={s.saving || s.submitting}
+          onClick={() => void flow.next()}
+        >
+          {t(lang, s.submitting ? 'submitting' : s.saving ? 'saving' : 'next')}
+        </button>
+        <p class="cq-small">{t(lang, 'skipHint')}</p>
       </div>
-      <p class="cq-qtext">{q.view.text}</p>
-      {q.view.image && <img class="cq-img" src={q.view.image} alt="" />}
-      <ul class="cq-opts" role="radiogroup" aria-label={q.view.text}>
-        {q.view.options.map((text, i) => (
-          <li key={`${q.view.id}-${i}`}>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={s.selected === i}
-              class="cq-opt"
-              disabled={s.saving || s.submitting}
-              onClick={() => flow.select(i)}
-            >
-              {text}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {s.saveError && (
-        <p class="cq-err" role="alert">
-          {t(lang, 'error.generic')}
-        </p>
-      )}
-      <button
-        class="cq-btn"
-        type="button"
-        disabled={s.saving || s.submitting}
-        onClick={() => void flow.next()}
-      >
-        {t(lang, s.submitting ? 'submitting' : s.saving ? 'saving' : 'next')}
-      </button>
-      <p class="cq-small">{t(lang, 'skipHint')}</p>
     </>
   )
 }
 
 export function SubmitScreen({ flow, s, lang }: P) {
   return (
-    <>
-      {s.deadlineAt !== null && (
-        <div class="cq-bar">
+    <Plain
+      s={s}
+      state={
+        s.deadlineAt !== null ? (
           <Countdown flow={flow} deadlineAt={s.deadlineAt} lang={lang} />
-        </div>
-      )}
+        ) : null
+      }
+    >
       <h1>{t(lang, 'submit.title')}</h1>
       <p>{t(lang, 'submit.body')}</p>
       {s.saveError && (
@@ -280,19 +391,26 @@ export function SubmitScreen({ flow, s, lang }: P) {
       >
         {t(lang, s.submitting ? 'submitting' : 'submit')}
       </button>
-    </>
+    </Plain>
   )
 }
 
-export function DoneScreen({ flow, lang }: { flow: Flow; lang: Lang }) {
+export function DoneScreen({ flow, s, lang }: { flow: Flow; s: FlowState; lang: Lang }) {
   return (
-    <>
+    <Plain
+      s={s}
+      state={
+        <span class="mark" aria-hidden="true">
+          ✓
+        </span>
+      }
+    >
       <h1>{t(lang, 'done.title')}</h1>
       <p>{t(lang, 'done.body')}</p>
       <button class="cq-btn alt" type="button" onClick={() => flow.newCandidate()}>
         {t(lang, 'done.newCandidate')}
       </button>
-    </>
+    </Plain>
   )
 }
 
@@ -300,12 +418,19 @@ export function ErrorScreen({ flow, s, lang }: P) {
   const code = s.errorCode ?? 'generic'
   const key = `error.${code}` as Key
   return (
-    <>
+    <Plain
+      s={s}
+      state={
+        <span class="mark bad" aria-hidden="true">
+          !
+        </span>
+      }
+    >
       <h1>{t(lang, 'error.title')}</h1>
       <p role="alert">{t(lang, key in en ? key : 'error.generic')}</p>
       <button class="cq-btn" type="button" onClick={() => void flow.retry()}>
         {t(lang, code === 'pending_rejected' || code === 'attempt_voided' ? 'retryCheck' : 'retry')}
       </button>
-    </>
+    </Plain>
   )
 }
