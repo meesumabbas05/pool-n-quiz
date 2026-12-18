@@ -9,7 +9,7 @@ import {
   tokenMatches,
 } from './lib/attempt-rules.js'
 import { isInt, parseCredentials, parseTabTime } from './lib/candidate-input.js'
-import { candidateOptions } from './lib/candidate-options.js'
+import { candidateRuntimeOptions } from './lib/candidate-options.js'
 import { dataObject, fail, validationFailed, type FieldError } from './lib/errors.js'
 import { expireAttempt, expirePatch, isExpired, tsMs } from './lib/expiry.js'
 import { db } from './lib/firebase.js'
@@ -42,7 +42,7 @@ async function durationOf(a: DocumentData, quizId: string): Promise<number> {
 const questionCount = (a: DocumentData) => (Array.isArray(a.questionIds) ? a.questionIds.length : 0)
 const indexOf = (a: DocumentData) => (typeof a.currentIndex === 'number' ? a.currentIndex : 0)
 
-export const getCurrentQuestion = onCall(candidateOptions(), async (request) => {
+export const getCurrentQuestion = onCall(candidateRuntimeOptions(), async (request) => {
   const auth = parseAuth(dataObject(request))
   const ref = attemptRef(auth)
   const a = (await ref.get()).data()
@@ -70,7 +70,7 @@ type SaveOutcome =
   | { kind: 'deadline' }
   | { kind: 'saved'; a: DocumentData; next: number }
 
-export const saveAnswer = onCall(candidateOptions(), async (request) => {
+export const saveAnswer = onCall(candidateRuntimeOptions(), async (request) => {
   const data = dataObject(request)
   const auth = parseAuth(data)
   const { questionIndex, selectedIndex } = data
@@ -158,7 +158,7 @@ function submitPatch(a: DocumentData, now: number, durationSec: number) {
   }
 }
 
-export const submitAttempt = onCall(candidateOptions(), async (request) => {
+export const submitAttempt = onCall(candidateRuntimeOptions(), async (request) => {
   const auth = parseAuth(dataObject(request))
   const ref = attemptRef(auth)
   return db().runTransaction(async (tx) => {
@@ -182,7 +182,7 @@ type TabOutcome =
   | { kind: 'error'; error: HttpsError }
   | { kind: 'logged'; count: number; auto: boolean }
 
-export const logTabEvent = onCall(candidateOptions(), async (request) => {
+export const logTabEvent = onCall(candidateRuntimeOptions(), async (request) => {
   const data = dataObject(request)
   const auth = parseAuth(data)
   const leftAt = parseTabTime(data.leftAt)

@@ -16,7 +16,7 @@ import {
 } from './lib/attempt-rules.js'
 import { bankCache } from './lib/bank.js'
 import { parseCredentials, parseIdentity, parseSlug, type Identity } from './lib/candidate-input.js'
-import { candidateOptions } from './lib/candidate-options.js'
+import { candidateRuntimeOptions } from './lib/candidate-options.js'
 import { dataObject, fail, validationFailed } from './lib/errors.js'
 import { expireAttempt, expirePatch, isExpired, tsMs } from './lib/expiry.js'
 import { db } from './lib/firebase.js'
@@ -96,7 +96,7 @@ type TxResult =
       lang: Lang
     }
 
-export const startAttempt = onCall(candidateOptions(), async (request): Promise<unknown> => {
+export const startAttempt = onCall(candidateRuntimeOptions(), async (request): Promise<unknown> => {
   const data = dataObject(request)
   await limitStart(request, Date.now())
 

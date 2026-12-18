@@ -1,6 +1,6 @@
 import { onCall } from 'firebase-functions/v2/https'
 import { parseSlug } from './lib/candidate-input.js'
-import { candidateOptions } from './lib/candidate-options.js'
+import { candidateRuntimeOptions } from './lib/candidate-options.js'
 import { dataObject } from './lib/errors.js'
 import { openStateOf } from './lib/open-state.js'
 import { quizBySlug, quizNotFound } from './lib/quiz-lookup.js'
@@ -9,7 +9,7 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** D2: what the entry page may know about a quiz. No questions, nothing about attempts. */
-export const getQuizPublic = onCall(candidateOptions(), async (request) => {
+export const getQuizPublic = onCall(candidateRuntimeOptions(), async (request) => {
   const slug = parseSlug(dataObject(request).slug)
   if (slug === null) throw quizNotFound()
   const quiz = await quizBySlug(slug)
