@@ -19,16 +19,24 @@ import {
   where,
 } from 'firebase/firestore'
 
-// Stage G1: every collection and subcollection path the app uses, checked for three roles.
+// Stage G1 (+H3): every collection and subcollection path the app uses, checked for five roles.
 //   signedOut : no auth at all
 //   nonOwner  : signed in as 'other', looking at data that belongs to 'owner'
 //   owner     : signed in as 'owner', the creator the data belongs to
+//   coAdmin   : signed in as 'co', listed in quizzes/q1 adminUids (never in q2)
+//   removed   : signed in as 'gone', a former co-admin of q1 (no longer in adminUids)
 // Expectations are explicit per row: `read` is a single-document get, `list` a collection query
 // (the quiz list uses the ownerUid filter the web app really sends). Browsers never write
 // Firestore (the web app only uses onSnapshot/getDoc/getDocs), so every write is denied for
 // every role; owners change data only through callables (Admin SDK bypasses the rules).
 
-type Allow = { signedOut: boolean; nonOwner: boolean; owner: boolean }
+type Allow = {
+  signedOut: boolean
+  nonOwner: boolean
+  owner: boolean
+  coAdmin: boolean
+  removed: boolean
+}
 type Row = {
   /** Document path, seeded as {a: 1} (quizzes/q1 and admins/owner carry the owner uid). */
   path: string
@@ -38,8 +46,17 @@ type Row = {
   list: Allow
 }
 
-const ownerOnly: Allow = { signedOut: false, nonOwner: false, owner: true }
-const nobody: Allow = { signedOut: false, nonOwner: false, owner: false }
+// Creator and co-admin of the quiz (the quiz subtree and the quiz document itself).
+const admins: Allow = {
+  signedOut: false,
+  nonOwner: false,
+  owner: true,
+  coAdmin: true,
+  removed: false,
+}
+// The creator's own admins/{uid} data: a co-admin has no access to someone else's profile.
+const ownerOnly: Allow = { ...admins, coAdmin: false }
+const nobody: Allow = { ...ownerOnly, owner: false }
 
 const row = (path: string, read: Allow, list: Allow, rule?: string): Row => ({
   path,
@@ -50,10 +67,10 @@ const row = (path: string, read: Allow, list: Allow, rule?: string): Row => ({
 
 // Quiz subtree: owner of the parent quiz may read and list; nobody may write.
 const quizSub = (p: string): Row =>
-  row(`quizzes/q1/${p}`, ownerOnly, ownerOnly, '/quizzes/{quizId}/{path=**}')
+  row(`quizzes/q1/${p}`, admins, admins, '/quizzes/{quizId}/{path=**}')
 
 const MATRIX: Row[] = [
-  row('quizzes/q1', ownerOnly, ownerOnly, '/quizzes/{quizId}'),
+  row('quizzes/q1', admins, admins, '/quizzes/{quizId}'),
   quizSub('windows/w1'),
   quizSub('questions/x'),
   quizSub('importBatches/b1'),
@@ -119,7 +136,7 @@ beforeAll(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore()
     for (const r of MATRIX) await setDoc(doc(db, r.path), { a: 1 })
-    await setDoc(doc(db, 'quizzes/q1'), { title: 'Mine', ownerUid: 'owner' })
+    await setDoc(doc(db, 'quizzes/q1'), { title: 'Mine', ownerUid: 'owner', adminUids: ['co'] })
     await setDoc(doc(db, 'admins/owner'), { name: 'Owner', role: 'creator' })
     await setDoc(doc(db, 'admins/other'), { name: 'Other', role: 'creator' })
     await setDoc(doc(db, 'quizzes/q2'), { title: 'Theirs', ownerUid: 'other' })
@@ -131,12 +148,18 @@ afterAll(async () => {
   await env?.cleanup()
 })
 
-const ROLES = ['signedOut', 'nonOwner', 'owner'] as const
+const ROLES = ['signedOut', 'nonOwner', 'owner', 'coAdmin', 'removed'] as const
 type Role = (typeof ROLES)[number]
+const UID: Record<Exclude<Role, 'signedOut'>, string> = {
+  nonOwner: 'other',
+  owner: 'owner',
+  coAdmin: 'co',
+  removed: 'gone',
+}
 const dbFor = (role: Role) =>
   role === 'signedOut'
     ? env.unauthenticatedContext().firestore()
-    : env.authenticatedContext(role === 'owner' ? 'owner' : 'other').firestore()
+    : env.authenticatedContext(UID[role]).firestore()
 
 const check = (allowed: boolean, p: Promise<unknown>) =>
   allowed ? assertSucceeds(p) : assertFails(p)
@@ -154,12 +177,20 @@ describe('G1 matrix: list of the parent collection', () => {
     const segs = path.split('/')
     const colPath = segs.slice(0, -1).join('/')
     const db = dbFor(role)
-    // quizzes is only listable with the ownerUid filter the web app sends; a non-owner filtering
-    // on the owner's uid is still refused because the rule compares with their own uid
+    // quizzes is only listable with the filters the web app sends: ownerUid == uid, and
+    // adminUids array-contains uid. A role filtering on someone else's uid is refused because
+    // the rule compares with their own uid. Co-admins use the second query.
     const q =
       colPath === 'quizzes'
-        ? query(collection(db, colPath), where('ownerUid', '==', 'owner'))
+        ? role === 'coAdmin' || role === 'removed'
+          ? query(collection(db, colPath), where('adminUids', 'array-contains', UID[role]))
+          : query(collection(db, colPath), where('ownerUid', '==', 'owner'))
         : collection(db, colPath)
+    if (colPath === 'quizzes' && role === 'removed') {
+      // The query itself is allowed (it only asks for the caller's own uid) but returns nothing.
+      expect((await assertSucceeds(getDocs(q))).empty).toBe(true)
+      return
+    }
     await check(r.list[role], getDocs(q))
   })
 })
@@ -199,6 +230,48 @@ describe('G1 matrix: collection-level access', () => {
 
   it('admins collection cannot be listed by anyone', async () => {
     for (const role of ROLES) await assertFails(getDocs(collection(dbFor(role), 'admins')))
+  })
+
+  it('co-admin: lists the quizzes they were added to, sees nothing of other quizzes', async () => {
+    const db = dbFor('coAdmin')
+    const mine = await assertSucceeds(
+      getDocs(query(collection(db, 'quizzes'), where('adminUids', 'array-contains', 'co'))),
+    )
+    expect(mine.docs.map((d) => d.id)).toEqual(['q1'])
+    await assertFails(getDoc(doc(db, 'quizzes/q2')))
+    await assertFails(getDoc(doc(db, 'quizzes/q2/questions/x')))
+    await assertFails(getDocs(collection(db, 'quizzes')))
+    await assertFails(
+      getDocs(query(collection(db, 'quizzes'), where('adminUids', 'array-contains', 'owner'))),
+    )
+    await assertFails(getDoc(doc(db, 'admins/owner')))
+  })
+
+  it('co-admin of a quiz with no adminUids field gets no rules error and no access', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'quizzes/old'), { title: 'Old', ownerUid: 'other' })
+      await setDoc(doc(ctx.firestore(), 'quizzes/old/questions/x'), { a: 1 })
+    })
+    await assertFails(getDoc(doc(dbFor('coAdmin'), 'quizzes/old')))
+    await assertFails(getDoc(doc(dbFor('coAdmin'), 'quizzes/old/questions/x')))
+    // the owner of a quiz without the field still reads it
+    await assertSucceeds(getDoc(doc(dbFor('nonOwner'), 'quizzes/old')))
+    await assertSucceeds(getDoc(doc(dbFor('nonOwner'), 'quizzes/old/questions/x')))
+  })
+
+  it('a removed co-admin is refused on their next read, and can be added again', async () => {
+    const db = dbFor('coAdmin')
+    await assertSucceeds(getDoc(doc(db, 'quizzes/q1/questions/x')))
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'quizzes/q1'), { adminUids: [] })
+    })
+    await assertFails(getDoc(doc(db, 'quizzes/q1')))
+    await assertFails(getDoc(doc(db, 'quizzes/q1/questions/x')))
+    await assertFails(getDoc(doc(db, 'quizzes/q1/attempts/a1/answers/b')))
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'quizzes/q1'), { adminUids: ['co'] })
+    })
+    await assertSucceeds(getDoc(doc(db, 'quizzes/q1')))
   })
 
   it('a quiz that does not exist exposes nothing, even under its would-be id', async () => {

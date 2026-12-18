@@ -1,8 +1,9 @@
 rules_version = '2';
 
-// Stages B-D: no client may write anything; all writes go through Cloud Functions
-// (Admin SDK, which bypasses these rules). A signed-in creator may read only
-// their own quizzes (and everything under them: questions, importBatches and their
+// Stages B-D, H: no client may write anything; all writes go through Cloud Functions
+// (Admin SDK, which bypasses these rules). A signed-in creator, or a co-admin the creator
+// added (uid in the quiz's adminUids), may read only their own / shared quizzes (and
+// everything under them: questions, importBatches and their
 // previous/ versions, attempts, candidates, phones and windows included) and their
 // own admins/{uid} doc.
 // Candidates never sign in and have no access at all: every candidate action is a
@@ -10,16 +11,22 @@ rules_version = '2';
 // is closed to clients.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isOwnerOf(quizId) {
+    // A quiz without an adminUids field (every quiz made before co-admins) has no co-admins.
+    function isAdminOf(quiz) {
       return request.auth != null
-        && get(/databases/$(database)/documents/quizzes/$(quizId)).data.ownerUid == request.auth.uid;
+        && (quiz.ownerUid == request.auth.uid
+          || request.auth.uid in quiz.get('adminUids', []));
+    }
+
+    function isAdminOfQuiz(quizId) {
+      return isAdminOf(get(/databases/$(database)/documents/quizzes/$(quizId)).data);
     }
 
     match /quizzes/{quizId} {
-      allow read: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+      allow read: if isAdminOf(resource.data);
 
       match /{path=**} {
-        allow read: if isOwnerOf(quizId);
+        allow read: if isAdminOfQuiz(quizId);
       }
     }
 
