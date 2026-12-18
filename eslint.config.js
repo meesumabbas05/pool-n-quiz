@@ -4,7 +4,14 @@ import prettier from 'eslint-config-prettier'
 
 export default tseslint.config(
   {
-    ignores: ['**/dist/**', '**/deploy/**', '**/node_modules/**', '.firebase/**', 'coverage/**'],
+    ignores: [
+      'acceptance/**',
+      '**/dist/**',
+      '**/deploy/**',
+      '**/node_modules/**',
+      '.firebase/**',
+      'coverage/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

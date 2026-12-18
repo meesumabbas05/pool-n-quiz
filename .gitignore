@@ -13,3 +13,6 @@ firebase-debug.log
 functions/deploy/
 functions/.env.*
 !functions/.env.example
+
+acceptance/node_modules/
+acceptance/*-debug.log

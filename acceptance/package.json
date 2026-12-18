@@ -1,0 +1,33 @@
+{
+  "name": "quiz-app-acceptance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:a:unit": "vitest run tests/stage-a --exclude 'tests/stage-a/rules/**'",
+    "test:a:rules": "firebase emulators:exec --only firestore --project demo-quiz \"vitest run tests/stage-a/rules\"",
+    "test:a": "pnpm test:a:unit && pnpm test:a:rules",
+    "typecheck": "tsc --noEmit",
+    "test:b": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-b\"",
+    "test:b:run": "vitest run tests/stage-b",
+    "test:c:unit": "vitest run tests/stage-c/unit",
+    "test:c": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-c/functions\"",
+    "test:c:run": "vitest run tests/stage-c/functions",
+    "test:d": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-d\"",
+    "test:d:run": "vitest run tests/stage-d",
+    "test:d:ratelimit": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-d/rate-limit.test.ts\"",
+    "test:e": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm --filter @quiz/web build && cd acceptance && vitest run tests/stage-e",
+    "test:f:unit": "vitest run tests/stage-f/unit",
+    "test:f": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-f/functions\"",
+    "test:f:run": "vitest run tests/stage-f/functions",
+    "test:g:unit": "vitest run tests/stage-g/unit",
+    "test:g": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-g/load\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "firebase": "^13.5.1",
+    "firebase-admin": "^14.7.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

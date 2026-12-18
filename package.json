@@ -13,6 +13,7 @@
     "format": "prettier --write .",
     "build": "pnpm -r build",
     "build:prod": "pnpm --filter @quiz/shared build && pnpm --filter @quiz/functions build && pnpm --filter @quiz/web build:prod",
+    "test:acceptance:install": "pnpm --dir acceptance install --frozen-lockfile",
     "emulators": "pnpm --filter @quiz/functions build && firebase emulators:start --project demo-quiz"
   },
   "devDependencies": {

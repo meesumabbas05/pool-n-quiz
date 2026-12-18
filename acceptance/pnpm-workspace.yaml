@@ -1,0 +1,4 @@
+# Standalone project (not part of the root workspace; lives in acceptance/).
+allowBuilds:
+  '@firebase/util': false
+  protobufjs: false
