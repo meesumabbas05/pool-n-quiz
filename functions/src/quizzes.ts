@@ -5,8 +5,13 @@ import { changedFields, pickConfig } from './lib/config.js'
 import { dataObject, fail, requireAuth, validationFailed } from './lib/errors.js'
 import { auditInTx } from './lib/audit.js'
 import { finishDuplicate } from './lib/duplicate.js'
-import { ownedQuiz, requireQuizId } from './lib/quiz-access.js'
+import { adminQuiz, ownerQuiz, requireQuizId } from './lib/quiz-access.js'
 import { db } from './lib/firebase.js'
+
+/** The caller's token email ('' if none): stored as display-only ownerEmail, never used for access. */
+function callerEmail(request: { auth?: { token: { email?: string } } }): string {
+  return request.auth?.token.email ?? ''
+}
 
 const NO_MANUAL_STATE = { state: null, until: null, setAt: null }
 
@@ -20,6 +25,7 @@ function validated(config: QuizConfig): QuizConfig {
 async function reserveAndCreate(
   tx: Transaction,
   uid: string,
+  ownerEmail: string,
   config: QuizConfig,
   action: string | null,
   auditAfter: unknown,
@@ -33,6 +39,9 @@ async function reserveAndCreate(
   tx.create(quizRef, {
     ...config,
     ownerUid: uid,
+    ownerEmail,
+    adminUids: [],
+    coAdmins: {},
     archived: false,
     manualState: NO_MANUAL_STATE,
     lockedAt: null,
@@ -49,7 +58,7 @@ export const createQuiz = onCall(async (request) => {
   const uid = requireAuth(request)
   const config = validated(pickConfig(dataObject(request).config))
   const quizId = await db().runTransaction((tx) =>
-    reserveAndCreate(tx, uid, config, 'quiz_created', config),
+    reserveAndCreate(tx, uid, callerEmail(request), config, 'quiz_created', config),
   )
   return { quizId }
 })
@@ -61,7 +70,7 @@ export const updateQuiz = onCall(async (request) => {
   const next = pickConfig(data.config)
 
   await db().runTransaction(async (tx) => {
-    const { ref, data: stored } = await ownedQuiz(tx, quizId, uid)
+    const { ref, data: stored } = await adminQuiz(tx, quizId, uid)
     validated(next)
     if (next.slug !== stored.slug) {
       throw fail('failed-precondition', 'slug_immutable', 'The quiz link cannot change')
@@ -93,11 +102,14 @@ export const duplicateQuiz = onCall(async (request) => {
   const firestore = db()
 
   const created = await firestore.runTransaction(async (tx) => {
-    const { data: stored } = await ownedQuiz(tx, quizId, uid)
+    const { data: stored } = await adminQuiz(tx, quizId, uid)
     const source = pickConfig(stored)
     const title = typeof data.title === 'string' ? data.title : `${source.title} (copy)`
     const config = validated({ ...source, slug: data.slug as string, title })
-    return { slug: config.slug, id: await reserveAndCreate(tx, uid, config, null, null) }
+    return {
+      slug: config.slug,
+      id: await reserveAndCreate(tx, uid, callerEmail(request), config, null, null),
+    }
   })
 
   // Questions can exceed one transaction's limits, so they are copied afterwards; the
@@ -122,7 +134,7 @@ export const archiveQuiz = onCall(async (request) => {
   const archived = data.archived
 
   await db().runTransaction(async (tx) => {
-    const { ref, data: stored } = await ownedQuiz(tx, quizId, uid)
+    const { ref, data: stored } = await ownerQuiz(tx, quizId, uid)
     tx.update(ref, { archived, updatedAt: FieldValue.serverTimestamp() })
     auditInTx(tx, {
       quizId,
