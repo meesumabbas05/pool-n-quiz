@@ -35,16 +35,50 @@ describe('D8 review fixes', () => {
     await adminDb().doc(`quizzes/${q.quizId}/candidates/${key}`).set({ extraAttemptsGranted: FieldValue.increment(1) }, { merge: true });
     const third = expectOk(await start(q.slug, second));
     expect(['pending', 'started']).toContain(third.status);
+    // §D11.3: a rejected pending attempt never started, so this is not a redo
+    if (third.status === 'started') {
+      expect((await attemptsCol(q.quizId).doc(third.attemptId).get()).data()!.isRedo).toBe(false);
+    }
   });
 
-  it('D8.3 an admin void (not a rejected pending) still does not count', async () => {
+  it('D11 an admin void uses up the attempt (attempt_voided); an extra attempt then starts a redo', async () => {
     const q = await freshQuizQ();
     const id = identity();
     const r = await startOk(q.slug, id);
     await attemptsCol(q.quizId).doc(r.attemptId).update({ status: 'void', voidReason: 'stuck device' });
     expect(expectOk(await cand('getCurrentQuestion', tok(r)))).toMatchObject({ status: 'void', rejectedPending: false });
+    expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'attempt_voided');
+    const key = (await attemptsCol(q.quizId).doc(r.attemptId).get()).data()!.candidateKey;
+    await adminDb().doc(`quizzes/${q.quizId}/candidates/${key}`).set({ extraAttemptsGranted: FieldValue.increment(1) }, { merge: true });
     const again = await startOk(q.slug, id);
     expect(again.status).toBe('started');
-    expect(errorCodes(await cand('getCurrentQuestion', tok(again)))).toEqual([]);
+    // the voided attempt had started, so this one is a redo (§D11.3)
+    expect((await attemptsCol(q.quizId).doc(again.attemptId).get()).data()!.isRedo).toBe(true);
+  });
+
+  // §D11.5 (owner): a valid finished attempt wins over a void, whichever attempt was voided
+  for (const voided of ['first', 'second'] as const) {
+    it(`D11.5 submitted A, extra, submitted B, void ${voided === 'first' ? 'A' : 'B'} -> already_attempted`, async () => {
+      const q = await freshQuizQ();
+      const id = identity();
+      const a = await startOk(q.slug, id);
+      expect(expectOk(await cand('submitAttempt', tok(a)))).toEqual({ status: 'submitted' });
+      const key = (await attemptsCol(q.quizId).doc(a.attemptId).get()).data()!.candidateKey;
+      await adminDb().doc(`quizzes/${q.quizId}/candidates/${key}`).set({ extraAttemptsGranted: FieldValue.increment(1) }, { merge: true });
+      const b = await startOk(q.slug, id);
+      expect(expectOk(await cand('submitAttempt', tok(b)))).toEqual({ status: 'submitted' });
+      const target = voided === 'first' ? a : b;
+      await attemptsCol(q.quizId).doc(target.attemptId).update({ status: 'void', voidReason: 'cheating', voidedAt: Timestamp.now() });
+      expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'already_attempted');
+    });
+  }
+
+  it('D11.5 submitted A then void A, no other attempt -> attempt_voided', async () => {
+    const q = await freshQuizQ();
+    const id = identity();
+    const a = await startOk(q.slug, id);
+    expectOk(await cand('submitAttempt', tok(a)));
+    await attemptsCol(q.quizId).doc(a.attemptId).update({ status: 'void', voidReason: 'cheating', voidedAt: Timestamp.now() });
+    expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'attempt_voided');
   });
 });

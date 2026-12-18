@@ -201,7 +201,10 @@ let nameSeq = 0;
 /** ASCII-only identity so normalisation is unambiguous: nameNorm = lowercase letters/digits. */
 export function identity(over: Partial<Identity> = {}): Identity {
   nameSeq += 1;
-  return { name: `Candidate${nameSeq}`, fatherName: 'Father', phone: uniquePhone(), ...over };
+  // letters only: names must be English letters (§D10), so the sequence is spelled a, b, ..., z, ba, bb, ...
+  let n = nameSeq, word = '';
+  do { word = String.fromCharCode(97 + (n % 26)) + word; n = Math.floor(n / 26); } while (n > 0);
+  return { name: `Candidate ${word}`, fatherName: 'Father', phone: uniquePhone(), ...over };
 }
 
 /** Expected candidate key for ASCII identities: sha256 hex of `${phoneNorm}|${nameNorm}|${fatherNorm}`. */

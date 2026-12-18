@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 // Runs first in test:g (alphabetical), on a freshly started emulator.
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -71,6 +72,9 @@ describe('G7.3 cold burst', () => {
 
     for (let trial = 0; trial < 8; trial++) {
       await db.doc(`quizzes/${quizId}/attempts/${toVoid}`).update({ status: 'void', rejectedPending: false });
+      // §D11.1: a void uses up the attempt, so the admin also grants one more (void + extra attempt)
+      const key = (await db.doc(`quizzes/${quizId}/attempts/${toVoid}`).get()).data()!.candidateKey as string;
+      await db.doc(`quizzes/${quizId}/candidates/${key}`).set({ extraAttemptsGranted: FieldValue.increment(1) }, { merge: true });
       const rs = await Promise.all([call('startAttempt', who), call('startAttempt', who), call('startAttempt', who)]);
       const started = rs.filter((r) => r.body.result?.status === 'started');
       const elsewhere = rs.filter((r) => r.body.error?.details?.code === 'attempt_in_progress_elsewhere');

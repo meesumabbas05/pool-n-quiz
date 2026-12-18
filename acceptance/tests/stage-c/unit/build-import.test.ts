@@ -352,3 +352,35 @@ describe('C1 problemRowsCsv', () => {
     ]);
   });
 });
+
+// Contract §C4 (owner, 2026-12-18): keep U+200C / U+200D inside question and option text.
+describe('C4 Urdu joiners', () => {
+  const Z = '\u200C';
+  const J = '\u200D';
+  it('C4.1 joiners between letters survive in question and option text; edge joiners and other invisibles go', () => {
+    const out = run([
+      row({
+        question_ur: `${Z}خوش${Z}قسمت کون ہے؟\u200B`,
+        option_a_ur: `پی${Z}ٹی${Z}آئی`,
+        option_b_ur: `نیک${J}نام${Z}`,
+        question_en: `Who${Z}is lucky?`,
+      }),
+    ]);
+    expect(out.problems).toEqual([]);
+    const q = out.questions[0];
+    expect(q.text.ur).toBe(`خوش${Z}قسمت کون ہے؟`);
+    expect(q.options.ur![0]).toBe(`پی${Z}ٹی${Z}آئی`);
+    expect(q.options.ur![1]).toBe(`نیک${J}نام`);
+    expect(q.text.en).toBe(`Who${Z}is lucky?`);
+  });
+
+  it('C4.2 non-text columns still drop joiners; a text cell of only joiners is empty', () => {
+    const ok = run([row({ question_id: `GK${Z}-9`, correct_option: `${Z}b${J}` })]);
+    expect(ok.problems).toEqual([]);
+    expect(ok.questions[0].externalId).toBe('GK-9');
+    const empty = run([row({ question_ur: ` ${Z}${J} ` })]);
+    expect(empty.questions).toHaveLength(0);
+    expect(JSON.stringify(empty.problems)).toContain('missing_question_text');
+  });
+});
+

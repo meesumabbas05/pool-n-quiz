@@ -98,7 +98,7 @@ describe('F2 admin control', () => {
     expect(await auditLogs({ action: 'extra_attempt_granted' })).toHaveLength(2);
   });
 
-  it('F2.3 voidAttempt on an in-progress attempt frees the identity; empty reason -> reason_required', async () => {
+  it('F2.3/F6 voidAttempt on an in-progress attempt uses it up; void + one extra attempt gives exactly one more; empty reason -> reason_required', async () => {
     const q = await freshQuizQ();
     const id = identity();
     const r1 = await startOk(q.slug, id);
@@ -118,13 +118,18 @@ describe('F2 admin control', () => {
     expect(d1.voidReason).toBe('stuck on old phone');
     expect(expectOk(await cand('getCurrentQuestion', tok(r1)))).toEqual({ status: 'void', rejectedPending: false });
 
-    const r2 = await startOk(q.slug, id); // no already_attempted, no in_progress_elsewhere
-    expect(r2.status).toBe('started');
-    expect(r2.attemptId).not.toBe(r1.attemptId);
-    expect((await attemptDoc(q.quizId, r2.attemptId)).isRedo).toBe(false);
+    // §F6 / §D11: voiding alone does not free the candidate
+    expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'attempt_voided');
     expect(await auditLogs({ action: 'attempt_voided' })).toHaveLength(1);
 
-    // a void attempt never uses up the single allowed attempt
+    const key = d1.candidateKey as string;
+    expectOk(await admin(q, 'grantExtraAttempt', { candidateKey: key }));
+    const r2 = await startOk(q.slug, id);
+    expect(r2.status).toBe('started');
+    expect(r2.attemptId).not.toBe(r1.attemptId);
+    expect((await attemptDoc(q.quizId, r2.attemptId)).isRedo).toBe(true);
+
+    // exactly one more: after it, the candidate is done
     expect(expectOk(await cand('submitAttempt', tok(r2)))).toEqual({ status: 'submitted' });
     expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'already_attempted');
   });
