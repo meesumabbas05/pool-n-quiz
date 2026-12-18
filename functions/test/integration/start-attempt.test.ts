@@ -722,4 +722,16 @@ describe('startAttempt: simultaneous starts (step 6-7 transaction)', () => {
     expect(phoneDoc.candidateKeys).toHaveLength(5)
     expect(Object.values(phoneDoc.seenCounts).every((n) => n === 1)).toBe(true)
   })
+
+  it('30 distinct candidates starting at once all start, and the quiz gets locked (G7.3)', async () => {
+    const q = await seedQuiz({ fiqh: 40, seerah: 20 })
+    const ids = Array.from({ length: 30 }, (_, i) =>
+      identity({ phone: `0300${String(7000000 + i)}`, name: `Burst Candidate ${i}` }),
+    )
+    const results = await Promise.all(ids.map((id) => callStart(q.slug, id)))
+    expect(results.filter((r) => r.error)).toEqual([])
+    expect(results.every((r) => (r.result as any)?.status === 'started')).toBe(true)
+    expect((await db().doc(`quizzes/${q.quizId}`).get()).data()!.lockedAt).toBeTruthy()
+    expect((await db().collection(`quizzes/${q.quizId}/attempts`).get()).size).toBe(30)
+  })
 })

@@ -3,8 +3,10 @@ import {
   FieldValue,
   Timestamp,
   type DocumentData,
+  type DocumentReference,
   type DocumentSnapshot,
 } from 'firebase-admin/firestore'
+import { logger } from 'firebase-functions'
 import { onCall, type HttpsError } from 'firebase-functions/v2/https'
 import { assignQuestions, candidateKey, shuffledOrder, type Lang } from '@quiz/shared'
 import {
@@ -192,7 +194,7 @@ export const startAttempt = onCall(candidateRuntimeOptions(), async (request): P
   }
 })
 
-type StartParams = {
+export type StartParams = {
   quizId: string
   quizData: DocumentData
   durationSec: number
@@ -204,32 +206,30 @@ type StartParams = {
   bank: Map<string, BankQuestion>
 }
 
+/** Rounds of the optimistic pre-read / transaction loop before the start answers `busy` (G7.2). */
+export const MAX_START_ROUNDS = 5
+
+type Stale = { kind: 'stale' }
+
 /**
- * D3 steps 6-7 as ONE transaction. Everything that decides the outcome is read inside it:
- * the candidate document, the phone document and every attempt of the identity key (and the
- * quiz document when it still has to be locked). Both documents are also written on every
- * path, so two simultaneous starts for one identity (or one phone) conflict on them and
- * Firestore serialises the two runs: the second sees the first one's attempt and is refused
- * with attempt_in_progress_elsewhere, and the phone's name count and seen-question counts
- * are updated one start at a time. Errors raised after a write (a time-out) are returned
- * rather than thrown so that write is committed.
+ * D3 steps 6-7. The candidate's attempts are found by a query BEFORE the transaction (a query
+ * inside it would lock the whole attempts collection in the emulator and make simultaneous
+ * starts deadlock). The transaction re-reads `candidates/{key}`, which every attempt-creating
+ * path also writes: if it differs from the pre-read, an attempt may have been created in
+ * between, so the step is repeated (at most MAX_START_ROUNDS, then `busy`). After a committed
+ * start of an unlocked quiz the quiz is locked outside the transaction (G7.2).
  */
-async function runStart(p: StartParams): Promise<TxResult> {
+export async function runStart(p: StartParams): Promise<TxResult> {
   const firestore = db()
   const quizRef = firestore.doc(`quizzes/${p.quizId}`)
   const attemptsCol = quizRef.collection('attempts')
-  const rules = (p.quizData.rules ?? {}) as Record<string, unknown>
-  const needLock = p.quizData.lockedAt == null
-
-  return firestore.runTransaction(async (tx): Promise<TxResult> => {
-    // ---- reads ----
+  for (let round = 0; round < MAX_START_ROUNDS; round++) {
     let key: string
     let phoneNorm: string
     if (p.approved) {
-      const own = await tx.get(attemptsCol.doc(p.approved.attemptId))
+      const own = await attemptsCol.doc(p.approved.attemptId).get()
       key = String(own.get('candidateKey') ?? '')
       phoneNorm = String(own.get('phoneNorm') ?? '')
-      // The attempt vanished or is not one of ours: nothing to start.
       if (key === '' || phoneNorm === '') {
         throw fail(
           'failed-precondition',
@@ -242,17 +242,68 @@ async function runStart(p: StartParams): Promise<TxResult> {
       key = await candidateKey(phoneNorm, p.identity!.nameNorm, p.identity!.fatherNorm)
     }
     const candRef = quizRef.collection('candidates').doc(key)
-    const phoneRef = quizRef.collection('phones').doc(phoneNorm)
-    const [candSnap, phoneSnap] = (await tx.getAll(candRef, phoneRef)) as [
-      DocumentSnapshot,
-      DocumentSnapshot,
-    ]
-    const attemptSnaps = await tx.get(attemptsCol.where('candidateKey', '==', key))
-    const lockSnap = needLock ? await tx.get(quizRef) : null
+    const pre = await candRef.get()
+    const found = await attemptsCol.where('candidateKey', '==', key).get()
+    const result = await runStartOnce(
+      p,
+      key,
+      phoneNorm,
+      pre,
+      found.docs.map((d) => d.ref),
+    )
+    if (result.kind === 'stale') continue
+    if (result.kind === 'started' && p.quizData.lockedAt == null) await lockQuiz(quizRef)
+    return result
+  }
+  throw fail('failed-precondition', 'busy', 'The quiz is busy, try again in a moment')
+}
+
+/** Sets `lockedAt` once, guarded by the read's update time. Failures are logged and ignored. */
+async function lockQuiz(quizRef: DocumentReference): Promise<void> {
+  try {
+    const snap = await quizRef.get()
+    if (!snap.exists || snap.get('lockedAt') != null) return
+    await quizRef.update(
+      { lockedAt: FieldValue.serverTimestamp() },
+      { lastUpdateTime: snap.updateTime! },
+    )
+  } catch (e) {
+    logger.warn('lockQuiz failed; the next start tries again', e)
+  }
+}
+
+async function runStartOnce(
+  p: StartParams,
+  key: string,
+  phoneNorm: string,
+  pre: DocumentSnapshot,
+  attemptRefs: DocumentReference[],
+): Promise<TxResult | Stale> {
+  const firestore = db()
+  const quizRef = firestore.doc(`quizzes/${p.quizId}`)
+  const attemptsCol = quizRef.collection('attempts')
+  const rules = (p.quizData.rules ?? {}) as Record<string, unknown>
+  const candRef = quizRef.collection('candidates').doc(key)
+  const phoneRef = quizRef.collection('phones').doc(phoneNorm)
+
+  return firestore.runTransaction(async (tx): Promise<TxResult | Stale> => {
+    // ---- reads ----
+    const snaps = await tx.getAll(candRef, phoneRef, ...attemptRefs)
+    const candSnap = snaps[0]!
+    const phoneSnap = snaps[1]!
+    const attemptSnaps = snaps.slice(2)
+    if (
+      candSnap.exists !== pre.exists ||
+      (candSnap.updateTime?.toMillis() ?? 0) !== (pre.updateTime?.toMillis() ?? 0)
+    ) {
+      return { kind: 'stale' }
+    }
 
     // ---- decide (step 6) ----
     const now = Date.now()
-    const docs = attemptSnaps.docs.map((d) => ({ ref: d.ref, id: d.id, data: d.data() }))
+    const docs = attemptSnaps
+      .filter((d) => d.exists)
+      .map((d) => ({ ref: d.ref, id: d.id, data: d.data()! }))
     let finished = 0
     // The most recent used attempt (submitted, timed out or a rejected pending one).
     let lastUsed: { at: number; id: string; rejected: boolean } | null = null
@@ -411,9 +462,6 @@ async function runStart(p: StartParams): Promise<TxResult> {
     }
     writeCandidate()
     tx.set(phoneRef, { phoneNorm, candidateKeys: keys, seenCounts: seen })
-    if (lockSnap && lockSnap.get('lockedAt') == null) {
-      tx.update(quizRef, { lockedAt: FieldValue.serverTimestamp() })
-    }
     const firstId = assigned.questionIds[0]!
     return {
       kind: 'started',
