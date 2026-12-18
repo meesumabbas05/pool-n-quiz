@@ -11,3 +11,4 @@ ui-debug.log
 firebase-debug.log
 *.tsbuildinfo
 functions/deploy/
+functions/.env.*

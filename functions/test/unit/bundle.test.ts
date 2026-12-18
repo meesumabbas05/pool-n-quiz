@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -37,5 +37,24 @@ describe('deployable bundle', () => {
       { cwd: root },
     )
     expect(pkg.dependencies).toHaveProperty('@google-cloud/firestore')
+  }, 30000)
+
+  it('copies functions/.env* files next to the bundle, but not .env.example', () => {
+    const envFile = join(root, '.env.build-test')
+    const example = join(root, '.env.example')
+    writeFileSync(envFile, 'CANDIDATE_MAX_INSTANCES=7\n')
+    const hadExample = existsSync(example)
+    if (!hadExample) writeFileSync(example, 'IGNORED=1\n')
+    try {
+      execFileSync('node', ['build.mjs'], { cwd: root })
+      expect(readFileSync(join(root, 'deploy/.env.build-test'), 'utf8')).toBe(
+        'CANDIDATE_MAX_INSTANCES=7\n',
+      )
+      expect(existsSync(join(root, 'deploy/.env.example'))).toBe(false)
+    } finally {
+      rmSync(envFile)
+      if (!hadExample) rmSync(example)
+      execFileSync('node', ['build.mjs'], { cwd: root })
+    }
   }, 30000)
 })
