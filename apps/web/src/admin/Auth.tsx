@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import {
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   updateProfile,
 } from 'firebase/auth'
@@ -19,6 +20,9 @@ function authMessage(err: unknown): string {
     code.includes('user-not-found')
   ) {
     return 'Wrong email or password.'
+  }
+  if (code.includes('admin-restricted-operation') || code.includes('operation-not-allowed')) {
+    return 'New admin accounts are by invitation only. Ask a quiz creator to add your email.'
   }
   if (code.includes('network')) return 'Network problem. Check your connection.'
   return 'Something went wrong. Please try again.'
@@ -91,11 +95,32 @@ export function SignUp() {
   )
 }
 
+export const RESET_SENT = 'If an account exists for that email, we sent a link'
+
 export function SignIn() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  /** Always the same answer, so it never reveals whether an account exists for the email. */
+  async function sendReset() {
+    setError(null)
+    setInfo(null)
+    if (email.trim() === '') return setError('Type your email above first.')
+    setBusy(true)
+    try {
+      await sendPasswordResetEmail(auth, email.trim())
+      setInfo(RESET_SENT)
+    } catch (err) {
+      const code = (err as { code?: string }).code ?? ''
+      if (code.includes('network')) setError(authMessage(err))
+      else setInfo(RESET_SENT)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function submit(e: Event) {
     e.preventDefault()
@@ -139,9 +164,19 @@ export function SignIn() {
           {error}
         </p>
       )}
+      {info && (
+        <p role="status" class="notice">
+          {info}
+        </p>
+      )}
       <button type="submit" disabled={busy}>
         Sign in
       </button>
+      <p>
+        <button type="button" class="linkbtn" disabled={busy} onClick={() => void sendReset()}>
+          Forgot or never set your password?
+        </button>
+      </p>
       <p>
         New here?{' '}
         <a href="/admin/signup" onClick={link}>

@@ -60,6 +60,14 @@ const MESSAGES: Record<string, string> = {
   too_many_categories: 'Too many categories (50 at most).',
   tab_warning_too_long: 'Tab warning text is too long (1000 characters at most).',
   new_name_rule_invalid: 'Pick one of the listed options.',
+  email_invalid: 'Enter a valid email address.',
+  already_owner: 'That is the quiz creator, who already has full access.',
+  already_admin: 'That person is already an admin of this quiz.',
+  too_many_admins: 'A quiz can have at most 20 co-admins.',
+  owner_only: 'Only the creator can add or remove admins.',
+  admin_not_found: 'That person is no longer an admin of this quiz.',
+  not_owner: 'You do not have access to this quiz.',
+  quiz_not_found: 'Quiz not found.',
 }
 
 export function messageFor(code: string): string {

@@ -573,3 +573,55 @@
 .adm code {
   overflow-wrap: anywhere;
 }
+
+/* Quiz admins card (co-admins, stage H). */
+.adm .quiz-admins ul.admin-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+}
+.adm .quiz-admins .who {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adm .quiz-admins form.add-admin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.5rem;
+}
+.adm .quiz-admins form.add-admin label {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+.adm .quiz-admins .notice,
+.adm .quiz-admins .error {
+  margin-top: 0.6rem;
+}
+.adm .dialog .dialog-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.adm .badge.shared {
+  background: var(--gold-100);
+  border-color: var(--gold-500);
+  color: var(--teal-900);
+}
+
+/* A button that looks like an inline link (sign-in page). */
+.adm button.linkbtn {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0;
+  color: var(--teal-700);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}

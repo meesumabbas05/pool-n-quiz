@@ -5,6 +5,7 @@ import { firestore } from './firebase.js'
 import { toQuizRow, type QuizRow } from './quiz-doc.js'
 import { defaultConfig } from './quiz-form.js'
 import { QuizForm } from './QuizForm.js'
+import { QuizAdminsCard } from './QuizAdmins.js'
 import { link, navigate } from '../router.js'
 
 export function NewQuiz() {
@@ -29,7 +30,7 @@ export function NewQuiz() {
   )
 }
 
-export function EditQuiz({ quizId }: { quizId: string }) {
+export function EditQuiz({ quizId, uid }: { quizId: string; uid: string }) {
   const [row, setRow] = useState<QuizRow | 'missing' | null>(null)
 
   useEffect(() => {
@@ -60,6 +61,7 @@ export function EditQuiz({ quizId }: { quizId: string }) {
           onSave={(config) => updateQuiz(row.id, config).then(() => undefined)}
         />
       )}
+      {row !== null && row !== 'missing' && <QuizAdminsCard quizId={row.id} uid={uid} />}
       <p>
         <a href="/admin" onClick={link}>
           Back to quizzes

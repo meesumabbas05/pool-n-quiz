@@ -49,6 +49,9 @@ function quiz(over: Partial<QuizRow> = {}): QuizRow {
     archived: false,
     locked: false,
     createdAtMs: 0,
+    ownerUid: 'owner',
+    ownerEmail: '',
+    admins: [],
     ...over,
   }
 }

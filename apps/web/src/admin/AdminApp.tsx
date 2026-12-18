@@ -51,7 +51,7 @@ export default function AdminApp() {
         {route.page === 'signup' && <SignUp />}
         {user && route.page === 'list' && <QuizList uid={user.uid} />}
         {route.page === 'new' && <NewQuiz />}
-        {route.page === 'edit' && <EditQuiz quizId={route.quizId} />}
+        {route.page === 'edit' && <EditQuiz quizId={route.quizId} uid={user?.uid ?? ''} />}
         {route.page === 'questions' && <QuestionBank quizId={route.quizId} />}
         {route.page === 'link' && <QuizLink quizId={route.quizId} />}
         {route.page === 'results' && (

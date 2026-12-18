@@ -7,7 +7,14 @@ export type QuizRow = {
   archived: boolean
   locked: boolean
   createdAtMs: number
+  /** Creator uid and (display only) email; a quiz is "shared with" the user when ownerUid differs. */
+  ownerUid: string
+  ownerEmail: string
+  /** Co-admins in the order they were added (empty for quizzes made before co-admins). */
+  admins: QuizAdmin[]
 }
+
+export type QuizAdmin = { uid: string; email: string }
 
 type TimestampLike = { toMillis(): number } | null | undefined
 
@@ -35,5 +42,28 @@ export function toQuizRow(id: string, data: Record<string, unknown>): QuizRow {
     archived: data.archived === true,
     locked: data.lockedAt != null,
     createdAtMs: ts(data.createdAt),
+    ownerUid: typeof data.ownerUid === 'string' ? data.ownerUid : '',
+    ownerEmail: typeof data.ownerEmail === 'string' ? data.ownerEmail : '',
+    admins: adminsOf(data),
   }
+}
+
+function adminsOf(data: Record<string, unknown>): QuizAdmin[] {
+  const uids = Array.isArray(data.adminUids) ? (data.adminUids as unknown[]) : []
+  const info = (
+    typeof data.coAdmins === 'object' && data.coAdmins !== null ? data.coAdmins : {}
+  ) as Record<string, { email?: unknown } | undefined>
+  return uids
+    .filter((u): u is string => typeof u === 'string')
+    .map((uid) => ({
+      uid,
+      email: typeof info[uid]?.email === 'string' ? (info[uid]!.email as string) : '',
+    }))
+}
+
+/** Rows of several queries merged without duplicates (by id), newest first. */
+export function mergeQuizRows(...lists: QuizRow[][]): QuizRow[] {
+  const byId = new Map<string, QuizRow>()
+  for (const list of lists) for (const r of list) byId.set(r.id, r)
+  return [...byId.values()].sort((a, b) => b.createdAtMs - a.createdAtMs)
 }
