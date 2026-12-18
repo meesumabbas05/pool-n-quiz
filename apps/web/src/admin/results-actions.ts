@@ -82,7 +82,7 @@ export function describeAction(spec: ActionSpec): ActionView {
       return {
         title: `Void the attempt of ${spec.name}?`,
         body:
-          'Voiding removes this attempt from the results. It does not use up an attempt, so the candidate is free to start again with the same link. ' +
+          "Voiding removes this attempt from the results, ranks, the shortlist and exports. It still uses up the candidate's attempt: they cannot start again unless you grant an extra attempt. " +
           afterVoid(spec.fallback),
         reason: 'required',
         reasonLabel: 'Reason for voiding (kept in the audit log)',
@@ -91,7 +91,7 @@ export function describeAction(spec: ActionSpec): ActionView {
     case 'voidActive':
       return {
         title: `Void the running attempt of ${spec.name}?`,
-        body: 'Use this when the candidate is locked out because an attempt is still open, for example on another device. The attempt is closed and its answers are discarded. It does not use up an attempt, so the candidate can start again with the same link straight away.',
+        body: "Use this when the candidate is locked out because an attempt is still open, for example on another device. The attempt is closed and its answers are discarded. It still uses up the candidate's attempt: they cannot start again unless you grant an extra attempt.",
         reason: 'required',
         reasonLabel: 'Reason for voiding (kept in the audit log)',
         confirmLabel: 'Void attempt',
@@ -100,7 +100,7 @@ export function describeAction(spec: ActionSpec): ActionView {
       return {
         title: `Void the attempt of ${spec.name} and grant an extra attempt?`,
         body:
-          'The attempt is voided (it no longer counts and does not use up an attempt), and one extra attempt is granted on top. The candidate can then start again, and the extra attempt gives them two retries in total. ' +
+          'The attempt is voided (it is left out of results, ranks, the shortlist and exports, and it uses up an attempt), and exactly one extra attempt is granted, so the candidate can start once more. ' +
           afterVoid(spec.fallback),
         reason: 'required',
         reasonLabel: 'Reason (kept in the audit log)',

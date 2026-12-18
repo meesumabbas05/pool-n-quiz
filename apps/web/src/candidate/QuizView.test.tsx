@@ -187,7 +187,18 @@ describe('QuizView', () => {
     await screen.findByText('Your details')
   })
 
-  it.each(['already_attempted', 'pending_rejected', 'quiz_closed'])(
+  it('attempt_voided shows the cancelled message', async () => {
+    mount(info(), {
+      startAttempt: vi.fn(async () => {
+        throw new ApiError('attempt_voided')
+      }),
+    })
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    await screen.findByText(/cancelled this attempt, so it does not count/)
+  })
+
+  it.each(['already_attempted', 'pending_rejected', 'attempt_voided', 'quiz_closed'])(
     'the %s error screen offers Try again',
     async (code) => {
       mount(info(), {

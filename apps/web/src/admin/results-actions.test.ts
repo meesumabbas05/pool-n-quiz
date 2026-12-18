@@ -46,10 +46,14 @@ describe('describeAction', () => {
     expect(need({ kind: 'negativeMarking', enabled: true, penalty: 0.25 })).toBe('none')
   })
 
-  it('explains what Void does and that it frees the candidate to start again', () => {
+  it('explains that Void uses up the attempt and does not free the candidate (F6)', () => {
     const d = describeAction(voidSpec)
-    expect(d.body).toMatch(/start again/i)
-    expect(d.body).toMatch(/does not use up/i)
+    expect(d.body).toMatch(/still uses up/i)
+    expect(d.body).toMatch(/unless you grant an extra attempt/i)
+    expect(d.body).not.toMatch(/free to start|does not use up/i)
+    const active = describeAction({ kind: 'voidActive', attemptId: 'a', name: 'Ali' })
+    expect(active.body).toMatch(/still uses up/i)
+    expect(active.body).not.toMatch(/start again with the same link/i)
   })
 
   it('says which earlier attempt counts again after a void, or that none will', () => {
@@ -61,7 +65,7 @@ describe('describeAction', () => {
     expect(describeAction(voidSpec).body).toMatch(/no other finished attempt/i)
   })
 
-  it('explains that Void + grant gives two retries', () => {
+  it('explains that Void + grant gives exactly one more attempt, no "two retries" (F6)', () => {
     const d = describeAction({
       kind: 'voidAndGrant',
       attemptId: 'a',
@@ -69,7 +73,8 @@ describe('describeAction', () => {
       name: 'Ali',
       fallback: null,
     })
-    expect(d.body).toMatch(/two/i)
+    expect(d.body).toMatch(/exactly one extra attempt/i)
+    expect(d.body).not.toMatch(/two|retries/i)
   })
 
   it('mentions the penalty in the negative marking confirmation', () => {

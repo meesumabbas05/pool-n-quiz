@@ -54,6 +54,8 @@ export const en = {
   'error.pending_approval': 'Your attempt is waiting for approval. Please ask the quiz admin.',
   'error.pending_rejected':
     'The quiz admin did not approve this attempt. Please ask the quiz admin.',
+  'error.attempt_voided':
+    'The quiz admin cancelled this attempt, so it does not count. Please ask the quiz admin if you may take the quiz again.',
   'error.bank_too_small': 'This quiz is not ready yet. Please ask the quiz admin.',
   'error.network': 'Could not reach the server. Check your internet and try again.',
   'error.generic': 'Something went wrong. Please try again.',

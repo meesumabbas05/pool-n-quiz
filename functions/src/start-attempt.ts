@@ -309,12 +309,15 @@ async function runStartOnce(
       .map((d) => ({ ref: d.ref, id: d.id, data: d.data()! }))
     let finished = 0
     // The most recent used attempt (submitted, timed out or a rejected pending one).
-    let lastUsed: { at: number; id: string; rejected: boolean } | null = null
-    const markUsed = (d: { id: string; data: DocumentData }, rejected: boolean) => {
+    let lastUsed: { at: number; id: string; kind: 'rejected' | 'void' | 'other' } | null = null
+    const markUsed = (
+      d: { id: string; data: DocumentData },
+      kind: 'rejected' | 'void' | 'other',
+    ) => {
       finished++
       const at = usedAt(d.data)
       if (!lastUsed || at > lastUsed.at || (at === lastUsed.at && d.id > lastUsed.id)) {
-        lastUsed = { at, id: d.id, rejected }
+        lastUsed = { at, id: d.id, kind }
       }
     }
     let expiredWritten = false
@@ -327,12 +330,12 @@ async function runStartOnce(
         if (isExpired(d.data, now)) {
           tx.update(d.ref, expirePatch(d.data, p.durationSec))
           expiredWritten = true
-          markUsed(d, false)
+          markUsed(d, 'other')
         } else inProgress = true
-      } else if (status === 'submitted' || status === 'timed_out') markUsed(d, false)
-      // A pending attempt the admin rejected still uses up the candidate's attempt, else
-      // the phone (which knows the key) could simply start again. Other void ones never count.
-      else if (status === 'void' && d.data.rejectedPending === true) markUsed(d, true)
+      } else if (status === 'submitted' || status === 'timed_out') markUsed(d, 'other')
+      // D11.1: every void attempt uses up the candidate's attempt (a rejected pending one
+      // too, else the phone, which knows the key, could simply start again).
+      else if (status === 'void') markUsed(d, d.data.rejectedPending === true ? 'rejected' : 'void')
       else if (status === 'pending') pending.push(d)
       else if (status === 'approved') approvedDocs.push(d)
     }
@@ -357,10 +360,10 @@ async function runStartOnce(
       return refuse('already_attempted', 'This attempt can no longer be started')
     }
     if (!toStart && finished >= 1 + extra) {
-      const rejected = (lastUsed as { rejected: boolean } | null)?.rejected === true
-      return rejected
-        ? refuse('pending_rejected', 'This request was rejected')
-        : refuse('already_attempted', 'This candidate has already attempted this quiz')
+      const kind = (lastUsed as { kind: string } | null)?.kind
+      if (kind === 'rejected') return refuse('pending_rejected', 'This request was rejected')
+      if (kind === 'void') return refuse('attempt_voided', 'This attempt was cancelled')
+      return refuse('already_attempted', 'This candidate has already attempted this quiz')
     }
 
     const storedKeys = phoneSnap.get('candidateKeys')

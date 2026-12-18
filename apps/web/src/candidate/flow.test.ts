@@ -226,6 +226,7 @@ describe('identity and starting (E2 3, 7)', () => {
     'attempt_in_progress_elsewhere',
     'pending_approval',
     'pending_rejected',
+    'attempt_voided',
     'bank_too_small',
   ])('%s → its own error screen', async (code) => {
     const { flow } = setup({
@@ -722,14 +723,14 @@ describe('resume on load (E3)', () => {
     expect(s.storage.m.has('quiz-attempt:maths')).toBe(true)
   })
 
-  it('void → storage cleared and the identity form (E7.1)', async () => {
+  it('void (not a rejected pending one) → storage cleared and the attempt_voided screen (D11.4)', async () => {
     const s = setup({
       getCurrentQuestion: vi.fn(async () => ({ status: 'void' as const, rejectedPending: false })),
     })
     stored(s.storage)
     await s.flow.init()
     expect(s.storage.m.has('quiz-attempt:maths')).toBe(false)
-    expect(s.flow.state().screen).toBe('identity')
+    expect(s.flow.state()).toMatchObject({ screen: 'error', errorCode: 'attempt_voided' })
   })
 
   it('void with rejectedPending → pending_rejected screen after a reload, storage cleared (E7.1)', async () => {
@@ -742,7 +743,7 @@ describe('resume on load (E3)', () => {
     expect(s.storage.m.has('quiz-attempt:maths')).toBe(false)
   })
 
-  it('void without rejectedPending is not shown as rejected even if it was pending this session', async () => {
+  it('void without rejectedPending is attempt_voided, not pending_rejected, even if it was pending this session', async () => {
     const getCurrentQuestion = vi.fn(async () => ({
       status: 'void' as const,
       rejectedPending: false,
@@ -753,34 +754,24 @@ describe('resume on load (E3)', () => {
     fill(flow)
     await flow.submitIdentity()
     await flow.checkPending()
-    expect(flow.state().screen).toBe('identity')
+    expect(flow.state()).toMatchObject({ screen: 'error', errorCode: 'attempt_voided' })
   })
 
-  it('void on a multi-language quiz → the language picker; on a closed quiz → closed', async () => {
-    const a = setup(
-      {
-        getCurrentQuestion: vi.fn(async () => ({
-          status: 'void' as const,
-          rejectedPending: false,
-        })),
-      },
-      info({ languages: ['en', 'ur'] }),
-    )
-    stored(a.storage)
-    await a.flow.init()
-    expect(a.flow.state().screen).toBe('language')
-    const b = setup(
-      {
-        getCurrentQuestion: vi.fn(async () => ({
-          status: 'void' as const,
-          rejectedPending: false,
-        })),
-      },
-      info({ open: false }),
-    )
-    stored(b.storage)
-    await b.flow.init()
-    expect(b.flow.state().screen).toBe('closed')
+  it('void shows attempt_voided whatever the quiz setup (no restart offered)', async () => {
+    for (const i of [info({ languages: ['en', 'ur'] }), info({ open: false })]) {
+      const a = setup(
+        {
+          getCurrentQuestion: vi.fn(async () => ({
+            status: 'void' as const,
+            rejectedPending: false,
+          })),
+        },
+        i,
+      )
+      stored(a.storage)
+      await a.flow.init()
+      expect(a.flow.state()).toMatchObject({ screen: 'error', errorCode: 'attempt_voided' })
+    }
   })
 
   it('newCandidate() after done clears the attempt and shows a fresh identity form (E7.1)', async () => {
@@ -931,6 +922,7 @@ describe('error screens have a way out (E7.3)', () => {
     'attempt_in_progress_elsewhere',
     'pending_approval',
     'pending_rejected',
+    'attempt_voided',
     'bank_too_small',
   ])('%s → retry() re-runs the load from the start', async (code) => {
     const startAttempt = vi

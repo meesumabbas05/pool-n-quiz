@@ -427,14 +427,14 @@ export function ResultsPage({ quizId }: { quizId: string }) {
         <summary>What do Void, Disqualify and Extra attempt do?</summary>
         <ul>
           <li>
-            <strong>Void</strong> removes an attempt from the results. A voided attempt does not use
-            up an attempt, so it frees the candidate to start again with the same link. If you void
-            a submitted attempt, their previous finished attempt (if any) counts again as their
-            result.
+            <strong>Void</strong> removes an attempt from the results, ranks, the shortlist and
+            exports. A voided attempt still uses up the candidate&apos;s attempt, so voiding alone
+            never lets them start again. If you void a submitted attempt, their previous finished
+            attempt (if any) counts again as their result.
           </li>
           <li>
-            <strong>Void + grant extra attempt</strong> does both: the candidate can start again,
-            and the extra attempt gives them two retries in total.
+            <strong>Void + grant extra attempt</strong> does both: it voids the attempt and gives
+            the candidate exactly one more attempt.
           </li>
           <li>
             A <strong>pending</strong> attempt cannot be voided. Approve or reject it in the Pending

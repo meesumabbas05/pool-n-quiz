@@ -96,6 +96,7 @@ const START_ERROR_SCREENS = new Set([
   'attempt_in_progress_elsewhere',
   'pending_approval',
   'pending_rejected',
+  'attempt_voided',
   'bank_too_small',
 ])
 /** Longest a manual submit waits for queued tab events (a deadline submit: until deadline + this). */
@@ -207,7 +208,8 @@ export function createFlow(deps: FlowDeps): Flow {
 
   /**
    * The stored attempt is void. A rejected pending one (`rejectedPending`, Stage D §D9) shows the
-   * pending_rejected screen; any other void attempt starts normally.
+   * pending_rejected screen; any other void attempt uses up the attempt (§D11) and shows
+   * attempt_voided. Neither offers a restart.
    */
   function handleVoid(rejected: boolean) {
     stopRunning()
@@ -221,7 +223,7 @@ export function createFlow(deps: FlowDeps): Flow {
       tabWarning: false,
     })
     if (rejected) showError('pending_rejected')
-    else afterNoAttempt()
+    else showError('attempt_voided')
   }
 
   function showError(code: string) {

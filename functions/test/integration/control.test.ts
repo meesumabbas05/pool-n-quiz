@@ -284,7 +284,7 @@ describe('grantExtraAttempt (F2)', () => {
 })
 
 describe('voidAttempt (F2, Decision 1)', () => {
-  it('voids an in-progress attempt, frees the candidate and audits attempt_voided', async () => {
+  it('voids an in-progress attempt, uses up the attempt and audits attempt_voided', async () => {
     const a = await withAttempt('in_progress')
     const t = a.owner.token
     const r = await call(
@@ -303,8 +303,11 @@ describe('voidAttempt (F2, Decision 1)', () => {
     expect(log).toHaveLength(1)
     expect(log[0]!.before).toMatchObject({ status: 'in_progress' })
     expect(log[0]!.after).toMatchObject({ status: 'void', reason: 'stuck' })
-    // a void attempt does not use up the attempt: the candidate can start again
-    expect((await call('startAttempt', { slug: a.slug, ...a.id })).error).toBeUndefined()
+    // D11: a void attempt uses up the attempt; the candidate cannot start again by themselves
+    expect(errorOf(await call('startAttempt', { slug: a.slug, ...a.id }))).toEqual({
+      status: 'FAILED_PRECONDITION',
+      details: { code: 'attempt_voided' },
+    })
   })
 
   it('voiding a submitted attempt is allowed; voiding a void one is a no-op', async () => {

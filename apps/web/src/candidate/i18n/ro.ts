@@ -60,6 +60,8 @@ export const ro: Dict = {
     'Aap ki koshish manzoori ka intezar kar rahi hai. Barae meherbani quiz admin se poochein.',
   'error.pending_rejected':
     'Quiz admin ne yeh koshish manzoor nahi ki. Barae meherbani quiz admin se poochein.',
+  'error.attempt_voided':
+    'Quiz admin ne yeh koshish cancel kar di hai, is liye yeh shumaar nahi hogi. Kya aap dobara quiz de sakte hain? Barae meherbani quiz admin se poochein.',
   'error.bank_too_small': 'Yeh quiz abhi tayyar nahi hai. Barae meherbani quiz admin se poochein.',
   'error.network':
     'Server se rabta nahi ho saka. Apna internet check karein aur dobara koshish karein.',

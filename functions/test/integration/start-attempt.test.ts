@@ -508,14 +508,29 @@ describe('startAttempt: second attempts (step 6)', () => {
     ).toBe(1)
   })
 
-  it('a void attempt does not count; the identity can start again', async () => {
+  it('a void attempt uses up the attempt: attempt_voided, even with its old token', async () => {
     const q = await seedQuiz()
     const id = identity()
     const s1 = await start(q.slug, id)
     await setStatus(q.quizId, s1.attemptId, { status: 'void' })
+    for (const extra of [{}, { attemptId: s1.attemptId, attemptToken: s1.attemptToken }]) {
+      expect(errorOf(await callStart(q.slug, id, extra))).toEqual({
+        status: 'FAILED_PRECONDITION',
+        details: { code: 'attempt_voided' },
+      })
+    }
+  })
+
+  it('void then an extra attempt starts, and it is a redo (the voided one had started)', async () => {
+    const q = await seedQuiz({ fiqh: 12, seerah: 4 })
+    const id = identity()
+    const s1 = await start(q.slug, id)
+    await setStatus(q.quizId, s1.attemptId, { status: 'void' })
+    const key = await keyOf(id)
+    await db().doc(`quizzes/${q.quizId}/candidates/${key}`).update({ extraAttemptsGranted: 1 })
     const s2 = await start(q.slug, id)
     expect(s2.attemptId).not.toBe(s1.attemptId)
-    expect((await attemptDoc(q.quizId, s2.attemptId))!.isRedo).toBe(false)
+    expect((await attemptDoc(q.quizId, s2.attemptId))!.isRedo).toBe(true)
   })
 })
 
@@ -538,12 +553,12 @@ describe('startAttempt: rejected pending attempts count (D3 step 6)', () => {
     expect((await db().collection(`quizzes/${q.quizId}/attempts`).get()).size).toBe(1)
   })
 
-  it('a void attempt without rejectedPending still does not count', async () => {
+  it('a void attempt with rejectedPending false uses the attempt up as attempt_voided', async () => {
     const q = await seedQuiz()
     const id = identity()
     const s = await start(q.slug, id)
     await setStatus(q.quizId, s.attemptId, { status: 'void', rejectedPending: false })
-    expect((await callStart(q.slug, id)).error).toBeUndefined()
+    expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'attempt_voided' })
   })
 
   it('an extra attempt lets a rejected candidate start, marked as a redo', async () => {
@@ -567,6 +582,13 @@ describe('startAttempt: rejected pending attempts count (D3 step 6)', () => {
     const s2 = await start(q.slug, id)
     await setStatus(q.quizId, s2.attemptId, { ...rejected, submittedAt: at(2_000) })
     expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'pending_rejected' })
+    // a plain void one is the most recent
+    await setStatus(q.quizId, s2.attemptId, {
+      status: 'void',
+      rejectedPending: false,
+      submittedAt: at(2_500),
+    })
+    expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'attempt_voided' })
     // now the submitted one is the more recent
     await setStatus(q.quizId, s1.attemptId, { submittedAt: at(3_000) })
     expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'already_attempted' })
@@ -775,8 +797,11 @@ describe('startAttempt: simultaneous starts (step 6-7 transaction)', () => {
       })
       const first = await callStart(q.slug, id)
       expect((first.result as any).status).toBe('started')
-      // the candidate document now exists; void its attempt so the candidate may start again
+      // the candidate document now exists; void its attempt and grant one more so it may start again
       await setStatus(q.quizId, (first.result as any).attemptId, { status: 'void' })
+      await db()
+        .doc(`quizzes/${q.quizId}/candidates/${await keyOf(id)}`)
+        .update({ extraAttemptsGranted: 1 })
       const n = trial % 2 === 0 ? 2 : 3
       const results = await Promise.all(Array.from({ length: n }, () => callStart(q.slug, id)))
       const started = results.filter((r) => (r.result as any)?.status === 'started')
