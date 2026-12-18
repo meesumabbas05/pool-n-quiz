@@ -54,6 +54,9 @@ importers:
         specifier: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
         version: https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
     devDependencies:
+      '@fontsource/poppins':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@preact/preset-vite':
         specifier: ^2.10.6
         version: 2.10.6(@babel/core@7.29.20)(preact@10.29.8)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(yaml@2.9.1))
@@ -706,6 +709,9 @@ packages:
 
   '@firebase/webchannel-wrapper@1.0.7':
     resolution: {integrity: sha512-phBFwieDLvkZGYN9CE9ZFNEIoBVksprzsnCzQejCmCHtgwCXReeuRpoEGN9C4EbhONztv8NRV1tau6Rb9pONwQ==}
+
+  '@fontsource/poppins@5.3.1':
+    resolution: {integrity: sha512-sH7ktN6Hs8VatX6SgvQCVDXk3HonZZNMPhjJT3PaY/4qhzDWKDcqydQG/550sqbjiSLrEqHTsr0EnAT+zcgq/A==}
 
   '@google-cloud/cloud-sql-connector@1.13.2':
     resolution: {integrity: sha512-eDrP18VXRwJ5k6XflHwDW2wpydO6cF5Kuyyvku7bFKH3rpsL2dkXqCMUmsFVZ5IfhIgdLCWsSZrAdrwodWjoBA==}
@@ -5005,6 +5011,8 @@ snapshots:
       tslib: 2.9.1
 
   '@firebase/webchannel-wrapper@1.0.7': {}
+
+  '@fontsource/poppins@5.3.1': {}
 
   '@google-cloud/cloud-sql-connector@1.13.2':
     dependencies:
