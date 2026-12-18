@@ -36,6 +36,16 @@ describe('candidate dictionaries (E6)', () => {
     expect(ro.retryCheck).not.toBe(ro.retry)
   })
 
+  it('end attempt_voided with an instruction, not a question (L4)', () => {
+    for (const d of [en, ro, ur]) expect(d['error.attempt_voided']).not.toMatch(/[?؟]/)
+    expect(ur['error.attempt_voided']).toMatch(
+      /دوبارہ کوئز دینے کی اجازت کے لیے کوئز ایڈمن سے پوچھیں۔$/,
+    )
+    expect(ro['error.attempt_voided']).toMatch(
+      /Dobara quiz dene ki ijazat ke liye quiz admin se poochein\.$/,
+    )
+  })
+
   it('t() fills placeholders', () => {
     expect(t('en', 'progress', { n: 2, total: 5 })).toBe('2 / 5')
   })
