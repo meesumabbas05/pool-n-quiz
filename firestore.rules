@@ -11,11 +11,14 @@ rules_version = '2';
 // is closed to clients.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // The co-admin branch needs a verified email on the token (an account registered before the
+    // invitee did has none). The owner branch does not.
     // A quiz without an adminUids field (every quiz made before co-admins) has no co-admins.
     function isAdminOf(quiz) {
       return request.auth != null
         && (quiz.ownerUid == request.auth.uid
-          || request.auth.uid in quiz.get('adminUids', []));
+          || (request.auth.token.email_verified == true
+            && request.auth.uid in quiz.get('adminUids', [])));
     }
 
     function isAdminOfQuiz(quizId) {

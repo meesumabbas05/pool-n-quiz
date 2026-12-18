@@ -19,11 +19,12 @@ import {
   where,
 } from 'firebase/firestore'
 
-// Stage G1 (+H3): every collection and subcollection path the app uses, checked for five roles.
+// Stage G1 (+H3): every collection and subcollection path the app uses, checked for six roles.
 //   signedOut : no auth at all
 //   nonOwner  : signed in as 'other', looking at data that belongs to 'owner'
 //   owner     : signed in as 'owner', the creator the data belongs to
-//   coAdmin   : signed in as 'co', listed in quizzes/q1 adminUids (never in q2)
+//   coAdmin   : signed in as 'co' with a verified email, listed in quizzes/q1 adminUids (never in q2)
+//   unverified: signed in as 'unv', listed in adminUids but the token's email is not verified (H6)
 //   removed   : signed in as 'gone', a former co-admin of q1 (no longer in adminUids)
 // Expectations are explicit per row: `read` is a single-document get, `list` a collection query
 // (the quiz list uses the ownerUid filter the web app really sends). Browsers never write
@@ -35,6 +36,7 @@ type Allow = {
   nonOwner: boolean
   owner: boolean
   coAdmin: boolean
+  unverified: boolean
   removed: boolean
 }
 type Row = {
@@ -52,6 +54,7 @@ const admins: Allow = {
   nonOwner: false,
   owner: true,
   coAdmin: true,
+  unverified: false,
   removed: false,
 }
 // The creator's own admins/{uid} data: a co-admin has no access to someone else's profile.
@@ -136,7 +139,11 @@ beforeAll(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore()
     for (const r of MATRIX) await setDoc(doc(db, r.path), { a: 1 })
-    await setDoc(doc(db, 'quizzes/q1'), { title: 'Mine', ownerUid: 'owner', adminUids: ['co'] })
+    await setDoc(doc(db, 'quizzes/q1'), {
+      title: 'Mine',
+      ownerUid: 'owner',
+      adminUids: ['co', 'unv'],
+    })
     await setDoc(doc(db, 'admins/owner'), { name: 'Owner', role: 'creator' })
     await setDoc(doc(db, 'admins/other'), { name: 'Other', role: 'creator' })
     await setDoc(doc(db, 'quizzes/q2'), { title: 'Theirs', ownerUid: 'other' })
@@ -148,18 +155,21 @@ afterAll(async () => {
   await env?.cleanup()
 })
 
-const ROLES = ['signedOut', 'nonOwner', 'owner', 'coAdmin', 'removed'] as const
+const ROLES = ['signedOut', 'nonOwner', 'owner', 'coAdmin', 'unverified', 'removed'] as const
 type Role = (typeof ROLES)[number]
 const UID: Record<Exclude<Role, 'signedOut'>, string> = {
   nonOwner: 'other',
   owner: 'owner',
   coAdmin: 'co',
+  unverified: 'unv',
   removed: 'gone',
 }
 const dbFor = (role: Role) =>
   role === 'signedOut'
     ? env.unauthenticatedContext().firestore()
-    : env.authenticatedContext(UID[role]).firestore()
+    : env
+        .authenticatedContext(UID[role], role === 'coAdmin' ? { email_verified: true } : {})
+        .firestore()
 
 const check = (allowed: boolean, p: Promise<unknown>) =>
   allowed ? assertSucceeds(p) : assertFails(p)
@@ -182,15 +192,10 @@ describe('G1 matrix: list of the parent collection', () => {
     // the rule compares with their own uid. Co-admins use the second query.
     const q =
       colPath === 'quizzes'
-        ? role === 'coAdmin' || role === 'removed'
+        ? role === 'coAdmin' || role === 'unverified' || role === 'removed'
           ? query(collection(db, colPath), where('adminUids', 'array-contains', UID[role]))
           : query(collection(db, colPath), where('ownerUid', '==', 'owner'))
         : collection(db, colPath)
-    if (colPath === 'quizzes' && role === 'removed') {
-      // The query itself is allowed (it only asks for the caller's own uid) but returns nothing.
-      expect((await assertSucceeds(getDocs(q))).empty).toBe(true)
-      return
-    }
     await check(r.list[role], getDocs(q))
   })
 })
@@ -259,6 +264,25 @@ describe('G1 matrix: collection-level access', () => {
     await assertSucceeds(getDoc(doc(dbFor('nonOwner'), 'quizzes/old/questions/x')))
   })
 
+  it('an unverified co-admin is refused everywhere, a verified token is accepted (H6)', async () => {
+    const unv = dbFor('unverified')
+    for (const path of [
+      'quizzes/q1',
+      'quizzes/q1/questions/x',
+      'quizzes/q1/attempts/a1/answers/b',
+    ]) {
+      await assertFails(getDoc(doc(unv, path)))
+    }
+    // the same uid with email_verified true would be accepted: only the token differs
+    const asVerified = env.authenticatedContext('unv', { email_verified: true }).firestore()
+    await assertSucceeds(getDoc(doc(asVerified, 'quizzes/q1')))
+    // an explicit email_verified: false is refused too
+    const explicit = env.authenticatedContext('co', { email_verified: false }).firestore()
+    await assertFails(getDoc(doc(explicit, 'quizzes/q1/questions/x')))
+    // the owner needs no verified email
+    await assertSucceeds(getDoc(doc(dbFor('owner'), 'quizzes/q1')))
+  })
+
   it('a removed co-admin is refused on their next read, and can be added again', async () => {
     const db = dbFor('coAdmin')
     await assertSucceeds(getDoc(doc(db, 'quizzes/q1/questions/x')))
@@ -269,7 +293,7 @@ describe('G1 matrix: collection-level access', () => {
     await assertFails(getDoc(doc(db, 'quizzes/q1/questions/x')))
     await assertFails(getDoc(doc(db, 'quizzes/q1/attempts/a1/answers/b')))
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await updateDoc(doc(ctx.firestore(), 'quizzes/q1'), { adminUids: ['co'] })
+      await updateDoc(doc(ctx.firestore(), 'quizzes/q1'), { adminUids: ['co', 'unv'] })
     })
     await assertSucceeds(getDoc(doc(db, 'quizzes/q1')))
   })
