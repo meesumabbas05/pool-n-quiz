@@ -6,8 +6,10 @@ import { missingFirebaseEnv } from './src/admin/firebase-env.js'
 // "source" export condition: resolve @quiz/shared from src (dev, build and tests).
 // Env files live in apps/web (.env.development, .env.emulator, your own .env / .env.local).
 export default defineConfig(({ command, mode }) => {
+  // QUIZ_WEB_ENV_DIR points Vite at another folder for .env files (the build test uses an empty one).
+  const envDir = process.env.QUIZ_WEB_ENV_DIR ?? process.cwd()
   if (command === 'build' && mode !== 'emulator') {
-    const missing = missingFirebaseEnv(loadEnv(mode, process.cwd(), 'VITE_'))
+    const missing = missingFirebaseEnv(loadEnv(mode, envDir, 'VITE_'))
     if (missing.length > 0) {
       throw new Error(
         `Production build needs the Firebase web config: set ${missing.join(', ')} (see .env.example).`,
@@ -15,6 +17,7 @@ export default defineConfig(({ command, mode }) => {
     }
   }
   return {
+    envDir,
     plugins: [preact()],
     // dist/.vite/manifest.json: scripts/check-budget.mjs computes the candidate first-load size from it.
     build: { manifest: true },

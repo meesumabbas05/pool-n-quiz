@@ -126,7 +126,10 @@ describe('web build modes', () => {
   }, 60000)
 
   it('production mode fails without the Firebase config', () => {
-    const r = build(null, {})
+    // an empty env folder: the owner's git-ignored apps/web/.env.local must not leak in
+    const emptyEnvDir = mkdtempSync(join(tmpdir(), 'quiz-web-env-'))
+    outDirs.push(emptyEnvDir)
+    const r = build(null, { QUIZ_WEB_ENV_DIR: emptyEnvDir })
     expect(r.status).not.toBe(0)
     expect(r.output).toMatch(/VITE_FIREBASE_API_KEY/)
   }, 60000)
