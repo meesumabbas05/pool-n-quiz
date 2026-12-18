@@ -85,6 +85,7 @@ These override the requirements doc where they differ.
 6. **Admin sign-in is email/password only** in phase 1.
 7. **Answers are final.** Once the candidate presses Next, that answer can't change; a save for any question other than the current one is rejected.
 8. **No git remote yet.** Commit locally; ask the owner before creating a GitHub repo or pushing.
+9. **Names and details are typed in English only** (owner, 2026-12-18). No Urdu-script folding is added to name matching; R-A15 is closed.
 
 ## Design notes and gaps found in the doc
 1. **Timeline.** 12 Rajab 1448 falls around 21–22 Dec 2026, i.e. days away. If that's the real deadline, phase 1 must be cut further; suggested must-haves: M0–M6, gradeQuiz, a basic results table, export. Filters, same-phone view, audit log and load testing next.

@@ -3,11 +3,10 @@
 Every IMPORTANT review finding was fixed and re-reviewed during the build. What is left here is low priority. Nothing below blocks phase 1.
 
 ## Decisions for you
-1. **Urdu name matching (R-A15).** Fold the variant letters (ہ/ة/ۃ, ھ/ه) and Latin accents when matching names? This is cheaper before real data exists, because changing it later changes candidate keys.
-2. **Zero-width non-joiner (R-C-L10).** Question import strips U+200C. Keep it, since it can matter in Urdu spelling?
-3. **Void + extra attempt (R-F-L2).** Voiding already frees the candidate, so "void + grant one more" gives two retries. Keep it, or make void alone not free them?
-4. **isRedo after a rejected pending name (R-D-L15).** It currently marks their first real quiz as a redo. Should it?
-5. **Urdu and Roman Urdu screen text (Stage E).** It was drafted by the builder and needs a native speaker's read.
+1. **Zero-width non-joiner (R-C-L10).** Question import strips U+200C. Keep it, since it can matter in Urdu spelling?
+2. **Void + extra attempt (R-F-L2).** Voiding already frees the candidate, so "void + grant one more" gives two retries. Keep it, or make void alone not free them?
+3. **isRedo after a rejected pending name (R-D-L15).** It currently marks their first real quiz as a redo. Should it?
+4. **Urdu and Roman Urdu screen text (Stage E).** It was drafted by the builder and needs a native speaker's read.
 
 ## Worth doing before 12 Rajab (my recommendation)
 - **Start limit (R-D-L5, R-D-L13).** It is 300 starts a minute per IP, with an effective cap of about 270. A 1,000-candidate burst over one venue Wi-Fi IP needs `START_RATE_LIMIT_PER_MIN` raised for the event (runbook §9).
@@ -28,7 +27,7 @@ Format: stage · file:line · issue · reviewer suggestion
 - R-A12 · packages/shared/package.json · no `"sideEffects": false`; functions tsconfig includes DOM lib · add for tree-shaking robustness.
 - R-A13 · commit history · some commit summaries are noun phrases, not imperative.
 - R-A14 · assignment.test.ts:197 · garbled test name; missing tests for duplicate category ids / bad country code / missing answer key.
-- R-A15 · identity.ts FOLD table · still unmatched Urdu variants: فاطمہ (U+06C1) vs فاطمة/فاطمۃ (teh marbuta → U+06C3); بھائی vs بهائی (Arabic heh for do-chashmi U+06BE); Latin accents (josé ≠ jose) · **owner decision, cheaper before real data exists**: map U+0629/U+06C3 → U+06C1, maybe U+06BE → U+06C1, and NFKD to fold accents.
+- R-A15 · **closed: owner decided names are typed in English only (PLAN Decision 9)** · identity.ts FOLD table · still unmatched Urdu variants: فاطمہ (U+06C1) vs فاطمة/فاطمۃ (teh marbuta → U+06C3); بھائی vs بهائی (Arabic heh for do-chashmi U+06BE); Latin accents (josé ≠ jose) · **owner decision, cheaper before real data exists**: map U+0629/U+06C3 → U+06C1, maybe U+06BE → U+06C1, and NFKD to fold accents.
 - R-A16 · quiz-config.ts · validation error order no longer matches contract list order (harmless).
 - R-A17 · functions/test/bundle.test.ts · bundle test rebuilds functions/deploy in place; a running emulator briefly sees it deleted · build into a temp dir.
 - R-A18 · functions · no watch rebuild for the emulator during development · add build:watch.
