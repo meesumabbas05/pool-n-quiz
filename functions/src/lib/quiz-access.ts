@@ -89,3 +89,10 @@ export async function loadAdminQuiz(quizId: string, uid: string, token: TokenInf
   checkAccess(q.data, uid, false, token)
   return q
 }
+
+/** Outside a transaction: the quiz, for its owner only (co-admins get owner_only). */
+export async function loadOwnerQuiz(quizId: string, uid: string, token: TokenInfo) {
+  const q = await loadOut(quizId)
+  checkAccess(q.data, uid, true, token)
+  return q
+}

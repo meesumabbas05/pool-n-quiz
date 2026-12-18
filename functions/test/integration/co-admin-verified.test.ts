@@ -303,3 +303,37 @@ describe('the invited email, not just any verified email (H7)', () => {
     expect(q.coAdmins).toEqual({})
   })
 })
+
+describe('parallel adds of the same new email never fail with INTERNAL', () => {
+  it.each([2, 3, 4])(
+    '%i parallel adds, several rounds: one wins, the rest get already_admin',
+    async (parallel) => {
+      const { owner, quizId } = await setup()
+      for (let round = 0; round < 3; round++) {
+        const email = newEmail()
+        const results = await Promise.all(
+          Array.from({ length: parallel }, () =>
+            call('addQuizAdmin', { quizId, email }, owner.token),
+          ),
+        )
+        const ok = results.filter((r) => !r.error)
+        expect(ok, JSON.stringify(results)).toHaveLength(1)
+        for (const r of results.filter((x) => x.error)) {
+          expect(r.error?.details).toEqual({
+            code: 'validation_failed',
+            errors: [{ field: 'email', code: 'already_admin' }],
+          })
+        }
+        const uid = (ok[0]!.result as any).uid
+        // exactly one Auth user for the email, and it is the one that was added
+        expect((await getAuth().getUserByEmail(email)).uid).toBe(uid)
+        expect((await getAuth().getUser(uid)).email).toBe(email)
+        const q = await quiz(quizId)
+        expect(q.adminUids.filter((u: string) => u === uid)).toHaveLength(1)
+        expect(q.coAdmins[uid].email).toBe(email)
+        expect((await db().doc(`admins/${uid}`).get()).exists).toBe(true)
+      }
+    },
+    90_000,
+  )
+})
