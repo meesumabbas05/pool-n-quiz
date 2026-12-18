@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "bahar-e-danish-qualifier",
     "public": "apps/web/dist",
     "predeploy": ["pnpm --dir \"$PROJECT_DIR\" --filter @quiz/web build:prod"],
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
