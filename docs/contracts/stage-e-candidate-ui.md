@@ -44,3 +44,6 @@ The candidate app lives at `/q/:slug`, uses only the Stage D callables, and neve
 7. **Screen sleep.** On the question and Submit screens the app holds a screen wake lock (`navigator.wakeLock.request('screen')` where available, re-acquired when the page becomes visible), so the screen turning off by itself doesn't count as leaving.
 8. **Clock offset.** The server-clock offset uses the request midpoint (`serverNow − (sentAt + receivedAt) / 2`), and a response whose round trip is longer than 3 s doesn't replace an estimate from a faster one.
 9. **Leaves across the deadline.** If the candidate is away when the attempt ends (auto-submit), the open leave is closed with `returnedAt = now` and sent before `submitAttempt`, within the same flush bound.
+
+## E8. English-only names
+See Stage D §D10: the identity form rejects names that fail `isEnglishName` before calling the server, with a message in the chosen language (en, ur, ro), and handles the server codes `name_not_english` / `father_name_not_english` the same way.
