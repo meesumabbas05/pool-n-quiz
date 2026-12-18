@@ -462,7 +462,7 @@
   padding-block: 0.5rem;
 }
 .cq[lang='ur'] .cq-opt::before {
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   line-height: 1;
-  padding-top: 0.45rem;
+  padding-top: 0.3rem;
 }
