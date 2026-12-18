@@ -116,13 +116,34 @@ Admin sign-up is open (Decision 6: email and password only): open
 `https://<project>.web.app/admin/signup`, enter name, email and password. That creates the Auth user
 and `admins/{uid}` through `ensureAdmin`. Every admin sees only their own quizzes.
 
-Because sign-up stays open, **anyone who finds `/admin/signup` can create an admin account** (they
-see only their own quizzes, never yours). If that is not acceptable, after creating the admins you
-need, disable new sign-ups: Authentication > Settings > User actions > untick "Enable create
-(sign-up)". Existing admins can still sign in. Re-enable it to add another admin.
+Because sign-up stays open until you close it, **anyone who finds `/admin/signup` can create an
+admin account** (they see only their own quizzes, never yours). **Turn public sign-up off once the
+first admin exists:** Firebase console > Authentication > Settings > User actions > untick "Enable
+create (sign-up)". Existing admins can still sign in, and the app keeps working with it off: new
+admins are added by a quiz creator (section 5a), and the sign-up page then says "New admin accounts
+are by invitation only. Ask a quiz creator to add your email."
 
 Then, in the admin screens: create the quiz, import questions (CSV or Excel), check the bank-size
 warning, set windows or open it by hand, download the QR code.
+
+## 5a. Co-admins on a quiz
+
+Only a quiz's creator can add or remove co-admins (Decision 10). A co-admin can do everything the
+creator can on that quiz except archive or unarchive it and manage admins. A co-admin's quiz also
+shows in their own `/admin` list with a "Shared with you" badge.
+
+- **Add:** open the quiz > Edit > "Quiz admins" card > type the person's email > "Add admin". If the
+  email has no account yet, the server creates one (no password) and the page sends them Firebase's
+  "set your password" email; only the owner of that inbox can get in. If sending fails, press "Send
+  the link again". If they already have an account, they just sign in at `/admin` as usual.
+- **Remove:** the same card > "Remove" next to their email > confirm. They lose access at once (the
+  next read or call is refused). Their account and sign-in are not deleted.
+- A quiz can have at most 20 co-admins. Adding is an addition: the creator stays the creator.
+- The reset email: Firebase console > Authentication > Templates > Password reset. You can edit the
+  subject and text there, and set the sender name to "Bahar-e-Danish" (Customize > sender name).
+  The link opens Firebase's own page where the person picks a password.
+- Deploy `firestore.rules` and the functions together with the web build: the rules and the
+  `addQuizAdmin` / `removeQuizAdmin` callables are part of this feature.
 
 ## 6. Daily backup
 
