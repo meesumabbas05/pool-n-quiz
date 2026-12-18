@@ -336,10 +336,10 @@ export function buildImport(input: {
         }
       }
     } else {
-      const want = correctRaw.toLowerCase()
-      const found = textLang
-        ? (options[textLang] ?? []).findIndex((o) => o.toLowerCase() === want)
-        : -1
+      // C4: joiners (U+200C/U+200D) do not matter here; the stored options keep them
+      const plain = (v: string) => v.replace(/[\u200C\u200D]/g, '').toLowerCase()
+      const want = plain(correctRaw)
+      const found = textLang ? (options[textLang] ?? []).findIndex((o) => plain(o) === want) : -1
       if (found < 0) err('correct_text_not_found', 'correct_option')
       else correctIndex = found
     }

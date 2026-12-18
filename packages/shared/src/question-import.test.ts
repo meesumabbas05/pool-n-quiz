@@ -416,6 +416,26 @@ describe('buildImport', () => {
     expect(ur.questions[0]!.correctIndex).toBe(1)
   })
 
+  it('matches a text answer ignoring U+200C/U+200D on both sides; stored options keep them (C4)', () => {
+    const opt = 'خوش\u200Cقسمت'
+    for (const answer of [opt, 'خوشقسمت', 'خوش\u200Dقسمت']) {
+      const r = run([withCell(7, 'ک', withCell(8, opt, withCell(10, answer)))], {
+        correctFormat: 'text',
+        correctTextLang: 'ur',
+      })
+      expect(r.problems).toEqual([])
+      expect(r.questions[0]!.correctIndex).toBe(1)
+      expect(r.questions[0]!.options.ur![1]).toBe(opt)
+    }
+    // an option typed without the joiner matches an answer that has it
+    const r = run([withCell(7, 'ک', withCell(8, 'خوشقسمت', withCell(10, opt)))], {
+      correctFormat: 'text',
+      correctTextLang: 'ur',
+    })
+    expect(r.questions[0]!.correctIndex).toBe(1)
+    expect(r.questions[0]!.options.ur![1]).toBe('خوشقسمت')
+  })
+
   it('validates ids and detects duplicates on the later row', () => {
     const r = run([
       withCell(0, 'bad id!'),
