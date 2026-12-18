@@ -187,6 +187,23 @@ beforeAll(async () => {
   expect(imported.result).toMatchObject({ created: bank.length, updated: 0, skipped: 0 })
   const open = await call('setManualState', { quizId, state: 'open' }, owner.token)
   expect(open.error).toBeUndefined()
+
+  // Warm-up, as on event day (docs/runbook.md): one start before the parallel burst, so the
+  // function workers are running and the quiz is already locked. Without it the first 20 starts
+  // overlap on cold workers and an unlocked quiz document and the Firestore emulator answers
+  // "Transaction lock timeout" (INTERNAL) for most of them; see load/README.md. The warm-up
+  // candidate is deleted again so the test sees exactly its 20 candidates.
+  const warm = await call('startAttempt', {
+    slug,
+    language: 'en',
+    name: 'Warm',
+    fatherName: 'Up',
+    phone: '03009990000',
+  })
+  expect(warm.error).toBeUndefined()
+  for (const sub of ['attempts', 'candidates', 'phones']) {
+    await db().recursiveDelete(db().collection(`quizzes/${quizId}/${sub}`))
+  }
 })
 
 describe('full quiz through the callables', () => {
