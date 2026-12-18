@@ -19,12 +19,13 @@ import {
   where,
 } from 'firebase/firestore'
 
-// Stage G1 (+H3): every collection and subcollection path the app uses, checked for six roles.
+// Stage G1 (+H3): every collection and subcollection path the app uses, checked for seven roles.
 //   signedOut : no auth at all
 //   nonOwner  : signed in as 'other', looking at data that belongs to 'owner'
 //   owner     : signed in as 'owner', the creator the data belongs to
 //   coAdmin   : signed in as 'co' with a verified email, listed in quizzes/q1 adminUids (never in q2)
 //   unverified: signed in as 'unv', listed in adminUids but the token's email is not verified (H6)
+//   mismatched: 'mis', verified, listed in adminUids, but the token's email is not the invited one (H7)
 //   removed   : signed in as 'gone', a former co-admin of q1 (no longer in adminUids)
 // Expectations are explicit per row: `read` is a single-document get, `list` a collection query
 // (the quiz list uses the ownerUid filter the web app really sends). Browsers never write
@@ -37,6 +38,7 @@ type Allow = {
   owner: boolean
   coAdmin: boolean
   unverified: boolean
+  mismatched: boolean
   removed: boolean
 }
 type Row = {
@@ -55,6 +57,7 @@ const admins: Allow = {
   owner: true,
   coAdmin: true,
   unverified: false,
+  mismatched: false,
   removed: false,
 }
 // The creator's own admins/{uid} data: a co-admin has no access to someone else's profile.
@@ -73,7 +76,9 @@ const quizSub = (p: string): Row =>
   row(`quizzes/q1/${p}`, admins, admins, '/quizzes/{quizId}/{path=**}')
 
 const MATRIX: Row[] = [
-  row('quizzes/q1', admins, admins, '/quizzes/{quizId}'),
+  // A list query cannot check one document's invited email, so a verified uid in adminUids can
+  // list the quiz document itself (but never get it, and never anything beneath it): see H7.
+  row('quizzes/q1', admins, { ...admins, mismatched: true }, '/quizzes/{quizId}'),
   quizSub('windows/w1'),
   quizSub('questions/x'),
   quizSub('importBatches/b1'),
@@ -142,7 +147,12 @@ beforeAll(async () => {
     await setDoc(doc(db, 'quizzes/q1'), {
       title: 'Mine',
       ownerUid: 'owner',
-      adminUids: ['co', 'unv'],
+      adminUids: ['co', 'unv', 'mis'],
+      coAdmins: {
+        co: { email: 'co@x.co' },
+        unv: { email: 'unv@x.co' },
+        mis: { email: 'mis@x.co' },
+      },
     })
     await setDoc(doc(db, 'admins/owner'), { name: 'Owner', role: 'creator' })
     await setDoc(doc(db, 'admins/other'), { name: 'Other', role: 'creator' })
@@ -155,21 +165,32 @@ afterAll(async () => {
   await env?.cleanup()
 })
 
-const ROLES = ['signedOut', 'nonOwner', 'owner', 'coAdmin', 'unverified', 'removed'] as const
+const ROLES = [
+  'signedOut',
+  'nonOwner',
+  'owner',
+  'coAdmin',
+  'unverified',
+  'mismatched',
+  'removed',
+] as const
 type Role = (typeof ROLES)[number]
 const UID: Record<Exclude<Role, 'signedOut'>, string> = {
   nonOwner: 'other',
   owner: 'owner',
   coAdmin: 'co',
   unverified: 'unv',
+  mismatched: 'mis',
   removed: 'gone',
+}
+const CLAIMS: Partial<Record<Role, Record<string, unknown>>> = {
+  coAdmin: { email_verified: true, email: 'co@x.co' },
+  mismatched: { email_verified: true, email: 'someone-else@x.co' },
 }
 const dbFor = (role: Role) =>
   role === 'signedOut'
     ? env.unauthenticatedContext().firestore()
-    : env
-        .authenticatedContext(UID[role], role === 'coAdmin' ? { email_verified: true } : {})
-        .firestore()
+    : env.authenticatedContext(UID[role], CLAIMS[role] ?? {}).firestore()
 
 const check = (allowed: boolean, p: Promise<unknown>) =>
   allowed ? assertSucceeds(p) : assertFails(p)
@@ -192,7 +213,7 @@ describe('G1 matrix: list of the parent collection', () => {
     // the rule compares with their own uid. Co-admins use the second query.
     const q =
       colPath === 'quizzes'
-        ? role === 'coAdmin' || role === 'unverified' || role === 'removed'
+        ? role === 'coAdmin' || role === 'unverified' || role === 'mismatched' || role === 'removed'
           ? query(collection(db, colPath), where('adminUids', 'array-contains', UID[role]))
           : query(collection(db, colPath), where('ownerUid', '==', 'owner'))
         : collection(db, colPath)
@@ -274,13 +295,38 @@ describe('G1 matrix: collection-level access', () => {
       await assertFails(getDoc(doc(unv, path)))
     }
     // the same uid with email_verified true would be accepted: only the token differs
-    const asVerified = env.authenticatedContext('unv', { email_verified: true }).firestore()
+    const asVerified = env
+      .authenticatedContext('unv', { email_verified: true, email: 'unv@x.co' })
+      .firestore()
     await assertSucceeds(getDoc(doc(asVerified, 'quizzes/q1')))
     // an explicit email_verified: false is refused too
     const explicit = env.authenticatedContext('co', { email_verified: false }).firestore()
     await assertFails(getDoc(doc(explicit, 'quizzes/q1/questions/x')))
     // the owner needs no verified email
     await assertSucceeds(getDoc(doc(dbFor('owner'), 'quizzes/q1')))
+  })
+
+  it('a verified co-admin with another email is refused on get and every subcollection (H7)', async () => {
+    const mis = dbFor('mismatched')
+    for (const path of [
+      'quizzes/q1',
+      'quizzes/q1/questions/x',
+      'quizzes/q1/attempts/a1/answers/b',
+    ]) {
+      await assertFails(getDoc(doc(mis, path)))
+    }
+    for (const col of ['quizzes/q1/windows', 'quizzes/q1/attempts', 'quizzes/q1/candidates']) {
+      await assertFails(getDocs(collection(mis, col)))
+    }
+    // the same uid with the invited email is accepted: only the token's email differs
+    const invited = env
+      .authenticatedContext('mis', { email_verified: true, email: 'Mis@X.co' })
+      .firestore()
+    await assertSucceeds(getDoc(doc(invited, 'quizzes/q1')))
+    await assertSucceeds(getDoc(doc(invited, 'quizzes/q1/questions/x')))
+    // a token without an email claim is refused too
+    const noEmail = env.authenticatedContext('co', { email_verified: true }).firestore()
+    await assertFails(getDoc(doc(noEmail, 'quizzes/q1')))
   })
 
   it('a removed co-admin is refused on their next read, and can be added again', async () => {
@@ -293,7 +339,14 @@ describe('G1 matrix: collection-level access', () => {
     await assertFails(getDoc(doc(db, 'quizzes/q1/questions/x')))
     await assertFails(getDoc(doc(db, 'quizzes/q1/attempts/a1/answers/b')))
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await updateDoc(doc(ctx.firestore(), 'quizzes/q1'), { adminUids: ['co', 'unv'] })
+      await updateDoc(doc(ctx.firestore(), 'quizzes/q1'), {
+        adminUids: ['co', 'unv', 'mis'],
+        coAdmins: {
+          co: { email: 'co@x.co' },
+          unv: { email: 'unv@x.co' },
+          mis: { email: 'mis@x.co' },
+        },
+      })
     })
     await assertSucceeds(getDoc(doc(db, 'quizzes/q1')))
   })

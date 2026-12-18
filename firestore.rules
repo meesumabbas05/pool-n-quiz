@@ -11,14 +11,25 @@ rules_version = '2';
 // is closed to clients.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // The co-admin branch needs a verified email on the token (an account registered before the
-    // invitee did has none). The owner branch does not.
-    // A quiz without an adminUids field (every quiz made before co-admins) has no co-admins.
+    // The creator always has access. A co-admin (uid in adminUids) needs a verified email on the
+    // token (H6) and, except in the list query below, that email must be the one the creator
+    // invited, quiz.coAdmins[uid].email (H7): changing an account's email to one the squatter
+    // owns and verifying it gains nothing. A quiz without an adminUids field (every quiz made
+    // before co-admins) has no co-admins.
+    function isVerifiedCoAdmin(quiz) {
+      return request.auth.token.email_verified == true
+        && request.auth.uid in quiz.get('adminUids', []);
+    }
+
+    function isInvitedEmail(quiz) {
+      return quiz.get('coAdmins', {}).get(request.auth.uid, {}).get('email', '')
+        == request.auth.token.get('email', '').lower();
+    }
+
     function isAdminOf(quiz) {
       return request.auth != null
         && (quiz.ownerUid == request.auth.uid
-          || (request.auth.token.email_verified == true
-            && request.auth.uid in quiz.get('adminUids', [])));
+          || (isVerifiedCoAdmin(quiz) && isInvitedEmail(quiz)));
     }
 
     function isAdminOfQuiz(quizId) {
@@ -26,7 +37,13 @@ service cloud.firestore {
     }
 
     match /quizzes/{quizId} {
-      allow read: if isAdminOf(resource.data);
+      allow get: if isAdminOf(resource.data);
+      // A list query cannot look at one document's map entry, so it checks adminUids and the
+      // verified email only; taking over the unverified account on invite is what protects it
+      // (and a single get of such a quiz still needs the invited email).
+      allow list: if request.auth != null
+        && (resource.data.ownerUid == request.auth.uid
+          || isVerifiedCoAdmin(resource.data));
 
       match /{path=**} {
         allow read: if isAdminOfQuiz(quizId);
