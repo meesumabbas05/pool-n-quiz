@@ -2,7 +2,15 @@
 import { FieldValue } from 'firebase-admin/firestore'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { QuizConfig } from '@quiz/shared'
-import { call, clearFirestore, createUser, db, validConfig, type TestUser } from './helpers.js'
+import {
+  call,
+  clearFirestore,
+  createUser,
+  createVerifiedUser,
+  db,
+  validConfig,
+  type TestUser,
+} from './helpers.js'
 
 // Stage H1/H2: every quiz-scoped admin callable accepts the owner or a co-admin and refuses
 // everyone else with not_owner; archiveQuiz is owner only (owner_only for a co-admin).
@@ -12,7 +20,7 @@ beforeEach(clearFirestore)
 
 async function setup() {
   const owner = await createUser()
-  const coAdmin = await createUser()
+  const coAdmin = await createVerifiedUser()
   const stranger = await createUser()
   const config = validConfig()
   const r = await call('createQuiz', { config }, owner.token)

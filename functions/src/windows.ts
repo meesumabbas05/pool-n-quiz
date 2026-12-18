@@ -5,7 +5,7 @@ import { auditInTx } from './lib/audit.js'
 import { dataObject, fail, requireAuth, validationFailed, type FieldError } from './lib/errors.js'
 import { db } from './lib/firebase.js'
 import { manualFromDoc, windowFromDoc } from './lib/open-state.js'
-import { adminQuiz, requireQuizId } from './lib/quiz-access.js'
+import { adminQuiz, requireQuizId, verifiedOf } from './lib/quiz-access.js'
 
 const MAX_LABEL = 100
 /** D0b: the longest "close after N hours". */
@@ -66,7 +66,7 @@ export const saveWindow = onCall(async (request) => {
   const firestore = db()
 
   const windowId = await firestore.runTransaction(async (tx) => {
-    await adminQuiz(tx, quizId, uid)
+    await adminQuiz(tx, quizId, uid, verifiedOf(request))
     const parsed = parseWindow(data.window)
     if (!parsed.window) throw validationFailed(parsed.errors)
     const w = parsed.window
@@ -98,7 +98,7 @@ export const deleteWindow = onCall(async (request) => {
   const windowId = data.windowId
 
   await db().runTransaction(async (tx) => {
-    await adminQuiz(tx, quizId, uid)
+    await adminQuiz(tx, quizId, uid, verifiedOf(request))
     if (typeof windowId !== 'string' || !isValidQuestionId(windowId)) {
       throw fail('not-found', 'window_not_found', 'Window not found')
     }
@@ -123,7 +123,7 @@ export const setManualState = onCall(async (request) => {
   const quizId = requireQuizId(data)
 
   const manualState = await db().runTransaction(async (tx) => {
-    const { ref, data: quiz } = await adminQuiz(tx, quizId, uid)
+    const { ref, data: quiz } = await adminQuiz(tx, quizId, uid, verifiedOf(request))
     const state = data.state
     const errors: FieldError[] = []
     if (state !== 'open' && state !== 'closed' && state !== null) {

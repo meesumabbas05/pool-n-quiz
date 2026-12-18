@@ -1,3 +1,4 @@
+import { getAuth } from 'firebase-admin/auth'
 import { getApps, initializeApp } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
 import type { QuizConfig } from '@quiz/shared'
@@ -34,6 +35,28 @@ export async function createUser(): Promise<TestUser> {
   )
   const body = (await res.json()) as { localId: string; idToken: string }
   return { uid: body.localId, token: body.idToken, email }
+}
+
+/** Signs an existing Auth-emulator user in again, so the token carries the account's current claims. */
+export async function signIn(email: string, password = 'secret123'): Promise<TestUser> {
+  const res = await fetch(
+    `http://${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    },
+  )
+  const body = (await res.json()) as { localId: string; idToken: string }
+  return { uid: body.localId, token: body.idToken, email }
+}
+
+/** A user whose email is verified (what a co-admin has after setting their password via the link). */
+export async function createVerifiedUser(): Promise<TestUser> {
+  const u = await createUser()
+  db() // makes sure the default admin app exists
+  await getAuth().updateUser(u.uid, { emailVerified: true })
+  return signIn(u.email)
 }
 
 export type CallResult = {

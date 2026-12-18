@@ -6,7 +6,7 @@ import { dataObject, requireAuth } from './lib/errors.js'
 import { expireQuizAttempts } from './lib/expiry.js'
 import { db } from './lib/firebase.js'
 import { planGrade } from './lib/grade-doc.js'
-import { loadAdminQuiz, requireQuizId } from './lib/quiz-access.js'
+import { loadAdminQuiz, requireQuizId, verifiedOf } from './lib/quiz-access.js'
 
 /** Attempts read per page; one page is written as one batch (Firestore allows 500 writes). */
 const PAGE = 500
@@ -29,7 +29,7 @@ export const gradeQuiz = onCall({ timeoutSeconds: 540, memory: '512MiB' }, async
   const uid = requireAuth(request)
   const data = dataObject(request)
   const quizId = requireQuizId(data)
-  const { data: quiz } = await loadAdminQuiz(quizId, uid)
+  const { data: quiz } = await loadAdminQuiz(quizId, uid, verifiedOf(request))
   const firestore = db()
 
   const duration = typeof quiz.durationSec === 'number' ? quiz.durationSec : 0

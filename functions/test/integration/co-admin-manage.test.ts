@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { getAuth } from 'firebase-admin/auth'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { call, clearFirestore, createUser, db, validConfig } from './helpers.js'
+import { call, clearFirestore, createUser, createVerifiedUser, db, validConfig } from './helpers.js'
 
 // Stage H2: addQuizAdmin / removeQuizAdmin.
 
@@ -39,7 +39,7 @@ describe('addQuizAdmin', () => {
 
   it('refuses a stranger with not_owner and a co-admin with owner_only', async () => {
     const { owner, other, quizId } = await setup()
-    const co = await createUser()
+    const co = await createVerifiedUser()
     expect(
       (await call('addQuizAdmin', { quizId, email: co.email }, owner.token)).error,
     ).toBeUndefined()
@@ -53,14 +53,14 @@ describe('addQuizAdmin', () => {
 
   it('adds an existing account without creating one, trims and lower-cases the email', async () => {
     const { owner, quizId } = await setup()
-    const co = await createUser()
+    const co = await createVerifiedUser()
     const r = await call(
       'addQuizAdmin',
       { quizId, email: `  ${co.email.toUpperCase()} ` },
       owner.token,
     )
     expect(r.error).toBeUndefined()
-    expect(r.result).toEqual({ uid: co.uid, email: co.email, created: false })
+    expect(r.result).toEqual({ uid: co.uid, email: co.email, created: false, verified: true })
     const q = await quiz(quizId)
     expect(q.adminUids).toEqual([co.uid])
     expect(q.coAdmins[co.uid]).toMatchObject({ email: co.email, addedBy: owner.uid })
@@ -76,7 +76,7 @@ describe('addQuizAdmin', () => {
     const email = newEmail()
     const r = await call('addQuizAdmin', { quizId, email }, owner.token)
     expect(r.error).toBeUndefined()
-    expect(r.result).toMatchObject({ email, created: true })
+    expect(r.result).toMatchObject({ email, created: true, verified: false })
     const uid = (r.result as any).uid
     const user = await getAuth().getUser(uid)
     expect(user.email).toBe(email)
@@ -89,7 +89,7 @@ describe('addQuizAdmin', () => {
 
   it('keeps an existing admins/{uid} document as it is', async () => {
     const { owner, quizId } = await setup()
-    const co = await createUser()
+    const co = await createVerifiedUser()
     await db().doc(`admins/${co.uid}`).set({ name: 'Real Name', email: co.email, role: 'creator' })
     await call('addQuizAdmin', { quizId, email: co.email }, owner.token)
     expect((await db().doc(`admins/${co.uid}`).get()).get('name')).toBe('Real Name')
@@ -132,7 +132,7 @@ describe('addQuizAdmin', () => {
 
   it('refuses a second add of the same email with already_admin', async () => {
     const { owner, quizId } = await setup()
-    const co = await createUser()
+    const co = await createVerifiedUser()
     await call('addQuizAdmin', { quizId, email: co.email }, owner.token)
     const r = await call('addQuizAdmin', { quizId, email: co.email }, owner.token)
     expect(r.error?.details).toEqual({
@@ -184,7 +184,7 @@ describe('addQuizAdmin', () => {
 
   it('gives the new co-admin access at once', async () => {
     const { owner, quizId } = await setup()
-    const co = await createUser()
+    const co = await createVerifiedUser()
     const before = await call('setManualState', { quizId, state: 'open' }, co.token)
     expect(before.error?.details).toEqual({ code: 'not_owner' })
     await call('addQuizAdmin', { quizId, email: co.email }, owner.token)
@@ -196,7 +196,7 @@ describe('addQuizAdmin', () => {
 describe('removeQuizAdmin', () => {
   async function withCo() {
     const s = await setup()
-    const co = await createUser()
+    const co = await createVerifiedUser()
     await call('addQuizAdmin', { quizId: s.quizId, email: co.email }, s.owner.token)
     return { ...s, co }
   }
@@ -251,6 +251,6 @@ describe('removeQuizAdmin', () => {
     const { owner, co, quizId } = await withCo()
     await call('removeQuizAdmin', { quizId, uid: co.uid }, owner.token)
     const r = await call('addQuizAdmin', { quizId, email: co.email }, owner.token)
-    expect(r.result).toEqual({ uid: co.uid, email: co.email, created: false })
+    expect(r.result).toEqual({ uid: co.uid, email: co.email, created: false, verified: true })
   })
 })

@@ -1,4 +1,4 @@
-import { FieldValue } from 'firebase-admin/firestore'
+import { FieldPath, FieldValue } from 'firebase-admin/firestore'
 import { onCall } from 'firebase-functions/v2/https'
 import { auditInTx } from './lib/audit.js'
 import { dataObject, requireAuth, validationFailed } from './lib/errors.js'
@@ -29,5 +29,18 @@ export const ensureAdmin = onCall(async (request) => {
       after: { name, email },
     })
   })
+  // H6: show co-admin entries as "verified" once this person signs in with a verified email.
+  // Display only: access is decided by the token, never by this flag.
+  if (request.auth?.token.email_verified === true) {
+    const quizzes = await firestore
+      .collection('quizzes')
+      .where('adminUids', 'array-contains', uid)
+      .get()
+    await Promise.all(
+      quizzes.docs
+        .filter((q) => q.get(new FieldPath('coAdmins', uid, 'verified')) !== true)
+        .map((q) => q.ref.update(new FieldPath('coAdmins', uid, 'verified'), true)),
+    )
+  }
   return { uid }
 })

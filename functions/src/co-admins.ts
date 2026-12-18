@@ -4,14 +4,14 @@ import { onCall } from 'firebase-functions/v2/https'
 import { auditInTx } from './lib/audit.js'
 import { dataObject, fail, requireAuth, validationFailed } from './lib/errors.js'
 import { db } from './lib/firebase.js'
-import { ownerQuiz, requireQuizId } from './lib/quiz-access.js'
+import { ownerQuiz, requireQuizId, verifiedOf } from './lib/quiz-access.js'
 
 // Stage H2: the quiz creator adds and removes co-admins by email. Access itself is decided
 // in lib/quiz-access.ts from the quiz document; these two callables only edit that document.
 
 export const MAX_CO_ADMINS = 20
 
-type CoAdmin = { email: string; addedAt: unknown; addedBy: string }
+type CoAdmin = { email: string; addedAt: unknown; addedBy: string; verified?: boolean }
 
 /** Trimmed, lower-cased email, or null if it does not look like one. */
 export function normalizeEmail(raw: unknown): string | null {
@@ -64,7 +64,7 @@ export const addQuizAdmin = onCall(async (request) => {
 
   // Cheap checks first, so nothing is created in Auth for a request that will be refused.
   const first = await firestore.runTransaction(
-    async (tx) => (await ownerQuiz(tx, quizId, callerUid)).data,
+    async (tx) => (await ownerQuiz(tx, quizId, callerUid, verifiedOf(request))).data,
   )
   const email = normalizeEmail(data.email)
   if (email === null) throw emailError('email_invalid')
@@ -74,43 +74,62 @@ export const addQuizAdmin = onCall(async (request) => {
 
   const auth = getAuth()
   let created = false
-  let user = await auth.getUserByEmail(email).catch((e: { code?: string }) => {
-    if (e.code === 'auth/user-not-found') return null
-    throw e
-  })
+  const lookup = () =>
+    auth.getUserByEmail(email).catch((e: { code?: string }) => {
+      if (e.code === 'auth/user-not-found') return null
+      throw e
+    })
+  let user = await lookup()
   if (!user) {
-    user = await auth.createUser({ email, emailVerified: false })
-    created = true
+    try {
+      user = await auth.createUser({ email, emailVerified: false })
+      created = true
+    } catch (e) {
+      // A racing add created it first: use that account instead of failing.
+      if ((e as { code?: string }).code !== 'auth/email-already-exists') throw e
+      user = await auth.getUserByEmail(email)
+    }
   }
   const uid = user.uid
+  const verified = user.emailVerified
 
-  await firestore.runTransaction(async (tx) => {
-    const { data: quiz } = await ownerQuiz(tx, quizId, callerUid)
-    checkAddable(quiz, email, uid)
-    const adminRef = firestore.doc(`admins/${uid}`)
-    const adminSnap = await tx.get(adminRef)
-    const { uids, map } = currentAdmins(quiz)
-    if (!adminSnap.exists) {
-      tx.create(adminRef, {
-        name: email,
-        email,
-        role: 'creator',
-        createdAt: FieldValue.serverTimestamp(),
+  const addInTransaction = async () => {
+    await firestore.runTransaction(async (tx) => {
+      const { data: quiz } = await ownerQuiz(tx, quizId, callerUid, verifiedOf(request))
+      checkAddable(quiz, email, uid)
+      const adminRef = firestore.doc(`admins/${uid}`)
+      const adminSnap = await tx.get(adminRef)
+      const { uids, map } = currentAdmins(quiz)
+      if (!adminSnap.exists) {
+        tx.create(adminRef, {
+          name: email,
+          email,
+          role: 'creator',
+          createdAt: FieldValue.serverTimestamp(),
+        })
+      }
+      tx.update(quizRef, {
+        adminUids: [...uids, uid],
+        coAdmins: { ...map, [uid]: { email, addedAt: new Date(), addedBy: callerUid, verified } },
       })
-    }
-    tx.update(quizRef, {
-      adminUids: [...uids, uid],
-      coAdmins: { ...map, [uid]: { email, addedAt: new Date(), addedBy: callerUid } },
+      auditInTx(tx, {
+        quizId,
+        actorUid: callerUid,
+        action: 'quiz_admin_added',
+        before: null,
+        after: { uid, email },
+      })
     })
-    auditInTx(tx, {
-      quizId,
-      actorUid: callerUid,
-      action: 'quiz_admin_added',
-      before: null,
-      after: { uid, email },
-    })
-  })
-  return { uid, email, created }
+  }
+
+  try {
+    await addInTransaction()
+  } catch (err) {
+    // Do not leave an account behind that this call made for an add that was then refused.
+    if (created) await auth.deleteUser(uid).catch(() => undefined)
+    throw err
+  }
+  return { uid, email, created, verified }
 })
 
 export const removeQuizAdmin = onCall(async (request) => {
@@ -121,7 +140,7 @@ export const removeQuizAdmin = onCall(async (request) => {
   const firestore = db()
 
   await firestore.runTransaction(async (tx) => {
-    const { ref, data: quiz } = await ownerQuiz(tx, quizId, callerUid)
+    const { ref, data: quiz } = await ownerQuiz(tx, quizId, callerUid, verifiedOf(request))
     const { uids, map } = currentAdmins(quiz)
     if (typeof uid !== 'string' || !uids.includes(uid)) {
       throw fail('not-found', 'admin_not_found', 'That person is not an admin of this quiz')

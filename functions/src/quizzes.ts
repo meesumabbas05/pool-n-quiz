@@ -5,7 +5,7 @@ import { changedFields, pickConfig } from './lib/config.js'
 import { dataObject, fail, requireAuth, validationFailed } from './lib/errors.js'
 import { auditInTx } from './lib/audit.js'
 import { finishDuplicate } from './lib/duplicate.js'
-import { adminQuiz, ownerQuiz, requireQuizId } from './lib/quiz-access.js'
+import { adminQuiz, ownerQuiz, requireQuizId, verifiedOf } from './lib/quiz-access.js'
 import { db } from './lib/firebase.js'
 
 /** The caller's token email ('' if none): stored as display-only ownerEmail, never used for access. */
@@ -70,7 +70,7 @@ export const updateQuiz = onCall(async (request) => {
   const next = pickConfig(data.config)
 
   await db().runTransaction(async (tx) => {
-    const { ref, data: stored } = await adminQuiz(tx, quizId, uid)
+    const { ref, data: stored } = await adminQuiz(tx, quizId, uid, verifiedOf(request))
     validated(next)
     if (next.slug !== stored.slug) {
       throw fail('failed-precondition', 'slug_immutable', 'The quiz link cannot change')
@@ -102,7 +102,7 @@ export const duplicateQuiz = onCall(async (request) => {
   const firestore = db()
 
   const created = await firestore.runTransaction(async (tx) => {
-    const { data: stored } = await adminQuiz(tx, quizId, uid)
+    const { data: stored } = await adminQuiz(tx, quizId, uid, verifiedOf(request))
     const source = pickConfig(stored)
     const title = typeof data.title === 'string' ? data.title : `${source.title} (copy)`
     const config = validated({ ...source, slug: data.slug as string, title })
@@ -134,7 +134,7 @@ export const archiveQuiz = onCall(async (request) => {
   const archived = data.archived
 
   await db().runTransaction(async (tx) => {
-    const { ref, data: stored } = await ownerQuiz(tx, quizId, uid)
+    const { ref, data: stored } = await ownerQuiz(tx, quizId, uid, verifiedOf(request))
     tx.update(ref, { archived, updatedAt: FieldValue.serverTimestamp() })
     auditInTx(tx, {
       quizId,
