@@ -1,0 +1,102 @@
+/* The bare site address (/): kept tiny because it ships with the entry chunk. */
+.home {
+  min-height: 100vh;
+  font: 16px/1.6 var(--font-ui);
+  color: var(--ink);
+  text-align: center;
+}
+.home-hero {
+  position: relative;
+  color: #fff;
+  padding: 2.25rem 1.5rem 3.5rem;
+  background: radial-gradient(
+    120% 90% at 50% 0%,
+    var(--teal-500) 0%,
+    var(--teal-700) 45%,
+    var(--teal-900) 100%
+  );
+}
+.home-hero::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 1.75rem;
+  background: var(--ivory);
+  border-radius: 1.75rem 1.75rem 0 0;
+}
+.home-hero img {
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 6px 16px #0006);
+}
+.home-hero h1 {
+  margin: 0.75rem 0 0.1rem;
+  font-size: 1.6rem;
+  letter-spacing: 0.3px;
+}
+.home-hero p {
+  margin: 0;
+  color: var(--gold-300);
+}
+.home-card {
+  max-width: 32rem;
+  margin: 0 auto 1rem;
+  padding: 1.25rem 1.25rem;
+  background: #fff;
+  border-radius: 18px;
+  border: 1px solid #ecc97c66;
+  box-shadow:
+    0 2px 0 var(--gold-300),
+    0 8px 24px #0b2a2a14;
+}
+.home-card p {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+.home-card .divider {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--gold-500);
+  margin: 0.5rem 0;
+}
+.home-card .divider::before,
+.home-card .divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-500), transparent);
+}
+.home-card .ur {
+  font-family: var(--font-ur);
+  font-size: 1.1em;
+  line-height: 2.3;
+}
+.home-card .ur p {
+  margin: 0;
+}
+.home-card .ur p:first-child {
+  font-weight: 700;
+}
+.home-card .ur p + p {
+  font-weight: 400;
+}
+@media (max-width: 36rem) {
+  .home-card {
+    margin-inline: 1rem;
+  }
+}
+.home-link {
+  margin: 1.5rem 0 2rem;
+  font-size: 0.9rem;
+}
+.home a {
+  color: var(--teal-700);
+  padding: 0.75rem 0.5rem;
+}
+.home a:focus-visible {
+  outline: 3px solid var(--teal-500);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
