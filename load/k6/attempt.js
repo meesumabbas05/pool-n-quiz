@@ -4,13 +4,14 @@
 //          -e VUS=50 -e RAMP_SEC=10 -e THINK_MS=200 load/k6/attempt.js
 //
 // Env: BASE_URL (functions base), SLUG, VUS (default 1000), RAMP_SEC (default 60),
-//      THINK_MS (default 3000; each think time is THINK_MS +/- 50 %), WARMUP=0 to skip the
-//      one warm-up candidate that setup() runs (not counted in the metrics).
+//      THINK_MS (default 3000; each think time is THINK_MS +/- 50 %).
+//      There is no warm-up: every VU is exactly one candidate.
 // Callables use the callable protocol: POST ${BASE_URL}/<name>, body {"data": ...},
 // answer in `result`, failures as HTTP error statuses with an `error` object.
 import http from 'k6/http'
 import { sleep } from 'k6'
 import { Rate, Trend } from 'k6/metrics'
+import { identity } from './identity.js'
 
 const BASE_URL = (__ENV.BASE_URL || 'http://127.0.0.1:5001/demo-quiz/asia-south1').replace(
   /\/+$/,
@@ -52,34 +53,7 @@ export function setup() {
   if (!SLUG) throw new Error('SLUG is required (the last line of `node load/seed.mjs`)')
   // One nonce per run, shared by all VUs, so identities are unique across runs.
   const nonce = Math.floor(Date.now() / 1000)
-  // Warm-up: one complete candidate (VU number 0, no think time, not recorded in the metrics)
-  // so cold function instances, caches and connections do not distort the ramp. Skipped
-  // with WARMUP=0.
-  if (__ENV.WARMUP !== '0') candidate(0, nonce, { record: false, thinkMs: 0 })
   return { nonce }
-}
-
-const letters = (n) => {
-  let s = ''
-  let v = n
-  do {
-    s = String.fromCharCode(97 + (v % 26)) + s
-    v = Math.floor(v / 26)
-  } while (v > 0)
-  return s
-}
-const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1)
-
-/** Unique per VU and per run: phone 0300 + 4 digits of the run + 3 digits of the VU. */
-function identity(vu, nonce) {
-  const run = String(nonce % 10000).padStart(4, '0')
-  const who = `${cap(letters(vu))}${cap(letters(nonce % 100000))}`
-  return {
-    language: 'en',
-    name: `Load${who}`,
-    fatherName: `Father${who}`,
-    phone: `0300${run}${String(vu % 1000).padStart(3, '0')}`,
-  }
 }
 
 function call(name, data, tag) {

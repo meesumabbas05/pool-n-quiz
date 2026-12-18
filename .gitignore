@@ -12,3 +12,4 @@ firebase-debug.log
 *.tsbuildinfo
 functions/deploy/
 functions/.env.*
+!functions/.env.example

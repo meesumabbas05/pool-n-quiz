@@ -56,6 +56,7 @@ describe('runFirestoreExport', () => {
       'gs://',
       'gs://gs://x-y',
       'bucket/path',
+      'quiz-backups/', // a trailing slash is only allowed after gs://
       'gcs:bucket',
     ]
     for (const b of bad) {

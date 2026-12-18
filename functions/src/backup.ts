@@ -25,8 +25,10 @@ const karachiDate = (now: Date) =>
 function bucketName(raw: string | undefined): string | null {
   let b = raw?.trim() ?? ''
   if (b === '') return null
-  if (b.startsWith('gs://')) b = b.slice(5)
-  if (b.endsWith('/')) b = b.slice(0, -1)
+  if (b.startsWith('gs://')) {
+    b = b.slice(5)
+    if (b.endsWith('/')) b = b.slice(0, -1) // a trailing slash is only valid after gs://
+  }
   if (!BUCKET_RE.test(b)) throw new Error(`BACKUP_BUCKET is not a valid bucket name: ${raw}`)
   return b
 }

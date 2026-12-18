@@ -32,14 +32,13 @@ default start limit (300 per minute per IP), so nothing needs raising for the sm
 
 ### Settings (k6 `-e NAME=value`)
 
-| Name       | Default                                                | Meaning                                                                      |
-| ---------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| `BASE_URL` | emulator `http://127.0.0.1:5001/demo-quiz/asia-south1` | Functions base. Staging: `https://asia-south1-<project>.cloudfunctions.net`  |
-| `SLUG`     | none (required)                                        | Quiz slug printed by `seed.mjs`                                              |
-| `VUS`      | 1000                                                   | Candidates                                                                   |
-| `RAMP_SEC` | 60                                                     | Candidate n starts at (n-1)/VUS of this time, so starts are spread evenly    |
-| `THINK_MS` | 3000                                                   | Mean think time before each answer, each one randomised to 50 %-150 %        |
-| `WARMUP`   | 1                                                      | `0` skips the warm-up candidate that `setup()` runs (not counted in metrics) |
+| Name       | Default                                                | Meaning                                                                     |
+| ---------- | ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `BASE_URL` | emulator `http://127.0.0.1:5001/demo-quiz/asia-south1` | Functions base. Staging: `https://asia-south1-<project>.cloudfunctions.net` |
+| `SLUG`     | none (required)                                        | Quiz slug printed by `seed.mjs`                                             |
+| `VUS`      | 1000                                                   | Candidates                                                                  |
+| `RAMP_SEC` | 60                                                     | Candidate n starts at (n-1)/VUS of this time, so starts are spread evenly   |
+| `THINK_MS` | 3000                                                   | Mean think time before each answer, each one randomised to 50 %-150 %       |
 
 `seed.mjs` options by environment: `QUESTIONS_PER_CANDIDATE` (default 20), `DURATION_MIN`
 (default 30).
@@ -101,7 +100,7 @@ Pick a value comfortably above the expected starts per minute (candidates / ramp
 - `http_req_failed` by cause: look at the Cloud Functions logs (Logs Explorer, resource
   `Cloud Run Revision`, severity ERROR) for the same time window.
 - Cloud Run (the 2nd gen backend) console: instance count and request latency per function.
-- A failed run on a cold deployment followed by a clean second run means warm-up, not capacity.
+- A failed run on a cold deployment followed by a clean second run points to cold instances, not capacity.
 
 ## Tuning knobs (functions environment, candidate callables only)
 
@@ -120,17 +119,19 @@ defaults. See `.env.example`.
 
 ## Cold starts and the first burst
 
-On the emulators, the first 50-candidate run on a freshly started emulator failed almost entirely
-(`Transaction lock timeout` in `startAttempt`, p95 save about 20 s) while the same run on a warm
-emulator was clean: cold function workers plus a quiz that is not yet locked made the first starts
-overlap and hold locks on each other. The script's `setup()` therefore runs one warm-up candidate
-(`WARMUP=0` disables it). On the real event, do the same: open the quiz and run one test attempt
-before the link goes out (`docs/runbook.md`, event-day checklist), and keep a few warm instances.
+There is no warm-up: the script runs exactly one candidate per VU and nothing else. The first
+50-candidate run on a freshly started emulator used to fail almost entirely (`Transaction lock
+timeout` in `startAttempt`) because the start transaction queried the attempts collection and read
+and wrote the quiz document, so simultaneous starts locked each other. `startAttempt` no longer
+does either inside its transaction (contract G7.2), and a cold burst is clean. On the real event
+a test attempt before the link goes out is still a good smoke check (`docs/runbook.md`), and a few
+warm instances (`CANDIDATE_MIN_INSTANCES`) keep the first seconds fast, but neither is needed for
+correctness.
 
 ## Expected Firestore cost of a 1,000-candidate run
 
 From the requirements: about 30 reads and 30 writes per 20-question attempt, so 1,000 candidates
-cost about 30,000 reads and 30,000 writes. Assumed prices (Blaze, list prices; check the current
+cost about 30,000 reads and 30,000 writes. Assumed prices (US list prices, Blaze; to be checked on the current
 page for `asia-south1` before relying on them): reads $0.06 per 100,000, writes $0.18 per 100,000,
 deletes $0.02 per 100,000, free quota 50,000 reads, 20,000 writes and 20,000 deletes per day.
 

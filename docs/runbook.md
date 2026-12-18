@@ -64,6 +64,8 @@ plain `pnpm build` (that is the emulator bundle). The hosting `predeploy` hook a
 Create `functions/.env.<project>` (git-ignored; `functions/.env` also works). The build copies it
 into `functions/deploy/`, which is where Firebase reads it. All are optional; defaults in brackets.
 The full list with explanations is in `.env.example`.
+**Never put secrets in `functions/.env*`** (these files are deployed with the code and read by anyone with
+access to the functions); use Secret Manager for any secret.
 
 ```
 # Rate limits (read on every request)
@@ -151,24 +153,22 @@ gcloud storage buckets update gs://$BUCKET --lifecycle-file=/tmp/lifecycle.json
 PROJECT_NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
 SA=$PROJECT_NUMBER-compute@developer.gserviceaccount.com
 
-# 4. IAM role 1: allowed to call the Firestore export API.
+# 4. IAM role 1: lets the function's service account call the Firestore export API.
 gcloud projects add-iam-policy-binding $PROJECT \
   --member=serviceAccount:$SA --role=roles/datastore.importExportAdmin
 
-# 5. IAM role 2: allowed to write into the bucket.
+# 5. IAM role 2: lets the Firestore service agent write the export files into the bucket.
 gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
-  --member=serviceAccount:$SA --role=roles/storage.objectAdmin
+  --member=serviceAccount:service-$PROJECT_NUMBER@gcp-sa-firestore.iam.gserviceaccount.com \
+  --role=roles/storage.admin
 ```
 
-The roles, in words: **Cloud Datastore Import Export Admin** (`roles/datastore.importExportAdmin`)
-on the project for the function's service account, and **Storage write** on the bucket
-(`roles/storage.objectAdmin`, or the narrower `roles/storage.objectCreator` plus
-`roles/storage.legacyBucketReader` if you prefer least privilege; the export also needs to read the
-bucket metadata). The Firestore service agent
-(`service-$PROJECT_NUMBER@gcp-sa-firestore.iam.gserviceaccount.com`) writes the files; the console
-and `gcloud firestore export` grant it access automatically on first use, and if the first scheduled
-run reports `PERMISSION_DENIED` on the bucket, grant that agent `roles/storage.admin` on the bucket
-too.
+This follows Google's scheduled-export guide. The roles, in words: **Cloud Datastore Import Export
+Admin** (`roles/datastore.importExportAdmin`) on the project for the service account that runs the
+function, and **Storage Admin** (`roles/storage.admin`) on the bucket for the Firestore service agent
+(`service-$PROJECT_NUMBER@gcp-sa-firestore.iam.gserviceaccount.com`), because the export runs as
+that agent and writes the files. If the agent does not exist yet, run one manual export first (the
+console's Import/Export page or `gcloud firestore export`) so Google creates it.
 
 Then set `BACKUP_BUCKET=<project>-backups` in `functions/.env.<project>` and redeploy functions.
 
@@ -245,9 +245,10 @@ Green means: `save_answer_duration` p(95) under 1,000 ms, `http_req_failed` unde
       Functions redeployed.
 - [ ] Last night's backup exists in the bucket (section 6).
 - [ ] Quiz configuration final; bank checked; scoring fields are locked after the first attempt.
-- [ ] Open the quiz (manual switch or window). **Take one complete test attempt yourself** with a
-      throwaway phone number: it warms the function instances and locks the quiz. Then void or ignore
-      it (`voidAttempt` with a reason; it is audit-logged).
+- [ ] Open the quiz (manual switch or window). A complete test attempt yourself, with a
+      throwaway phone number, is a good smoke check of the whole path (open, start, answer, submit);
+      it is not needed to lock the quiz. Then void or ignore it (`voidAttempt` with a reason; it is
+      audit-logged).
 - [ ] Print or display the QR code and the short link. Test it with a phone that is not on your Wi-Fi.
 - [ ] Admin page open on a laptop with a power cable, signed in; a second admin signed in on a phone.
 
@@ -317,8 +318,8 @@ are not lost on a restore, but if the Firebase project itself is deleted, admins
 ## 12. Cost of an event
 
 About 30 reads and 30 writes of Firestore per 20-question attempt (requirements), so 1,000
-candidates are about 30,000 reads and 30,000 writes. Assumed prices (list prices, Blaze, check the
-current pricing page for the Mumbai region): reads USD 0.06 per 100,000, writes USD 0.18 per
+candidates are about 30,000 reads and 30,000 writes. Assumed prices (US list prices, Blaze; to be checked on the
+current pricing page for asia-south1 / Mumbai): reads USD 0.06 per 100,000, writes USD 0.18 per
 100,000, daily free quota 50,000 reads and 20,000 writes. That is about **USD 0.07** before the free
 quota and about **USD 0.02** after it (the extra 10,000 writes), plus about 23,000 function calls
 (free tier is 2 million a month). Warm instances (`CANDIDATE_MIN_INSTANCES`) are the larger cost: a
@@ -330,8 +331,10 @@ negligible. Load tests cost the same again for every run.
 Hosting keeps the previous releases. If a deploy breaks the site:
 
 - Console: Hosting > Release history > the previous release > ... > **Roll back**.
-- Or from the command line: `pnpm exec firebase hosting:clone <project>:<site-id>@<VERSION_ID> <project>:live`
-  where the version comes from `pnpm exec firebase hosting:channel:list` or the release history.
+- Or from the command line: `pnpm exec firebase hosting:clone <site-id>@<version-id> <site-id>:live`.
+  Find the version id in the console under Hosting > Release history (open the release's menu, the
+  version id is shown with it); `<site-id>` is the site name shown at the top of the Hosting page
+  (usually the project id).
 - Candidates with the page open keep the old code until they reload; the functions are
   backward-compatible with the previous release as long as the deploy changed only the web app.
 
@@ -356,8 +359,8 @@ These are limits recorded in the stage contracts and decisions; none is a blocke
   higher limit in section 11. A limiter that fails answers `rate_limited` rather than letting the
   request through.
 - **Cold starts.** With `CANDIDATE_MIN_INSTANCES=0` the first requests after a quiet period are
-  slower; on the emulators a burst of first starts on a cold, not yet locked quiz failed in testing.
-  Warm up with one test attempt and keep a few instances warm on event day (`load/README.md`).
+  slower. Keep a few instances warm on event day (`CANDIDATE_MIN_INSTANCES`). Starting a quiz does
+  not depend on warm instances or on the quiz being locked already (`load/README.md`).
 - **Backups are daily, not continuous**: at most one day of data can be lost; trigger a manual export
   before and after the event. Authentication users are not in the export.
 - **Phase 2 items are not built**: the redo request form, audit log screens, images in questions and
