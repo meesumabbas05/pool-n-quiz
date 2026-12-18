@@ -78,24 +78,23 @@ async function adminToken() {
   initializeApp({ projectId: project })
   const auth = getAuth()
   const email = `load-admin-${Date.now()}@example.com`
-  const user = await auth.createUser({
-    email,
-    password: `pw-${Math.random().toString(36).slice(2)}-Aa1`,
-  })
+  const password = `pw-${Math.random().toString(36).slice(2)}-Aa1`
+  await auth.createUser({ email, password })
   const host = process.env.FIREBASE_AUTH_EMULATOR_HOST
   const endpoint = emulated
-    ? `http://${host}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake`
-    : `https://identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=${process.env.FIREBASE_WEB_API_KEY ?? ''}`
+    ? `http://${host}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake`
+    : `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${process.env.FIREBASE_WEB_API_KEY ?? ''}`
   if (!emulated && !process.env.FIREBASE_WEB_API_KEY) {
     throw new Error(
       'FIREBASE_WEB_API_KEY is required with --project (Firebase console > Project settings)',
     )
   }
-  const custom = await auth.createCustomToken(user.uid)
+  // Password sign-in, not a custom token: minting a custom token needs a service-account key,
+  // which user credentials (gcloud auth application-default login) do not have.
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token: custom, returnSecureToken: true }),
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
   })
   const body = await res.json()
   if (!res.ok || !body.idToken) throw new Error(`sign-in failed: ${JSON.stringify(body)}`)
