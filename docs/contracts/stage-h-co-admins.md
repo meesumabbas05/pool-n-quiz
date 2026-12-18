@@ -16,7 +16,7 @@ Conventions from earlier stages apply: callables in `asia-south1`; errors are `H
 - `createQuiz` also stores `ownerEmail` (the caller's token email, `''` if none). This is display-only and never used for access.
 
 ## H2. Callables
-**`addQuizAdmin({ quizId, email }) → { uid, email, created: boolean }`**
+**`addQuizAdmin({ quizId, email }) → { uid, email, created: boolean, verified: boolean }`**
 - Signed-in only (`unauthenticated`). `quizId` invalid or missing → `not-found` / `quiz_not_found`.
 - Only the quiz's owner may call it:
   - A co-admin gets `permission-denied` / `owner_only`.
@@ -25,7 +25,7 @@ Conventions from earlier stages apply: callables in `asia-south1`; errors are `H
 - The owner's own email or uid → `validation_failed` `{field:'email', code:'already_owner'}`.
 - Already a co-admin → `validation_failed` `{field:'email', code:'already_admin'}`.
 - 20 co-admins already → `failed-precondition` / `too_many_admins`.
-- **Account lookup.** Look up the Auth user by email. If there is none, create one with that email, `emailVerified: false` and no password, then `created: true`. Otherwise `created: false`.
+- **Account lookup.** Look up the Auth user by email. If there is none, create one with that email, `emailVerified: false` and no password, then `created: true`. Otherwise `created: false`. `verified` is the account's `emailVerified` (always `false` when `created`).
   - Ensure `admins/{uid}` exists: if missing, create it with `{ name: <email>, email, role: 'creator', createdAt }`.
 - Adds the uid to `adminUids` and `coAdmins[uid] = { email, addedAt, addedBy: callerUid }` in one transaction, with audit action `quiz_admin_added` and `after: { uid, email }`.
 - Archived quizzes may still have co-admins added.
@@ -74,3 +74,16 @@ Conventions from earlier stages apply: callables in `asia-south1`; errors are `H
   - that public sign-up should be turned off after the first admin exists (Firebase console → Authentication → Settings → User actions → untick "Enable create (sign-up)");
   - that the password-reset email template can be edited in the console (Authentication → Templates), and its sender name set to "Bahar-e-Danish".
 - `docs/requirements.md` is left as it is; PLAN.md gains Decision 10 (co-admins) summarising the owner decisions above.
+
+## H6. Verified email required for co-admin access (review H-1, 2026-12-18)
+Firebase does not verify emails at sign-up, so an account that already exists for an email may belong to someone who registered it before the real inbox owner did. This section closes that gap.
+- **The co-admin branch of every access check needs a verified email.** A uid in `adminUids` counts only when the caller's ID token has `email_verified == true`:
+  - in the rules: `uid in quiz.get('adminUids', []) && request.auth.token.email_verified == true`;
+  - in the callable access helpers, from `request.auth.token.email_verified`.
+
+  An unverified co-admin is treated like a stranger (`not_owner`, reads denied), except that the H4 admins card may show them as "waiting for the person to set their password".
+- **The owner branch does not need a verified email.**
+- **Completing the Firebase set-password (password reset) link proves inbox ownership.** It marks the email verified and revokes the account's earlier sessions, so a squatter's old token still carries `email_verified: false`.
+- **`addQuizAdmin` return value.** It returns `verified`. When `created` is true **or** `verified` is false, the client sends `sendPasswordResetEmail` and shows the "We emailed them a link to set their password…" message. The "existing password" message is used only when `verified` is true.
+- **Racing adds of a new email.** When two adds race and `createUser` fails with `auth/email-already-exists`, the function looks the user up again instead of failing. If the add is then refused inside the transaction, an account this call created is deleted.
+- **Admins card status.** Co-admins whose account is not yet verified are shown with "Waiting for them to set their password" and a "Send the link again" button (owner only). The client may learn this status from `coAdmins[uid].verified`. That field is written by `addQuizAdmin` and refreshed by `ensureAdmin`, which on each sign-in sets `verified: true` in every quiz where the caller is a co-admin and their token is verified. The field is display-only: access still comes only from the token.
