@@ -6,6 +6,7 @@ export const health = onRequest((_req, res) => {
 })
 
 export { ensureAdmin } from './admin.js'
+export { addQuizAdmin, removeQuizAdmin } from './co-admins.js'
 export { createQuiz, updateQuiz, duplicateQuiz, archiveQuiz } from './quizzes.js'
 export { importQuestions, undoImportBatch, saveQuestion, setQuestionActive } from './questions.js'
 export { saveWindow, deleteWindow, setManualState } from './windows.js'
