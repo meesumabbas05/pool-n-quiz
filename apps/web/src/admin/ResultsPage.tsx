@@ -315,7 +315,9 @@ export function ResultsPage({ quizId }: { quizId: string }) {
       return
     }
     const fresh = filterResults(computeRows(loaded, settings), toFilters(filters))
-    const out = scope === 'shortlist' && opts ? shortlistRows(fresh, opts) : fresh
+    // Export what is on screen: in the same phone view that is only the grouped rows.
+    const shown = samePhone ? groupByPhone(fresh).flatMap((g) => g.rows) : fresh
+    const out = scope === 'shortlist' && opts ? shortlistRows(fresh, opts) : shown
     const name = exportFileName(quiz.config.slug, scope, kind)
     if (kind === 'csv') {
       download(name, new Blob([resultsCsv(out, windowLabels)], { type: 'text/csv;charset=utf-8' }))
@@ -344,6 +346,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
     setFilters((f) => ({ ...f, ...patch }))
     setPage(0)
   }
+  const viewLabel = samePhone ? 'Export same-phone rows shown' : 'Export current view'
   const choices = windowChoices(windowLabels, rows)
   const drawerRecord = openAttempt ? recordsById.get(openAttempt) : undefined
   const nameOfCandidate = (key: string) => {
@@ -642,10 +645,10 @@ export function ResultsPage({ quizId }: { quizId: string }) {
         </p>
         <p>
           <button type="button" disabled={busy} onClick={() => void exportNow('csv', 'view')}>
-            Export current view (CSV)
+            {viewLabel} (CSV)
           </button>{' '}
           <button type="button" disabled={busy} onClick={() => void exportNow('xlsx', 'view')}>
-            Export current view (XLSX)
+            {viewLabel} (XLSX)
           </button>{' '}
           <button
             type="button"

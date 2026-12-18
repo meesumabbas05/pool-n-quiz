@@ -335,6 +335,40 @@ describe('ResultsPage', () => {
     expect(voids.every((b) => b.disabled)).toBe(true)
   })
 
+  it('exports only the grouped rows shown in the same phone view (R-FW-L1)', async () => {
+    let blob: Blob | null = null
+    URL.createObjectURL = vi.fn((b: Blob) => {
+      blob = b
+      return 'blob:x'
+    })
+    URL.revokeObjectURL = vi.fn()
+    const d = {
+      records: [
+        att('a', { phoneNorm: '+92X' }),
+        att('b', { phoneNorm: '+92X' }),
+        att('c', { phoneNorm: '+92Y' }),
+      ],
+      candidates: Object.fromEntries([
+        cand('a', 'Ali', '+92X'),
+        cand('b', 'Bilal', '+92X'),
+        cand('c', 'Chand', '+92Y'),
+      ]),
+    }
+    await open(d)
+    await screen.findByText('Graded 2 attempts.')
+    fireEvent.click(screen.getByLabelText('Same phone view'))
+    fireEvent.click(screen.getByRole('button', { name: 'Export same-phone rows shown (CSV)' }))
+    await screen.findByText(/Exported 2 rows to/)
+    const text = await new Promise<string>((res) => {
+      const r = new FileReader()
+      r.onload = () => res(String(r.result))
+      r.readAsText(blob!)
+    })
+    expect(text).toContain('Ali')
+    expect(text).toContain('Bilal')
+    expect(text).not.toContain('Chand')
+  })
+
   it('re-grades before every export and cancels it when grading fails', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
