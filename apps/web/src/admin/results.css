@@ -167,6 +167,14 @@
 .wide td.acts {
   background: #fff;
 }
+/* A sticky cell is its own stacking context, so the open More menu must lift
+   its whole cell above the sticky cells of the rows below it. */
+.wide td.acts {
+  z-index: 1;
+}
+.wide td.acts:has(.more[open]) {
+  z-index: 16;
+}
 .wide tbody tr:nth-child(even) td.acts {
   background: var(--ivory);
 }
