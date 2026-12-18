@@ -56,6 +56,7 @@ import {
   type FilterState,
 } from './results-view.js'
 import { link } from '../router.js'
+import { MoreMenu } from './MoreMenu.js'
 import './results.css'
 
 const PAGE_SIZE = 100
@@ -971,16 +972,16 @@ function ResultTable(props: {
       <table class="small">
         <thead>
           <tr>
-            <th>Rank</th>
+            <th class="num">Rank</th>
             <th>Name</th>
-            <th>Phone</th>
+            <th class="ph">Phone</th>
             <th>Lang</th>
             <th>Window</th>
-            <th>Score</th>
-            <th>C / W / U</th>
-            <th>Time (s)</th>
-            <th>Tab switches</th>
-            <th>Away (s)</th>
+            <th class="num">Score</th>
+            <th class="num">C / W / U</th>
+            <th class="num">Time (s)</th>
+            <th class="num">Tab switches</th>
+            <th class="num">Away (s)</th>
             <th>Flags</th>
             <th>Redo</th>
             <th>Disqualified</th>
@@ -1010,18 +1011,21 @@ function ResultTable(props: {
                       : ''
                 }
               >
-                <td>{r.rank ?? ''}</td>
-                <td dir="auto">{name}</td>
-                <td>{r.phoneNorm}</td>
+                <td class="num">{r.rank ?? ''}</td>
+                <td dir="auto" class="nm">
+                  <span class="n">{r.name}</span>
+                  {r.fatherName && <small>{r.fatherName}</small>}
+                </td>
+                <td class="ph">{r.phoneNorm}</td>
                 <td>{r.language}</td>
                 <td>{r.windowId === null ? '' : (props.windowLabels[r.windowId] ?? r.windowId)}</td>
-                <td>{r.score}</td>
-                <td>
+                <td class="num">{r.score}</td>
+                <td class="num">
                   {r.correctCount} / {r.wrongCount} / {r.unansweredCount}
                 </td>
-                <td>{r.timeTakenSec}</td>
-                <td>{r.tabSwitchCount}</td>
-                <td>{Math.round(r.tabAwayMs / 1000)}</td>
+                <td class="num">{r.timeTakenSec}</td>
+                <td class="num">{r.tabSwitchCount}</td>
+                <td class="num">{Math.round(r.tabAwayMs / 1000)}</td>
                 <td>{r.flags.join('; ')}</td>
                 <td>{r.isRedo ? 'yes' : ''}</td>
                 <td dir="auto">{r.disqualifiedReason ?? ''}</td>
@@ -1029,97 +1033,103 @@ function ResultTable(props: {
                   <button type="button" onClick={() => props.open(r.attemptId)}>
                     Details
                   </button>{' '}
-                  {levels.attempt === null ? (
+                  <MoreMenu>
+                    {levels.attempt === null ? (
+                      <button
+                        class="danger"
+                        type="button"
+                        disabled={props.busy}
+                        onClick={() =>
+                          props.ask({
+                            kind: 'disqualify',
+                            target: { attemptId: r.attemptId },
+                            name,
+                          })
+                        }
+                      >
+                        Disqualify attempt
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={props.busy}
+                        onClick={() =>
+                          props.ask({
+                            kind: 'undoDisqualify',
+                            target: { attemptId: r.attemptId },
+                            name,
+                          })
+                        }
+                      >
+                        Undo attempt disqualification
+                      </button>
+                    )}{' '}
+                    {levels.candidate === null ? (
+                      <button
+                        class="danger"
+                        type="button"
+                        disabled={props.busy}
+                        onClick={() =>
+                          props.ask({
+                            kind: 'disqualify',
+                            target: { candidateKey: r.candidateKey },
+                            name,
+                          })
+                        }
+                      >
+                        Disqualify candidate
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={props.busy}
+                        onClick={() =>
+                          props.ask({
+                            kind: 'undoDisqualify',
+                            target: { candidateKey: r.candidateKey },
+                            name,
+                          })
+                        }
+                      >
+                        Undo candidate disqualification
+                      </button>
+                    )}{' '}
+                    <button
+                      type="button"
+                      disabled={props.busy}
+                      onClick={() =>
+                        props.ask({ kind: 'grantExtra', candidateKey: r.candidateKey, name })
+                      }
+                    >
+                      Extra attempt
+                    </button>{' '}
                     <button
                       class="danger"
                       type="button"
                       disabled={props.busy}
                       onClick={() =>
-                        props.ask({ kind: 'disqualify', target: { attemptId: r.attemptId }, name })
+                        props.ask({ kind: 'void', attemptId: r.attemptId, name, fallback: fb })
                       }
                     >
-                      Disqualify attempt
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={props.busy}
-                      onClick={() =>
-                        props.ask({
-                          kind: 'undoDisqualify',
-                          target: { attemptId: r.attemptId },
-                          name,
-                        })
-                      }
-                    >
-                      Undo attempt disqualification
-                    </button>
-                  )}{' '}
-                  {levels.candidate === null ? (
+                      Void
+                    </button>{' '}
                     <button
                       class="danger"
                       type="button"
                       disabled={props.busy}
                       onClick={() =>
                         props.ask({
-                          kind: 'disqualify',
-                          target: { candidateKey: r.candidateKey },
+                          kind: 'voidAndGrant',
+                          attemptId: r.attemptId,
+                          candidateKey: r.candidateKey,
                           name,
+                          fallback: fb,
                         })
                       }
                     >
-                      Disqualify candidate
+                      Void + extra attempt
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={props.busy}
-                      onClick={() =>
-                        props.ask({
-                          kind: 'undoDisqualify',
-                          target: { candidateKey: r.candidateKey },
-                          name,
-                        })
-                      }
-                    >
-                      Undo candidate disqualification
-                    </button>
-                  )}{' '}
-                  <button
-                    type="button"
-                    disabled={props.busy}
-                    onClick={() =>
-                      props.ask({ kind: 'grantExtra', candidateKey: r.candidateKey, name })
-                    }
-                  >
-                    Extra attempt
-                  </button>{' '}
-                  <button
-                    class="danger"
-                    type="button"
-                    disabled={props.busy}
-                    onClick={() =>
-                      props.ask({ kind: 'void', attemptId: r.attemptId, name, fallback: fb })
-                    }
-                  >
-                    Void
-                  </button>{' '}
-                  <button
-                    class="danger"
-                    type="button"
-                    disabled={props.busy}
-                    onClick={() =>
-                      props.ask({
-                        kind: 'voidAndGrant',
-                        attemptId: r.attemptId,
-                        candidateKey: r.candidateKey,
-                        name,
-                        fallback: fb,
-                      })
-                    }
-                  >
-                    Void + extra attempt
-                  </button>
+                  </MoreMenu>
                 </td>
               </tr>
             )

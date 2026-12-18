@@ -1,10 +1,8 @@
 /* Results page only (loaded with its lazy chunk). Theme: docs/design/theme.md. */
-.wide .tbl-wrap table {
-  min-width: 64rem;
-}
 .wide td,
 .wide th {
   vertical-align: top;
+  padding: 0.5rem 0.55rem;
 }
 .wide tr.dq,
 .wide tr.dq:nth-child(even) {
@@ -14,11 +12,69 @@
 .wide tr.ungraded:nth-child(even) {
   background: var(--gold-100);
 }
-.wide td.acts {
-  min-width: 15rem;
+.wide .num {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.wide td.acts button {
-  margin: 0 0.25rem 0.3rem 0;
+.wide .ph {
+  white-space: nowrap;
+}
+.wide td.nm {
+  min-width: 9rem;
+}
+.wide td.nm small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.wide td.acts {
+  white-space: nowrap;
+}
+.wide td.acts > button,
+.wide td.acts > details {
+  display: inline-block;
+  vertical-align: middle;
+}
+.more > summary {
+  list-style: none;
+  display: inline-block;
+  cursor: pointer;
+  min-height: 32px;
+  padding: 0.2rem 0.6rem;
+  border: 1.5px solid var(--teal-700);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--teal-800);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.5;
+  margin-inline-start: 0.3rem;
+}
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+.more > summary::after {
+  content: ' ▾';
+}
+.more[open] > summary {
+  background: var(--teal-50);
+}
+.more > .menu {
+  position: fixed;
+  z-index: 15;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 13rem;
+  padding: 0.6rem;
+  background: #fff;
+  border: 1px solid #ecc97c88;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px #0b2a2a40;
+}
+.more > .menu button {
+  width: 100%;
+  text-align: start;
 }
 .wide .filters label {
   display: inline-block;
@@ -87,9 +143,36 @@
   background: var(--danger-50);
   border-color: #b3261e66;
 }
-.wide tbody td:nth-child(2) {
-  min-width: 11rem;
+
+.adm details.more {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  margin: 0;
+  display: inline-block;
 }
-.wide tbody td:nth-child(3) {
-  white-space: nowrap;
+
+/* Keep Details / More reachable while the table scrolls sideways (tablet). */
+.wide th:last-child,
+.wide td.acts {
+  position: sticky;
+  inset-inline-end: 0;
+  box-shadow: -6px 0 8px -6px #0b2a2a33;
+}
+.wide th:last-child {
+  background: var(--teal-50);
+}
+.wide td.acts {
+  background: #fff;
+}
+.wide tbody tr:nth-child(even) td.acts {
+  background: var(--ivory);
+}
+.wide tr.dq td.acts {
+  background: var(--danger-50);
+}
+.wide tr.ungraded td.acts {
+  background: var(--gold-100);
 }
