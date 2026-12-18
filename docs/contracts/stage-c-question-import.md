@@ -108,3 +108,4 @@ Data: questions are stored at `quizzes/{quizId}/questions/{questionId}` with `{ 
 - U+200B, U+FEFF, U+2060, U+200E and U+200F are still removed everywhere.
 - A text cell that holds nothing but joiners and spaces counts as empty (`missing_question_text` / missing option as today).
 - The same applies to questions added or edited by hand (`saveQuestion`), and nothing between import, storage and the candidate page strips the joiners.
+- (Review R-M1) When the correct format is `text`, the answer is matched against the options ignoring U+200C/U+200D on both sides (as well as case); the stored options keep their joiners.

@@ -74,3 +74,8 @@ UTF-8 with BOM (so Excel opens Urdu correctly), CRLF, RFC 4180 quoting; header =
 - A void attempt is left out of results, ranks, the shortlist and exports. It **uses up** the attempt (Stage D §D11): voiding alone never lets the candidate start again. "Void + grant extra attempt" gives exactly **one** more attempt.
 - When a voided attempt was the candidate's counting attempt, their latest other finished, non-void attempt (if any) counts instead (FR-22, unchanged).
 - The results page's help text and the void / void + extra attempt confirmations say exactly this. The "two retries" wording is removed.
+
+### F6 amendment (review R-H1, 2026-12-18): reaching the extra attempt after a void
+- Every row in "Running or waiting to start" offers **Void + extra attempt** (one confirmation, `voidAndGrant`) next to Void. Its note says that Void alone does not let the candidate start again.
+- A new section **"Voided or rejected"** lists every candidate whose most recent used attempt is `void` (including a rejected pending attempt) and who has no extra attempt left. Each row shows the name, phone, when the attempt was voided or rejected, and the reason, with an **Extra attempt** button (`grantExtraAttempt`). After the grant, the row disappears.
+- The `attempt_voided` and `pending_rejected` screens on the candidate page label their button "Check again" (en/ur/ro), not "Try again".
