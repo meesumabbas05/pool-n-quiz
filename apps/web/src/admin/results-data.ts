@@ -291,11 +291,9 @@ export type VoidedItem = {
   rejected: boolean
 }
 
-/** When a used attempt ended; mirrors the order the start callable uses (`usedAt`). */
+/** When a used attempt was used; mirrors the order the start callable uses (`usedAt`). */
 const usedMoment = (a: AttemptRecord) =>
-  a.status === 'void'
-    ? (a.voidedAt ?? a.startedAt ?? a.decidedAt ?? a.createdAt)
-    : (a.finishedAt ?? a.decidedAt ?? a.createdAt)
+  a.finishedAt ?? a.voidedAt ?? a.startedAt ?? a.decidedAt ?? a.createdAt
 
 /**
  * Candidates who cannot start again: their most recent used attempt is void (a rejected pending

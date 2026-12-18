@@ -562,6 +562,30 @@ describe('startAttempt: void + extra attempt, then used up (L2)', () => {
     })
   })
 
+  it('voiding an older submitted attempt keeps the later submitted one as the latest: already_attempted', async () => {
+    const q = await seedQuiz({ fiqh: 12, seerah: 4 })
+    const id = identity()
+    const t0 = Date.now()
+    const at = (ms: number) => Timestamp.fromMillis(t0 + ms)
+    const a = await start(q.slug, id)
+    await call('submitAttempt', { attemptId: a.attemptId, attemptToken: a.attemptToken })
+    await setStatus(q.quizId, a.attemptId, { submittedAt: at(1_000) })
+    await call(
+      'grantExtraAttempt',
+      { quizId: q.quizId, candidateKey: await keyOf(id) },
+      q.owner.token,
+    )
+    const b = await start(q.slug, id)
+    await call('submitAttempt', { attemptId: b.attemptId, attemptToken: b.attemptToken })
+    await setStatus(q.quizId, b.attemptId, { submittedAt: at(3_000) })
+    // the admin voids the OLDER attempt afterwards
+    await setStatus(q.quizId, a.attemptId, { status: 'void', voidedAt: at(4_000) })
+    expect(errorOf(await callStart(q.slug, id))).toEqual({
+      status: 'FAILED_PRECONDITION',
+      details: { code: 'already_attempted' },
+    })
+  })
+
   it('a void attempt is ordered by voidedAt, a rejected pending one by decidedAt', async () => {
     const q = await seedQuiz({ fiqh: 12, seerah: 4 })
     const id = identity()

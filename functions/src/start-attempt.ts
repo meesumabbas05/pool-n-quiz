@@ -488,16 +488,20 @@ async function runStartOnce(
 }
 
 /**
- * When a used attempt ended. A void attempt: when it was voided (`voidedAt`, written by
- * voidAttempt), else when it started; a rejected pending one has neither and falls to when it
- * was decided or created. Other attempts: when they were submitted or timed out.
+ * When a used attempt was used: when it was submitted or timed out, else (void while running) when
+ * it was voided, else when it started; a rejected pending one has none of those and falls to when
+ * it was decided or created. A void attempt that had been submitted keeps its submit time, so
+ * voiding an old finished attempt does not make it the most recent one.
  */
 function usedAt(a: DocumentData): number {
-  if (a.status === 'void') {
-    const t = tsMs(a.voidedAt) ?? tsMs(a.startedAt)
-    if (t != null) return t
-  }
-  return tsMs(a.submittedAt) ?? tsMs(a.decidedAt) ?? tsMs(a.createdAt) ?? 0
+  return (
+    tsMs(a.submittedAt) ??
+    tsMs(a.voidedAt) ??
+    tsMs(a.startedAt) ??
+    tsMs(a.decidedAt) ??
+    tsMs(a.createdAt) ??
+    0
+  )
 }
 
 /** An attempt document with every field at its initial value (D3). */

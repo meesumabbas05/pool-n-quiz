@@ -306,6 +306,12 @@ describe('voidedCandidates', () => {
     expect(voidedCandidates([voided('a'), open], cands())).toEqual([])
   })
 
+  it('does not list a candidate when an older submitted attempt is voided after a later submit', () => {
+    const older = voided('a', { submittedAt: ts(1000), voidedAt: ts(4000) })
+    const later = toAttemptRecord('b', attemptDoc({ submittedAt: ts(3000) }))
+    expect(voidedCandidates([older, later], cands(1))).toEqual([])
+  })
+
   it('shows the most recently voided or rejected first', () => {
     const c = {
       ...cands(),
