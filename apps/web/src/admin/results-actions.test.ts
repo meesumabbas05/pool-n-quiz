@@ -181,6 +181,16 @@ describe('runAction', () => {
         c,
       ),
     ).rejects.toMatchObject({ message: expect.stringMatching(/was voided/i) })
+    await expect(
+      runAction(
+        'q',
+        { kind: 'voidAndGrant', attemptId: 'a', candidateKey: 'k', name: 'A', fallback: null },
+        'r',
+        c,
+      ),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/press the button again in this dialog/i),
+    })
   })
 
   it('disqualifies and undoes for attempts and candidates', async () => {

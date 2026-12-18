@@ -232,7 +232,7 @@ export async function runAction(
         await calls.grantExtraAttempt(quizId, spec.candidateKey)
       } catch (err) {
         throw new Error(
-          `The attempt was voided, but the extra attempt could not be granted: ${resultsErrorMessage(toApiError(err))} Grant it from the results table.`,
+          `The attempt was voided, but the extra attempt could not be granted: ${resultsErrorMessage(toApiError(err))} Press the button again in this dialog to retry the grant; voiding again is safe.`,
           { cause: err },
         )
       }
