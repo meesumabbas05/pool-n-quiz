@@ -5,6 +5,7 @@ import {
   detectCorrectFormat,
   isValidQuestionId,
   mappableFields,
+  cleanTextCell,
   type ColumnMapping,
 } from './question-import.js'
 import type { Lang } from './types.js'
@@ -256,6 +257,66 @@ describe('buildImport', () => {
     expect(r.questions[1]!.categoryId).toBe('gk')
   })
 
+  describe('keeps joiners inside question and option text (C4)', () => {
+    const zwnj = 'خوش\u200Cقسمت'
+    const zwj = 'ک\u200Dر'
+
+    it('keeps U+200C and U+200D between characters in every language, question and options', () => {
+      const r = run([
+        withCell(
+          2,
+          'a\u200Cb\u200Dc',
+          withCell(3, zwnj, withCell(5, 'x\u200Dy', withCell(7, zwj, withCell(8, zwnj)))),
+        ),
+      ])
+      expect(r.problems).toEqual([])
+      const q = r.questions[0]!
+      expect(q.text).toEqual({ en: 'a\u200Cb\u200Dc', ur: zwnj })
+      expect(q.options.en![1]).toBe('x\u200Dy')
+      expect(q.options.ur).toEqual([zwj, zwnj])
+    })
+
+    it('still removes joiners at the start or end of a text cell, after trimming', () => {
+      const r = run([
+        withCell(
+          2,
+          ' \u200C\u200D Hello\u200D\u200C ',
+          withCell(5, '\u200DGambia\u200C', withCell(3, ' \u200C' + zwnj + '\u200D ')),
+        ),
+      ])
+      expect(r.problems).toEqual([])
+      const q = r.questions[0]!
+      expect(q.text).toEqual({ en: 'Hello', ur: zwnj })
+      expect(q.options.en![1]).toBe('Gambia')
+    })
+
+    it('removes the other invisible characters from text cells too', () => {
+      const r = run([withCell(2, 'a\u200Bb\uFEFFc\u2060d\u200Ee\u200Ff\u200Cg')])
+      expect(r.questions[0]!.text.en).toBe('abcdef\u200Cg')
+    })
+
+    it('counts a text or option cell of only joiners and spaces as empty', () => {
+      expect(codes(run([withCell(2, ' \u200C \u200D ')]))).toEqual([
+        ['missing_question_text@question_en'],
+      ])
+      expect(codes(run([withCell(5, '\u200D \u200C')]))[0]).toContain('too_few_options@option_a_en')
+    })
+
+    it('still strips joiners everywhere in the other columns', () => {
+      const r = run([
+        withCell(
+          0,
+          'GK\u200C-\u200D1',
+          withCell(1, 'General\u200D Knowledge', withCell(10, 'B\u200C')),
+        ),
+      ])
+      expect(r.problems).toEqual([])
+      expect(r.questions[0]!.externalId).toBe('GK-1')
+      expect(r.questions[0]!.categoryId).toBe('gk')
+      expect(r.questions[0]!.correctIndex).toBe(1)
+    })
+  })
+
   it('supports fixed values for any field', () => {
     const r = buildImport({
       headers,
@@ -482,5 +543,19 @@ describe('buildImport', () => {
     expect(r.problems).toEqual([])
     expect(r.questions[0]!.options.ro).toHaveLength(6)
     expect(r.questions[0]!.correctIndex).toBe(5)
+  })
+})
+
+describe('cleanTextCell (C4)', () => {
+  it('keeps inner joiners, drops edge joiners and other invisibles, empties joiner-only text', () => {
+    expect(cleanTextCell(' \u200Cخوش\u200Cقسمت\u200D ')).toBe('خوش\u200Cقسمت')
+    expect(cleanTextCell('a\u200Bb\u2060c\uFEFFd\u200Ee\u200F')).toBe('abcde')
+    expect(cleanTextCell(' \u200C \u200D ')).toBe('')
+    expect(cleanTextCell(null)).toBe('')
+  })
+
+  it('folds line breaks unless told not to', () => {
+    expect(cleanTextCell('a \n b')).toBe('a b')
+    expect(cleanTextCell(' a\nb ', false)).toBe('a\nb')
   })
 })

@@ -1,6 +1,6 @@
 // Pure helpers behind the single-question form (Stage C, C3): drafts, client-side checks
 // that mirror the server's, and mapping of server error codes to form fields.
-import { isValidQuestionId, QUESTION_LIMITS, type Lang } from '@quiz/shared'
+import { cleanTextCell, isValidQuestionId, QUESTION_LIMITS, type Lang } from '@quiz/shared'
 import type { QuestionRow } from './question-doc.js'
 import type { FieldError } from './quiz-form.js'
 
@@ -87,8 +87,8 @@ export function draftToPayload(draft: QuestionDraft, languages: Lang[]) {
   const text: Partial<Record<Lang, string>> = {}
   const options: Partial<Record<Lang, string[]>> = {}
   for (const l of languages) {
-    text[l] = (draft.text[l] ?? '').trim()
-    options[l] = (draft.options[l] ?? []).map((o) => o.trim())
+    text[l] = cleanTextCell(draft.text[l] ?? '', false)
+    options[l] = (draft.options[l] ?? []).map((o) => cleanTextCell(o, false))
   }
   const externalId = draft.externalId.trim()
   const image = draft.image.trim()
@@ -119,12 +119,12 @@ export function validateDraft(
   const id = draft.externalId.trim()
   if (id !== '' && !isValidQuestionId(id)) add('externalId', 'invalid_id')
   for (const l of languages) {
-    const t = (draft.text[l] ?? '').trim()
+    const t = cleanTextCell(draft.text[l] ?? '', false)
     if (t === '') add(`text.${l}`, 'missing_question_text')
     else if (t.length > QUESTION_LIMITS.text) add(`text.${l}`, 'text_too_long')
     const seen = new Set<string>()
     ;(draft.options[l] ?? []).forEach((raw, i) => {
-      const o = raw.trim()
+      const o = cleanTextCell(raw, false)
       if (o === '') add(`options.${l}.${i}`, 'option_empty')
       else if (o.length > QUESTION_LIMITS.option) add(`options.${l}.${i}`, 'option_too_long')
       else if (seen.has(o)) add(`options.${l}.${i}`, 'duplicate_option')

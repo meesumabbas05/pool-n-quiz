@@ -59,6 +59,26 @@ describe('drafts', () => {
   })
 })
 
+describe('joiners in hand edits (C4)', () => {
+  it('draftToPayload keeps inner joiners and drops edge ones', () => {
+    const d = valid()
+    d.text = { ur: ' \u200Cخوش\u200Cقسمت\u200D ', en: 'Q' }
+    d.options = { ur: ['ک\u200Dر\u200C', 'ب'], en: ['a', 'b'] }
+    const p = draftToPayload(d, L)
+    expect(p.text.ur).toBe('خوش\u200Cقسمت')
+    expect(p.options.ur).toEqual(['ک\u200Dر', 'ب'])
+  })
+
+  it('validateDraft treats joiner-only text and options as empty', () => {
+    const d = valid()
+    d.text = { ur: '\u200C \u200D', en: 'Q' }
+    d.options = { ur: ['ا', '\u200D'], en: ['a', 'b'] }
+    const codes = validateDraft(d, L, ['fiqh']).map((e) => `${e.field}:${e.code}`)
+    expect(codes).toContain('text.ur:missing_question_text')
+    expect(codes).toContain('options.ur.1:option_empty')
+  })
+})
+
 describe('draftToPayload', () => {
   it('trims, nulls empty id/image and includes questionId only when editing', () => {
     const d = { ...valid(), externalId: ' ', image: ' ', text: { ur: ' س ', en: ' Q ' } }

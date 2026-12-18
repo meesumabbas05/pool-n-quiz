@@ -4,6 +4,7 @@ import {
   ALL_LANGS,
   isValidQuestionId,
   QUESTION_LIMITS,
+  cleanTextCell,
   allFieldKeys,
   type ColumnMapping,
   type FieldKey,
@@ -79,9 +80,13 @@ export function parseQuestion(
     for (const lang of shape.languages) {
       const t = raw.text[lang]
       if (typeof t !== 'string') add(t === undefined ? 'missing_question_text' : 'type_invalid')
-      else if (t.trim() === '') add('missing_question_text')
-      else if (t.length > QUESTION_LIMITS.text) add('text_too_long')
-      else text[lang] = t
+      else {
+        // C4: keep the joiners inside the text, drop edge joiners and the other invisibles.
+        const clean = cleanTextCell(t, false)
+        if (clean === '') add('missing_question_text')
+        else if (clean.length > QUESTION_LIMITS.text) add('text_too_long')
+        else text[lang] = clean
+      }
     }
   }
 
@@ -102,14 +107,17 @@ export function parseQuestion(
       const seen = new Set<string>()
       let ok =
         list.length >= QUESTION_LIMITS.minOptions && list.length <= QUESTION_LIMITS.maxOptions
-      for (const o of list.slice(0, QUESTION_LIMITS.maxOptions + 1)) {
+      const cleaned: string[] = []
+      for (const item of list.slice(0, QUESTION_LIMITS.maxOptions + 1)) {
+        const o = typeof item === 'string' ? cleanTextCell(item, false) : item
+        if (typeof o === 'string') cleaned.push(o)
         if (typeof o !== 'string') {
           add('type_invalid')
           ok = false
         } else if (o.length > QUESTION_LIMITS.option) {
           add('option_too_long')
           ok = false
-        } else if (o.trim() === '') {
+        } else if (o === '') {
           add('option_empty')
           ok = false
         } else if (seen.has(o)) {
@@ -117,7 +125,7 @@ export function parseQuestion(
           ok = false
         } else seen.add(o)
       }
-      if (ok) options[lang] = list as string[]
+      if (ok) options[lang] = cleaned
     }
     if (lengths.size > 1) add('option_count_mismatch')
   }

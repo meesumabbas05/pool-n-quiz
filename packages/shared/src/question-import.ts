@@ -222,6 +222,20 @@ export function cleanCell(raw: unknown): string {
     .trim()
 }
 
+/**
+ * Cleans question or option text (C4): like `cleanCell`, but keeps U+200C and U+200D between
+ * characters, because they decide how Urdu letters join. Joiners at the start or end are
+ * removed (they join nothing), so text of only joiners and spaces is empty. Hand edits pass
+ * `foldLines = false` to keep their line breaks.
+ */
+export function cleanTextCell(raw: unknown, foldLines = true): string {
+  const s = String(raw ?? '').replace(/[\u200B\uFEFF\u2060\u200E\u200F]/g, '')
+  return (foldLines ? s.replace(/\s*[\r\n\u2028\u2029]\s*/g, ' ') : s).replace(
+    /^[\s\u200C\u200D]+|[\s\u200C\u200D]+$/g,
+    '',
+  )
+}
+
 const TRUE_VALUES = new Set(['yes', 'true', '1', 'y'])
 const FALSE_VALUES = new Set(['no', 'false', '0', 'n'])
 
@@ -255,8 +269,9 @@ export function buildImport(input: {
     const cell = (field: FieldKey): string => {
       const src = mapping[field]
       if (!src) return ''
-      if ('fixed' in src) return cleanCell(src.fixed)
-      return cleanCell(row[src.column])
+      const clean = QUESTION_RE.test(field) || OPTION_RE.test(field) ? cleanTextCell : cleanCell
+      if ('fixed' in src) return clean(src.fixed)
+      return clean(row[src.column])
     }
 
     // category

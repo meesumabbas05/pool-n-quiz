@@ -31,6 +31,33 @@ describe('quizShape', () => {
   })
 })
 
+describe('parseQuestion joiners (C4)', () => {
+  const zwnj = 'خوش\u200Cقسمت'
+  it('keeps inner U+200C/U+200D in text and options, drops edge joiners and other invisibles', () => {
+    const r = parseQuestion(
+      {
+        ...good(),
+        text: { ur: ' \u200C' + zwnj + '\u200D ', en: 'a\u200Db\u200Bc' },
+        options: { ur: [zwnj, '\u200Dک\u200Dر\u200C'], en: ['x\u200Cy', 'z'] },
+      },
+      'q',
+      shape,
+    )
+    expect(r.errors).toEqual([])
+    expect(r.question!.text).toEqual({ ur: zwnj, en: 'a\u200Dbc' })
+    expect(r.question!.options).toEqual({ ur: [zwnj, 'ک\u200Dر'], en: ['x\u200Cy', 'z'] })
+  })
+
+  it('counts joiner-only text and options as empty', () => {
+    expect(codes({ ...good(), text: { ur: '\u200C \u200D', en: 'Q' } })).toEqual([
+      'missing_question_text',
+    ])
+    expect(codes({ ...good(), options: { ur: ['ا', ' \u200C'], en: ['a', 'b'] } })).toEqual([
+      'option_empty',
+    ])
+  })
+})
+
 describe('parseQuestion', () => {
   it('accepts a valid question and keeps only known fields', () => {
     const r = parseQuestion({ ...good(), extra: 1, text: { ...good().text, ro: 'x' } }, 'q', shape)
