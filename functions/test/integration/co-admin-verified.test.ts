@@ -182,3 +182,124 @@ describe('verified email is required for co-admin access (H6)', () => {
     expect((await quiz(quizId)).adminUids).toHaveLength(20)
   })
 })
+
+describe('the invited email, not just any verified email (H7)', () => {
+  it('a verified co-admin whose email was changed to another verified email is refused', async () => {
+    const { owner, quizId } = await setup()
+    const co = await createVerifiedUser()
+    await call('addQuizAdmin', { quizId, email: co.email }, owner.token)
+    expect(
+      (await call('setManualState', { quizId, state: 'open' }, co.token)).error,
+    ).toBeUndefined()
+    const changed = `moved-${Date.now()}@example.com`
+    await getAuth().updateUser(co.uid, { email: changed, emailVerified: true })
+    const moved = await signIn(changed)
+    expect(moved.uid).toBe(co.uid)
+    const r = await call('setManualState', { quizId, state: 'open' }, moved.token)
+    expect(r.error?.status).toBe('PERMISSION_DENIED')
+    expect(r.error?.details).toEqual({ code: 'not_owner' })
+  })
+
+  it('inviting an existing unverified account takes it back: new random password, sessions revoked', async () => {
+    const { owner, quizId } = await setup()
+    const squatter = await createUser()
+    const before = await getAuth().getUser(squatter.uid)
+    await new Promise((r) => setTimeout(r, 1100))
+    const added = await call('addQuizAdmin', { quizId, email: squatter.email }, owner.token)
+    expect(added.result).toEqual({
+      uid: squatter.uid,
+      email: squatter.email,
+      created: false,
+      verified: false,
+    })
+    const after = await getAuth().getUser(squatter.uid)
+    expect(after.passwordHash).not.toBe(before.passwordHash)
+    expect(Date.parse(after.tokensValidAfterTime!)).toBeGreaterThan(
+      Date.parse(before.tokensValidAfterTime!),
+    )
+    const again = await signIn(squatter.email, 'secret123')
+    expect(again.token).toBeUndefined() // the squatter's password no longer works
+  })
+
+  it('a verified existing account keeps its password and sessions', async () => {
+    const { owner, quizId } = await setup()
+    const co = await createVerifiedUser()
+    await call('addQuizAdmin', { quizId, email: co.email }, owner.token)
+    expect((await signIn(co.email, 'secret123')).token).toBeTypeOf('string')
+  })
+
+  it('email-change bypass: squatter registers, owner adds, squatter changes the email and verifies it, no access', async () => {
+    const { owner, quizId } = await setup()
+    const squatter = await createUser() // registered the invitee's email first
+    await call('addQuizAdmin', { quizId, email: squatter.email }, owner.token)
+
+    const base = `http://${AUTH}/identitytoolkit.googleapis.com/v1`
+    const post = async (path: string, body: unknown) => {
+      const r = await fetch(`${base}/${path}?key=fake`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      return (await r.json()) as Record<string, any>
+    }
+    const mine = `squat-inbox-${Date.now()}@example.com`
+    // The attack with the session the squatter already holds: change the email, verify it.
+    const changed = await post('accounts:update', {
+      idToken: squatter.token,
+      email: mine,
+      returnSecureToken: true,
+    })
+    const token: string | undefined = changed.idToken
+    if (token) {
+      await post('accounts:sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: token })
+      const codes = (await (
+        await fetch(`http://${AUTH}/emulator/v1/projects/demo-quiz/oobCodes`)
+      ).json()) as {
+        oobCodes: { email: string; requestType: string; oobCode: string }[]
+      }
+      const code = codes.oobCodes
+        .filter((c) => c.email === mine && c.requestType === 'VERIFY_EMAIL')
+        .pop()
+      if (code) await post('accounts:update', { oobCode: code.oobCode })
+    }
+    // Whatever the emulator allowed above, the squatter has no way into the quiz.
+    const candidates: (string | undefined)[] = [squatter.token, token]
+    const fresh = await signIn(mine, 'secret123')
+    candidates.push(fresh.token)
+    for (const t of candidates.filter((x): x is string => !!x)) {
+      for (const [name, args] of [
+        ['setManualState', { quizId, state: 'open' }],
+        ['updateQuiz', { quizId, config: validConfig() }],
+      ] as const) {
+        const r = await call(name, args, t)
+        expect(r.error?.details, name).toEqual({ code: 'not_owner' })
+      }
+    }
+  })
+
+  it('cleanup keeps a created account that is already used by a co-admin entry or an admins doc', async () => {
+    const { owner, quizId } = await setup()
+    // a racing winner already added the invitee, so the loser's add is refused with already_admin
+    const email = newEmail()
+    const [a, b] = await Promise.all([
+      call('addQuizAdmin', { quizId, email }, owner.token),
+      call('addQuizAdmin', { quizId, email }, owner.token),
+    ])
+    expect([a, b].filter((r) => r.error)).toHaveLength(1)
+    const user = await getAuth().getUserByEmail(email)
+    expect(user.email).toBe(email)
+    expect((await quiz(quizId)).adminUids).toEqual([user.uid])
+    expect((await db().doc(`admins/${user.uid}`).get()).exists).toBe(true)
+  })
+
+  it('ensureAdmin does not re-add the verified flag after the co-admin was removed', async () => {
+    const { owner, quizId } = await setup()
+    const co = await createVerifiedUser()
+    await call('addQuizAdmin', { quizId, email: co.email }, owner.token)
+    await call('removeQuizAdmin', { quizId, uid: co.uid }, owner.token)
+    await call('ensureAdmin', { name: 'Co' }, co.token)
+    const q = await quiz(quizId)
+    expect(q.adminUids).toEqual([])
+    expect(q.coAdmins).toEqual({})
+  })
+})

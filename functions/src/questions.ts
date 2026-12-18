@@ -5,7 +5,7 @@ import { writeAudit, auditInTx } from './lib/audit.js'
 import { dataObject, fail, requireAuth, validationFailed, type FieldError } from './lib/errors.js'
 import { db } from './lib/firebase.js'
 import { undoBatchWrites, writeImport } from './lib/import-batch.js'
-import { loadAdminQuiz, adminQuiz, requireQuizId, verifiedOf } from './lib/quiz-access.js'
+import { loadAdminQuiz, adminQuiz, requireQuizId, tokenOf } from './lib/quiz-access.js'
 import {
   parseImportInput,
   parseQuestion,
@@ -24,7 +24,7 @@ export const importQuestions = onCall(
     const uid = requireAuth(request)
     const data = dataObject(request)
     const quizId = requireQuizId(data)
-    const { data: quiz } = await loadAdminQuiz(quizId, uid, verifiedOf(request))
+    const { data: quiz } = await loadAdminQuiz(quizId, uid, tokenOf(request))
 
     if (Array.isArray(data.questions) && data.questions.length > QUESTION_LIMITS.maxPerImport) {
       throw fail('invalid-argument', 'too_many_questions', 'At most 2000 questions per import')
@@ -85,7 +85,7 @@ export const undoImportBatch = onCall(
     const uid = requireAuth(request)
     const data = dataObject(request)
     const quizId = requireQuizId(data)
-    await loadAdminQuiz(quizId, uid, verifiedOf(request))
+    await loadAdminQuiz(quizId, uid, tokenOf(request))
     const batchId = data.batchId
     if (typeof batchId !== 'string' || !isValidQuestionId(batchId)) {
       throw fail('not-found', 'batch_not_found', 'Import batch not found')
@@ -122,7 +122,7 @@ export const saveQuestion = onCall(async (request) => {
   const firestore = db()
 
   const questionId = await firestore.runTransaction(async (tx) => {
-    const { data: quiz } = await adminQuiz(tx, quizId, uid, verifiedOf(request))
+    const { data: quiz } = await adminQuiz(tx, quizId, uid, tokenOf(request))
     const parsed = parseQuestion(raw, 'question', quizShape(quiz))
     const idCheck = parseQuestionId(idPart, 'question')
     const errors = [...parsed.errors, ...idCheck.errors]
@@ -183,7 +183,7 @@ export const setQuestionActive = onCall(async (request) => {
   const questionId = data.questionId
   const active = data.active
   await db().runTransaction(async (tx) => {
-    await adminQuiz(tx, quizId, uid, verifiedOf(request))
+    await adminQuiz(tx, quizId, uid, tokenOf(request))
     if (typeof active !== 'boolean')
       throw validationFailed([{ field: 'active', code: 'type_invalid' }])
     if (typeof questionId !== 'string' || !isValidQuestionId(questionId)) {

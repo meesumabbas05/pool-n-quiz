@@ -36,10 +36,18 @@ export const ensureAdmin = onCall(async (request) => {
       .collection('quizzes')
       .where('adminUids', 'array-contains', uid)
       .get()
+    // Per quiz, in a transaction that re-checks the uid is still a co-admin, so a removal that
+    // races with this refresh is not undone.
     await Promise.all(
-      quizzes.docs
-        .filter((q) => q.get(new FieldPath('coAdmins', uid, 'verified')) !== true)
-        .map((q) => q.ref.update(new FieldPath('coAdmins', uid, 'verified'), true)),
+      quizzes.docs.map((q) =>
+        firestore.runTransaction(async (tx) => {
+          const fresh = await tx.get(q.ref)
+          const uids = fresh.get('adminUids') as string[] | undefined
+          if (!uids?.includes(uid)) return
+          if (fresh.get(new FieldPath('coAdmins', uid, 'verified')) === true) return
+          tx.update(q.ref, new FieldPath('coAdmins', uid, 'verified'), true)
+        }),
+      ),
     )
   }
   return { uid }

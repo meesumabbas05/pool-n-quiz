@@ -9,9 +9,21 @@ export function isCoAdmin(quiz: DocumentData, uid: string): boolean {
   return Array.isArray(quiz.adminUids) && quiz.adminUids.includes(uid)
 }
 
-/** True when the caller's ID token says the email is verified (never true without a token). */
-export function verifiedOf(request: { auth?: { token: { email_verified?: boolean } } }): boolean {
-  return request.auth?.token.email_verified === true
+/** What the caller's ID token says about their email (H6/H7). */
+export type TokenInfo = { verified: boolean; email: string }
+
+/** The caller's token email facts: verified is never true without a token; email is lower-cased. */
+export function tokenOf(request: {
+  auth?: { token: { email_verified?: boolean; email?: string } }
+}): TokenInfo {
+  const t = request.auth?.token
+  return { verified: t?.email_verified === true, email: (t?.email ?? '').toLowerCase() }
+}
+
+/** The lower-cased email recorded when `uid` was added as a co-admin ('' if unknown). */
+export function invitedEmail(quiz: DocumentData, uid: string): string {
+  const e = quiz.coAdmins?.[uid]?.email
+  return typeof e === 'string' ? e.toLowerCase() : ''
 }
 
 /**
@@ -23,13 +35,16 @@ export function checkAccess(
   quiz: DocumentData,
   uid: string,
   ownerOnly: boolean,
-  verified: boolean,
+  token: TokenInfo,
 ): void {
   if (quiz.ownerUid === uid) return
   // H6: the co-admin branch needs a verified email on the caller's token. An unverified
   // co-admin (an account that may have been registered by someone other than the invitee)
   // is treated like a stranger.
-  if (verified && isCoAdmin(quiz, uid)) {
+  // H7: ...and that email must be the one the owner invited, so changing an account's email to
+  // an inbox the squatter owns and verifying it gains nothing.
+  const invited = invitedEmail(quiz, uid)
+  if (token.verified && isCoAdmin(quiz, uid) && invited !== '' && invited === token.email) {
     if (ownerOnly)
       throw fail('permission-denied', 'owner_only', 'Only the quiz creator can do this')
     return
@@ -52,16 +67,16 @@ async function loadOut(quizId: string) {
 }
 
 /** In a transaction: the quiz, for its owner or a co-admin (quiz_not_found / not_owner otherwise). */
-export async function adminQuiz(tx: Transaction, quizId: string, uid: string, verified: boolean) {
+export async function adminQuiz(tx: Transaction, quizId: string, uid: string, token: TokenInfo) {
   const q = await loadIn(tx, quizId)
-  checkAccess(q.data, uid, false, verified)
+  checkAccess(q.data, uid, false, token)
   return q
 }
 
 /** In a transaction: the quiz, for its owner only (co-admins get owner_only). */
-export async function ownerQuiz(tx: Transaction, quizId: string, uid: string, verified: boolean) {
+export async function ownerQuiz(tx: Transaction, quizId: string, uid: string, token: TokenInfo) {
   const q = await loadIn(tx, quizId)
-  checkAccess(q.data, uid, true, verified)
+  checkAccess(q.data, uid, true, token)
   return q
 }
 
@@ -69,8 +84,8 @@ export async function ownerQuiz(tx: Transaction, quizId: string, uid: string, ve
  * Outside a transaction (for functions that do their own batched writes): the quiz, for its
  * owner or a co-admin.
  */
-export async function loadAdminQuiz(quizId: string, uid: string, verified: boolean) {
+export async function loadAdminQuiz(quizId: string, uid: string, token: TokenInfo) {
   const q = await loadOut(quizId)
-  checkAccess(q.data, uid, false, verified)
+  checkAccess(q.data, uid, false, token)
   return q
 }

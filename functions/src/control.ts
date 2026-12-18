@@ -5,7 +5,7 @@ import { attemptIdFor, isDocId, readBoolean, readText } from './lib/control-inpu
 import { auditInTx } from './lib/audit.js'
 import { dataObject, fail, requireAuth, validationFailed, type FieldError } from './lib/errors.js'
 import { db } from './lib/firebase.js'
-import { adminQuiz, requireQuizId, verifiedOf } from './lib/quiz-access.js'
+import { adminQuiz, requireQuizId, tokenOf } from './lib/quiz-access.js'
 
 const attemptNotFound = () => fail('not-found', 'attempt_not_found', 'Attempt not found')
 const candidateNotFound = () => fail('not-found', 'candidate_not_found', 'Candidate not found')
@@ -43,7 +43,7 @@ export const decidePending = onCall(async (request) => {
   const quizId = requireQuizId(data)
 
   const status = await db().runTransaction(async (tx) => {
-    await adminQuiz(tx, quizId, uid, verifiedOf(request))
+    await adminQuiz(tx, quizId, uid, tokenOf(request))
     const errors: FieldError[] = []
     const d = data.decision
     if (d !== 'approve' && d !== 'reject') {
@@ -86,7 +86,7 @@ export const grantExtraAttempt = onCall(async (request) => {
   const quizId = requireQuizId(data)
 
   const extraAttemptsGranted = await db().runTransaction(async (tx) => {
-    await adminQuiz(tx, quizId, uid, verifiedOf(request))
+    await adminQuiz(tx, quizId, uid, tokenOf(request))
     const cand = await readCandidate(tx, quizId, data.candidateKey)
     const granted = cand.data.extraAttemptsGranted
     const before = typeof granted === 'number' && Number.isFinite(granted) ? granted : 0
@@ -109,7 +109,7 @@ export const voidAttempt = onCall(async (request) => {
   const quizId = requireQuizId(data)
 
   await db().runTransaction(async (tx) => {
-    await adminQuiz(tx, quizId, uid, verifiedOf(request))
+    await adminQuiz(tx, quizId, uid, tokenOf(request))
     const errors: FieldError[] = []
     const reason = readText(data, 'reason', 'reason_too_long', errors)
     if (errors.length === 0 && (reason === undefined || reason === '')) {
@@ -148,7 +148,7 @@ export const setDisqualified = onCall(async (request) => {
   const quizId = requireQuizId(data)
 
   await db().runTransaction(async (tx) => {
-    await adminQuiz(tx, quizId, uid, verifiedOf(request))
+    await adminQuiz(tx, quizId, uid, tokenOf(request))
     const errors: FieldError[] = []
     const disqualified = readBoolean(data, 'disqualified', errors)
     const reason = readText(data, 'reason', 'reason_too_long', errors)
