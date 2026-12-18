@@ -138,6 +138,12 @@ shows in their own `/admin` list with a "Shared with you" badge.
   the link again". If they already have an account, they just sign in at `/admin` as usual.
 - **Remove:** the same card > "Remove" next to their email > confirm. They lose access at once (the
   next read or call is refused). Their account and sign-in are not deleted.
+- A co-admin's access starts only once their email is **verified**. Completing the set-password
+  link verifies it; until then the card shows "Waiting for them to set their password" and the owner
+  can press "Send the link again". This stops someone who registered that email first from
+  getting in. The owner never needs a verified email.
+- Removing a co-admin does not remove copies they made: a quiz they duplicated before being removed
+  stays theirs.
 - A quiz can have at most 20 co-admins. Adding is an addition: the creator stays the creator.
 - The reset email: Firebase console > Authentication > Templates > Password reset. You can edit the
   subject and text there, and set the sender name to "Bahar-e-Danish" (Customize > sender name).
