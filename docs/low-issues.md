@@ -1,5 +1,23 @@
 # Low-priority review issues (for the owner to triage)
 
+Every IMPORTANT review finding was fixed and re-reviewed during the build. What is left here is low priority. Nothing below blocks phase 1.
+
+## Decisions for you
+1. **Urdu name matching (R-A15).** Fold the variant letters (ہ/ة/ۃ, ھ/ه) and Latin accents when matching names? This is cheaper before real data exists, because changing it later changes candidate keys.
+2. **Zero-width non-joiner (R-C-L10).** Question import strips U+200C. Keep it, since it can matter in Urdu spelling?
+3. **Void + extra attempt (R-F-L2).** Voiding already frees the candidate, so "void + grant one more" gives two retries. Keep it, or make void alone not free them?
+4. **isRedo after a rejected pending name (R-D-L15).** It currently marks their first real quiz as a redo. Should it?
+5. **Urdu and Roman Urdu screen text (Stage E).** It was drafted by the builder and needs a native speaker's read.
+
+## Worth doing before 12 Rajab (my recommendation)
+- **Start limit (R-D-L5, R-D-L13).** It is 300 starts a minute per IP, with an effective cap of about 270. A 1,000-candidate burst over one venue Wi-Fi IP needs `START_RATE_LIMIT_PER_MIN` raised for the event (runbook §9).
+- **Client IP (R-D-L1).** Confirm on staging that the client IP is read correctly. If it is not, every candidate shares one limit bucket.
+- **Staging checks (Stage G owner note).** Run the 1,000-VU k6 test, the backup and restore, and a hosting rollback on a staging project. None of these can be done offline.
+- **Quick fixes:**
+  - R-C-L17: Urdu textarea font.
+  - R-E-L4: English-only error screens before a language is chosen.
+  - R-B-L16: penalty field blocks Save when negative marking is off.
+
 Format: stage · file:line · issue · reviewer suggestion
 
 ## Stage A
@@ -92,6 +110,8 @@ Format: stage · file:line · issue · reviewer suggestion
 - R-FW-L9 · filters / penalty inputs · unreadable numbers ignored silently; turning negative marking off needs a valid penalty; cut-off accepts "0x10".
 - R-FW-L10 · tests · no test proves the export uses freshly graded data (the code does).
 - R-FW-L11 · ResultsPage · going back/forward between two quizzes' results pages while one is loading can show the other quiz's rows (the component is reused; the queued grade uses the old quizId). Fix: key the route on quizId.
+
+## Stage G
 - R-G-L6 · runbook §12 · cost figures use US list prices for asia-south1 (order of magnitude right: a few cents per 1,000 candidates); being labelled as such.
 - R-G-L7 · rules-matrix guard · nothing asserts every known rules path has at least one matrix row (the matrix is complete today).
 - Owner note (Stage G): lockedAt is now set milliseconds after the first attempt commits; an updateQuiz in that gap could still change scoring fields. Accepted as harmless in practice.

@@ -402,8 +402,8 @@ describe('C2 setQuestionActive', () => {
 
 // Added with the contract's input limits (contract commit 6d46d9a).
 describe('C2.9 input limits and types', () => {
-  const codesOf = (err: { details: Record<string, unknown> }) =>
-    ((err.details.errors as { field: string; code: string }[]) ?? []).map((e) => `${e.code}@${e.field}`);
+  const codesOf = (err: { details?: Record<string, unknown> }) =>
+    ((err.details?.errors as { field: string; code: string }[]) ?? []).map((e) => `${e.code}@${e.field}`);
 
   it('C2.9 oversized question content -> validation_failed with the specific code at questions[i]', async () => {
     const cases: [PQ, string][] = [
