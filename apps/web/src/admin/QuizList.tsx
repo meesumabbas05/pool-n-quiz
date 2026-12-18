@@ -70,6 +70,12 @@ export function QuizList({ uid, verified }: { uid: string; verified: boolean }) 
           Create quiz
         </a>
       </p>
+      {!verified && (
+        <p class="note" data-testid="verify-hint">
+          Added to someone's quiz? Set your password with the link we emailed you, then sign in
+          again.
+        </p>
+      )}
       {error && (
         <p role="alert" class="error">
           {error}

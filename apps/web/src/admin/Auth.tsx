@@ -7,6 +7,7 @@ import {
 } from 'firebase/auth'
 import { ensureAdmin } from './api.js'
 import { auth } from './firebase.js'
+import { refreshSession } from './session.js'
 import { link, navigate } from '../router.js'
 
 function authMessage(err: unknown): string {
@@ -128,8 +129,9 @@ export function SignIn() {
     setError(null)
     try {
       const cred = await signInWithEmailAndPassword(auth, email, password)
-      // Repairs a sign-up that was interrupted before admins/{uid} was written.
-      await ensureAdmin(cred.user.displayName ?? '').catch(() => undefined)
+      // Fresh token and account (a just-verified invitee), and repairs a sign-up that was
+      // interrupted before admins/{uid} was written.
+      await refreshSession(cred.user, ensureAdmin)
       navigate('/admin', true)
     } catch (err) {
       setError(authMessage(err))

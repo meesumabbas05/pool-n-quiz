@@ -142,6 +142,12 @@ shows in their own `/admin` list with a "Shared with you" badge.
   link verifies it; until then the card shows "Waiting for them to set their password" and the owner
   can press "Send the link again". This stops someone who registered that email first from
   getting in. The owner never needs a verified email.
+- Adding an email whose **existing account is not yet verified** takes that account back: the server
+  sets a new random password on it and signs out its sessions, so the person must use the emailed
+  link to set a password. This also applies to a real admin who signed up themselves and never
+  verified their email: they must do the same reset (the link goes to their own inbox). It stops
+  someone who registered the email first, or changed the account's email, from keeping access. A
+  co-admin must also sign in with the very email the creator invited.
 - Removing a co-admin does not remove copies they made: a quiz they duplicated before being removed
   stays theirs.
 - A quiz can have at most 20 co-admins. Adding is an addition: the creator stays the creator.

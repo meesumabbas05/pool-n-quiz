@@ -1,8 +1,10 @@
 import { ensureUrduFont } from '../candidate/font.js'
 import { lazy, Suspense } from 'preact/compat'
-import { useEffect, useState } from 'preact/hooks'
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { onIdTokenChanged, signOut, type User } from 'firebase/auth'
 import { auth } from './firebase.js'
+import { ensureAdmin } from './api.js'
+import { refreshSession } from './session.js'
 import { resolveRoute } from './routes.js'
 import { SignIn, SignUp } from './Auth.js'
 import { QuizList } from './QuizList.js'
@@ -26,7 +28,24 @@ export default function AdminApp() {
   useEffect(() => ensureUrduFont(), [])
   // undefined = auth state not known yet
   const [user, setUser] = useState<User | null | undefined>(undefined)
-  useEffect(() => onAuthStateChanged(auth, setUser), [])
+  // onIdTokenChanged fires on token refreshes too, with the same User object, so a counter forces
+  // the re-render that re-reads user.emailVerified (e.g. after the invited person set a password).
+  const [, setTokenTick] = useState(0)
+  const restored = useRef<string | null>(null)
+  useEffect(
+    () =>
+      onIdTokenChanged(auth, (u) => {
+        setUser(u)
+        setTokenTick((n) => n + 1)
+        if (!u) restored.current = null
+        else if (restored.current !== u.uid) {
+          // Session restored (page load): refresh the account and co-admin flags once.
+          restored.current = u.uid
+          void refreshSession(u, ensureAdmin)
+        }
+      }),
+    [],
+  )
 
   const route = user === undefined ? null : resolveRoute(path, user !== null)
   useEffect(() => {

@@ -123,6 +123,14 @@ describe('QuizList failures and unverified accounts (M-1, H6)', () => {
     await push('ownerUid', [quiz('mine', { ownerUid: 'me' })])
     expect(screen.getByText('Quiz mine')).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByTestId('verify-hint').textContent).toContain(
+      "Added to someone's quiz? Set your password with the link we emailed you, then sign in again.",
+    )
+  })
+
+  it('a verified account does not see the hint', () => {
+    render(<QuizList uid="me" verified />)
+    expect(screen.queryByTestId('verify-hint')).toBeNull()
   })
 
   it('shows the generic message when archive is refused with owner_only', async () => {
