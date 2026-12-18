@@ -23,3 +23,23 @@ One test drives a full quiz through the callables only: sign up an admin, create
 
 ## G5. Runbook (`docs/runbook.md`)
 For the owner, step by step: create the Firebase project (Blaze plan, asia-south1), enable Auth email/password, set env vars (web `VITE_FIREBASE_*`, functions rate limits, shards, tuning knobs, backup bucket), deploy (`pnpm build:prod`, rules, indexes incl. TTL, functions, hosting), create the first admin, App Check (optional), staging dry run with ~20 real phones (checklist), event-day checklist (before / during / after: open the link, watch the pending queue, void stuck attempts, grade, export), venue Wi-Fi notes (one IP: raise the start limit), restore from backup, rollback to the previous hosting release, and the known low issues the owner accepted.
+
+## G6. Exact names for G3 and G4 (binding; acceptance tests use them)
+
+**Backup module.** `functions/src/backup.ts` exports:
+```ts
+export interface ExportClient {
+  exportDocuments(req: { name: string; outputUriPrefix: string; collectionIds: string[] }): Promise<unknown>
+}
+export function runFirestoreExport(
+  client: ExportClient, projectId: string, bucket: string | undefined, now: Date,
+): Promise<{ status: 'skipped' } | { status: 'started'; outputUriPrefix: string }>
+```
+- `bucket` undefined, empty or only spaces → `{status:'skipped'}`, the client is never called.
+- A bucket given as `gs://name` or `gs://name/` is used as `name`. Any other bucket that is not a valid Cloud Storage bucket name (lower-case letters, digits, `-`, `_`, `.`; 3–63 characters; starts and ends with a letter or digit) → throws, the client is never called.
+- Otherwise exactly one call with `name: 'projects/<projectId>/databases/(default)'`, `collectionIds: []` (everything) and `outputUriPrefix: 'gs://<bucket>/firestore/<YYYY-MM-DD>'`, where the date is `now` in the **Asia/Karachi** time zone (UTC+5, no DST). Returns `{status:'started', outputUriPrefix}`. An error from the client propagates (the scheduled function logs it and fails, so Cloud Scheduler shows the failure).
+- The scheduled function `dailyFirestoreExport` is exported from `functions/src/index.ts` and calls `runFirestoreExport` with the real `FirestoreAdminClient`.
+
+**Load seed.** `node load/seed.mjs`, with `FIRESTORE_EMULATOR_HOST` and `FIREBASE_AUTH_EMULATOR_HOST` set (project `demo-quiz`), creates an admin, a quiz with at least 20 questions per candidate, imports the questions and opens the quiz, using the Admin SDK and the callables. Its **last line on stdout** is JSON `{"slug": "...", "quizId": "..."}`. Options by env: `QUESTIONS_PER_CANDIDATE` (default 20), `DURATION_MIN` (default 30).
+
+**k6 script.** `k6 run load/k6/attempt.js` with env `BASE_URL`, `SLUG`, `VUS`, `RAMP_SEC`, `THINK_MS`. Each VU runs exactly one candidate (one iteration) from getQuizPublic to submitAttempt. Thresholds are declared in the script's `options.thresholds` and make k6 exit non-zero when missed: `http_req_failed` rate < 0.01, a `save_answer_duration` Trend p(95) < 1000, and a `attempts_submitted` Rate (1 per VU that reached `submitted`, 0 otherwise) > 0.99. Callables are called over HTTP as `POST ${BASE_URL}/<name>` with body `{"data": {...}}`.
