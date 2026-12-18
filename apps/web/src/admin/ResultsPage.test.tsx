@@ -287,6 +287,54 @@ describe('ResultsPage', () => {
     expect(group).toBeTruthy()
   })
 
+  it('never drops a reload requested while another load is running (R-FW1)', async () => {
+    await open()
+    await screen.findByText('Graded 2 attempts.')
+    // Open the dialog for Bilal, then start a Re-grade whose load is held.
+    fireEvent.click(within(rowOf('Bilal')).getByRole('button', { name: 'Disqualify candidate' }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'impostor' } })
+    let release!: (d: ReturnType<typeof data>) => void
+    vi.mocked(store.loadResultsData).mockReset()
+    vi.mocked(store.loadResultsData)
+      .mockImplementationOnce(() => new Promise((res) => (release = res)))
+      .mockResolvedValue({
+        records: data().records.map((r) =>
+          r.candidateKey === 'b' ? { ...r, attemptDisqualifiedReason: 'impostor' } : r,
+        ),
+        candidates: data().candidates,
+      })
+    fireEvent.click(screen.getByRole('button', { name: 'Re-grade' }))
+    await waitFor(() => expect(store.loadResultsData).toHaveBeenCalledTimes(1))
+    // Confirm while that load is still running.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Disqualify' }))
+    await waitFor(() => expect(api.setDisqualified).toHaveBeenCalled())
+    await act(() => release(data()))
+    await waitFor(() => expect(store.loadResultsData).toHaveBeenCalledTimes(2))
+    // The latest data wins: Bilal is now disqualified and hidden by default.
+    await waitFor(() => expect(screen.queryByText(/Bilal/)).toBeNull())
+  })
+
+  it('disables the row and list actions while loading (R-FW1)', async () => {
+    const d = data([
+      att('a'),
+      toAttemptRecord('quiz1.r', { candidateKey: 'a', status: 'in_progress', startedAt: ts(5) }),
+    ])
+    await open(d)
+    await screen.findByText('Graded 2 attempts.')
+    vi.mocked(store.loadResultsData).mockImplementation(() => new Promise(() => undefined))
+    fireEvent.click(screen.getByRole('button', { name: 'Re-grade' }))
+    const section = screen.getByRole('region', { name: 'Running attempts' })
+    await waitFor(() =>
+      expect(
+        (within(section).getByRole('button', { name: 'Void' }) as HTMLButtonElement).disabled,
+      ).toBe(true),
+    )
+    const voids = screen.getAllByRole('button', { name: 'Void' }) as HTMLButtonElement[]
+    expect(voids.length).toBeGreaterThan(1)
+    expect(voids.every((b) => b.disabled)).toBe(true)
+  })
+
   it('re-grades before every export and cancels it when grading fails', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()

@@ -84,6 +84,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
   const [progress, setProgress] = useState(0)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
+  const pendingRef = useRef<'load' | 'grade' | null>(null)
 
   const [filters, setFilters] = useState<FilterState>(emptyFilterState())
   const [page, setPage] = useState(0)
@@ -149,11 +150,8 @@ export function ResultsPage({ quizId }: { quizId: string }) {
     }
   }
 
-  /** Grades first (it can take minutes on a big quiz), then reads. Returns whether grading succeeded. */
-  async function regrade(): Promise<{ ok: boolean; loaded: ResultsData | null }> {
-    if (busyRef.current) return { ok: false, loaded: null }
-    busyRef.current = true
-    setBusy(true)
+  /** Grades, then reads. Returns whether grading succeeded. */
+  async function gradeAndLoad(): Promise<{ ok: boolean; loaded: ResultsData | null }> {
     setGrade({ phase: 'running' })
     let ok = false
     try {
@@ -164,16 +162,43 @@ export function ResultsPage({ quizId }: { quizId: string }) {
       setGrade({ phase: 'error', message: resultsErrorMessage(toApiError(err)) })
     }
     const loaded = await load()
-    busyRef.current = false
-    setBusy(false)
     return { ok, loaded }
   }
 
+  /** Runs what was asked for while busy, so a request is never dropped; the latest data wins. */
+  async function drainPending() {
+    while (pendingRef.current !== null) {
+      const next = pendingRef.current
+      pendingRef.current = null
+      if (next === 'grade') await gradeAndLoad()
+      else await load()
+    }
+  }
+
+  /** Grades first (it can take minutes on a big quiz), then reads. Returns whether grading succeeded. */
+  async function regrade(): Promise<{ ok: boolean; loaded: ResultsData | null }> {
+    if (busyRef.current) {
+      pendingRef.current = 'grade'
+      return { ok: false, loaded: null }
+    }
+    busyRef.current = true
+    setBusy(true)
+    const out = await gradeAndLoad()
+    await drainPending()
+    busyRef.current = false
+    setBusy(false)
+    return out
+  }
+
   async function reload() {
-    if (busyRef.current) return
+    if (busyRef.current) {
+      pendingRef.current ??= 'load'
+      return
+    }
     busyRef.current = true
     setBusy(true)
     await load()
+    await drainPending()
     busyRef.current = false
     setBusy(false)
   }
@@ -225,6 +250,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
   }
 
   function ask(spec: ActionSpec) {
+    if (busyRef.current) return
     setMessage(null)
     setError(null)
     dispatch({ type: 'open', spec })
@@ -653,6 +679,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
                 data={data}
                 windowLabels={windowLabels}
                 ask={ask}
+                busy={busy}
                 open={setOpenAttempt}
                 records={data.records}
               />
@@ -667,6 +694,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
             data={data}
             windowLabels={windowLabels}
             ask={ask}
+            busy={busy}
             open={setOpenAttempt}
             records={data.records}
           />
@@ -717,6 +745,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
                   <td>
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() =>
                         ask({
                           kind: 'approve',
@@ -729,6 +758,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
                     </button>{' '}
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() =>
                         ask({
                           kind: 'reject',
@@ -774,6 +804,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
                   <td>
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() =>
                         ask({
                           kind: 'voidActive',
@@ -846,6 +877,7 @@ function ResultTable(props: {
   windowLabels: Record<string, string>
   ask(spec: ActionSpec): void
   open(attemptId: string): void
+  busy: boolean
 }) {
   const { data } = props
   return (
@@ -911,6 +943,7 @@ function ResultTable(props: {
                 {levels.attempt === null ? (
                   <button
                     type="button"
+                    disabled={props.busy}
                     onClick={() =>
                       props.ask({ kind: 'disqualify', target: { attemptId: r.attemptId }, name })
                     }
@@ -920,6 +953,7 @@ function ResultTable(props: {
                 ) : (
                   <button
                     type="button"
+                    disabled={props.busy}
                     onClick={() =>
                       props.ask({
                         kind: 'undoDisqualify',
@@ -934,6 +968,7 @@ function ResultTable(props: {
                 {levels.candidate === null ? (
                   <button
                     type="button"
+                    disabled={props.busy}
                     onClick={() =>
                       props.ask({
                         kind: 'disqualify',
@@ -947,6 +982,7 @@ function ResultTable(props: {
                 ) : (
                   <button
                     type="button"
+                    disabled={props.busy}
                     onClick={() =>
                       props.ask({
                         kind: 'undoDisqualify',
@@ -960,6 +996,7 @@ function ResultTable(props: {
                 )}{' '}
                 <button
                   type="button"
+                  disabled={props.busy}
                   onClick={() =>
                     props.ask({ kind: 'grantExtra', candidateKey: r.candidateKey, name })
                   }
@@ -968,6 +1005,7 @@ function ResultTable(props: {
                 </button>{' '}
                 <button
                   type="button"
+                  disabled={props.busy}
                   onClick={() =>
                     props.ask({ kind: 'void', attemptId: r.attemptId, name, fallback: fb })
                   }
@@ -976,6 +1014,7 @@ function ResultTable(props: {
                 </button>{' '}
                 <button
                   type="button"
+                  disabled={props.busy}
                   onClick={() =>
                     props.ask({
                       kind: 'voidAndGrant',
