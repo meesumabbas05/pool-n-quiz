@@ -18,6 +18,7 @@ vi.mock('./results-store.js', () => ({
   loadResultsData: vi.fn(),
   loadBank: vi.fn(),
   loadAttemptDetail: vi.fn(),
+  loadAttemptStatus: vi.fn(),
 }))
 const state = vi.hoisted(() => ({ listeners: {} as Record<string, (s: never) => void> }))
 vi.mock('firebase/firestore', () => ({
@@ -99,6 +100,7 @@ beforeEach(() => {
   vi.mocked(store.loadResultsData).mockReset()
   vi.mocked(store.loadBank).mockReset()
   vi.mocked(store.loadAttemptDetail).mockReset()
+  vi.mocked(store.loadAttemptStatus).mockReset().mockResolvedValue('in_progress')
 })
 
 describe('ResultsPage', () => {
@@ -249,6 +251,25 @@ describe('ResultsPage', () => {
     fireEvent.click(within(section).getByRole('button', { name: 'Void' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText(/locked out/i)).toBeTruthy()
+  })
+
+  it('refuses to void a running attempt that has finished since the page loaded (R-FW-L2)', async () => {
+    vi.mocked(store.loadAttemptStatus).mockResolvedValue('submitted')
+    const d = data([
+      att('a'),
+      toAttemptRecord('quiz1.r', { candidateKey: 'a', status: 'in_progress', startedAt: ts(5) }),
+    ])
+    await open(d)
+    await screen.findByText('Graded 2 attempts.')
+    const section = screen.getByRole('region', { name: 'Running attempts' })
+    fireEvent.click(within(section).getByRole('button', { name: 'Void' }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'x' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Void attempt' }))
+    expect(await within(dialog).findByText(/no longer running/i)).toBeTruthy()
+    expect(store.loadAttemptStatus).toHaveBeenCalledWith('quiz1', 'quiz1.r')
+    expect(api.voidAttempt).not.toHaveBeenCalled()
+    await waitFor(() => expect(store.loadResultsData).toHaveBeenCalledTimes(2))
   })
 
   it('negative marking: confirms, saves the full config, and re-grades', async () => {

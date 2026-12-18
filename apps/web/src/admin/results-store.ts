@@ -72,3 +72,10 @@ export async function loadAttemptDetail(
   const data = snap.data()
   return snap.exists() && data ? toAttemptDetail(snap.id, data as Obj) : null
 }
+
+/** The attempt's current status, read fresh (null when the attempt does not exist). */
+export async function loadAttemptStatus(quizId: string, attemptId: string): Promise<string | null> {
+  const snap = await getDoc(doc(firestore, `quizzes/${quizId}/attempts/${attemptId}`))
+  const status = snap.exists() ? snap.data()?.status : null
+  return typeof status === 'string' ? status : null
+}

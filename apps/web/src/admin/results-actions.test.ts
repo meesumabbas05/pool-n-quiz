@@ -7,6 +7,7 @@ import {
   runAction,
   type ActionSpec,
   type Calls,
+  StaleAttemptError,
 } from './results-actions.js'
 
 const calls = (): Calls => ({
@@ -15,6 +16,7 @@ const calls = (): Calls => ({
   voidAttempt: vi.fn(async () => ({ ok: true as const })),
   setDisqualified: vi.fn(async () => ({ ok: true as const })),
   setNegativeMarking: vi.fn(async () => undefined),
+  attemptStatus: vi.fn(async () => 'in_progress' as string | null),
 })
 
 const voidSpec: ActionSpec = { kind: 'void', attemptId: 'q.a1', name: 'Ali', fallback: null }
@@ -218,5 +220,20 @@ describe('voiding a running attempt', () => {
     const c = calls()
     await runAction('q', spec, 'lost phone', c)
     expect(c.voidAttempt).toHaveBeenCalledWith('q', 'q.r1', 'lost phone')
+    expect(c.attemptStatus).toHaveBeenCalledWith('q', 'q.r1')
+  })
+
+  it('re-reads the attempt first and refuses when it is no longer running (R-FW-L2)', async () => {
+    const spec: ActionSpec = { kind: 'voidActive', attemptId: 'q.r1', name: 'Ali' }
+    for (const status of ['submitted', 'timed_out', 'void', null]) {
+      const c = calls()
+      vi.mocked(c.attemptStatus).mockResolvedValue(status)
+      await expect(runAction('q', spec, 'x', c)).rejects.toBeInstanceOf(StaleAttemptError)
+      expect(c.voidAttempt).not.toHaveBeenCalled()
+    }
+    const c = calls()
+    vi.mocked(c.attemptStatus).mockResolvedValue('approved')
+    await runAction('q', spec, 'x', c)
+    expect(c.voidAttempt).toHaveBeenCalled()
   })
 })

@@ -27,6 +27,7 @@ import {
   confirmReducer,
   idleConfirm,
   runAction,
+  StaleAttemptError,
   type ActionSpec,
   type Calls,
 } from './results-actions.js'
@@ -41,7 +42,7 @@ import {
 import type { BankQuestion } from './results-detail.js'
 import { exportFileName, resultsXlsx } from './results-export.js'
 import { resultsErrorMessage } from './results-messages.js'
-import { loadBank, loadResultsData, type ResultsData } from './results-store.js'
+import { loadAttemptStatus, loadBank, loadResultsData, type ResultsData } from './results-store.js'
 import {
   emptyFilterState,
   pageRows,
@@ -243,6 +244,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
     grantExtraAttempt,
     voidAttempt,
     setDisqualified,
+    attemptStatus: loadAttemptStatus,
     setNegativeMarking: async (nm) => {
       if (!quiz || quiz === 'missing') return
       await updateQuiz(quizId, { ...quiz.config, negativeMarking: nm })
@@ -269,7 +271,11 @@ export function ResultsPage({ quizId }: { quizId: string }) {
           : resultsErrorMessage(toApiError(err))
       dispatch({ type: 'failed', message: text })
       // A half-done void + grant has changed the data: show it.
-      if (next.spec.kind === 'voidAndGrant' && err instanceof Error && !('code' in err))
+      if (
+        (next.spec.kind === 'voidAndGrant' || err instanceof StaleAttemptError) &&
+        err instanceof Error &&
+        !('code' in err)
+      )
         void reload()
       return
     }

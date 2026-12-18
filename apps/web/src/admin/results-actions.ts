@@ -40,6 +40,18 @@ export type Calls = {
     reason?: string,
   ): Promise<unknown>
   setNegativeMarking(nm: NegativeMarking): Promise<unknown>
+  /** The attempt's current status, read fresh from the database (null when it no longer exists). */
+  attemptStatus(quizId: string, attemptId: string): Promise<string | null>
+}
+
+/** The attempt changed since the page loaded, so the action was refused; the page should reload. */
+export class StaleAttemptError extends Error {
+  constructor(name: string) {
+    super(
+      `${name}'s attempt is no longer running or waiting to start (it was submitted, timed out or changed), so it was not voided. The list has been refreshed.`,
+    )
+    this.name = 'StaleAttemptError'
+  }
 }
 
 export const MAX_REASON = 500
@@ -204,8 +216,14 @@ export async function runAction(
 ): Promise<void> {
   const reason = rawReason.trim()
   switch (spec.kind) {
+    case 'voidActive': {
+      // The list is stale data, and the server voids any status but pending: look again first.
+      const status = await calls.attemptStatus(quizId, spec.attemptId)
+      if (status !== 'in_progress' && status !== 'approved') throw new StaleAttemptError(spec.name)
+      await calls.voidAttempt(quizId, spec.attemptId, reason)
+      return
+    }
     case 'void':
-    case 'voidActive':
       await calls.voidAttempt(quizId, spec.attemptId, reason)
       return
     case 'voidAndGrant':
