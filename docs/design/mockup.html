@@ -1,0 +1,58 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:'Noto Nastaliq Urdu';src:url('../../apps/web/public/fonts/noto-nastaliq-urdu-arabic-400.woff2') format('woff2')}
+:root{--teal-900:#0b2a2a;--teal-800:#123d3a;--teal-700:#1a5a50;--teal-500:#2e8a72;--teal-50:#eaf4f0;
+--gold-600:#b8873a;--gold-500:#d0a24e;--gold-300:#ecc97c;--gold-100:#f8ecd2;--ivory:#fbf7ee;--ink:#14302d}
+*{box-sizing:border-box}body{margin:0;background:#d9d4c7;font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;gap:40px;padding:40px;justify-content:center}
+.phone{width:390px;height:780px;border-radius:36px;overflow:hidden;background:var(--ivory);box-shadow:0 20px 60px #0004;position:relative;color:var(--ink)}
+.bg-pattern{background-color:var(--ivory);background-image:radial-gradient(circle at 1px 1px,#d0a24e22 1px,transparent 0);background-size:18px 18px}
+.hero{background:radial-gradient(120% 90% at 50% 0%,var(--teal-500) 0%,var(--teal-700) 45%,var(--teal-900) 100%);color:#fff;text-align:center;padding:36px 24px 54px;position:relative}
+.hero:after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:28px;background:var(--ivory);border-radius:28px 28px 0 0}
+.hero img{width:150px;filter:drop-shadow(0 6px 16px #0006)}
+.hero h1{margin:10px 0 2px;font-size:1.5rem;letter-spacing:.3px}.hero p{margin:0;color:var(--gold-300)}
+.card{background:#fff;border-radius:18px;padding:20px;margin:0 18px 16px;box-shadow:0 2px 0 var(--gold-300),0 8px 24px #0b2a2a14;border:1px solid #ecc97c66}
+.ur{font-family:'Noto Nastaliq Urdu',serif;direction:rtl;line-height:2.3;font-size:1.1em}
+.muted{color:#5b6f6b;font-size:.92rem}.center{text-align:center}
+a.small{color:var(--teal-700);font-size:.875rem}
+.divider{display:flex;align-items:center;gap:10px;color:var(--gold-500);margin:6px 0}.divider:before,.divider:after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--gold-500),transparent)}
+.bar{background:linear-gradient(90deg,var(--teal-900),var(--teal-700));color:#fff;display:flex;align-items:center;gap:10px;padding:14px 16px}
+.bar img{width:38px}.bar .t{flex:1;font-weight:600}.timer{background:#ffffff1a;border:1px solid var(--gold-300);color:var(--gold-300);padding:4px 10px;border-radius:999px;font-variant-numeric:tabular-nums;font-weight:700}
+.progress{height:6px;background:#ffffff22}.progress i{display:block;height:100%;width:35%;background:linear-gradient(90deg,var(--gold-500),var(--gold-300))}
+.qno{color:var(--gold-600);font-weight:700;font-size:.85rem;letter-spacing:1px;text-transform:uppercase;margin:18px 22px 6px}
+.q{font-size:1.15rem;font-weight:600;margin:0}
+.opt{display:flex;align-items:center;gap:12px;padding:14px 14px;border-radius:14px;border:1.5px solid #dfe7e4;background:#fff;margin:10px 18px;font-weight:500}
+.opt b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--teal-50);color:var(--teal-700);font-size:.9rem}
+.opt.sel{border-color:var(--teal-500);background:var(--teal-50);box-shadow:0 0 0 3px #2e8a7222}.opt.sel b{background:var(--teal-700);color:var(--gold-300)}
+.btn{display:block;margin:18px;padding:15px;border-radius:14px;border:0;font-weight:700;font-size:1rem;color:var(--teal-900);background:linear-gradient(180deg,var(--gold-300),var(--gold-500));box-shadow:0 4px 0 var(--gold-600),0 8px 18px #b8873a44;width:calc(100% - 36px)}
+.lang{display:flex;gap:8px;justify-content:center;margin:4px 0 12px}.lang span{padding:6px 12px;border-radius:999px;border:1px solid var(--gold-500);color:var(--teal-800);font-size:.85rem;background:#fff}.lang span.on{background:var(--teal-700);color:#fff;border-color:var(--teal-700)}
+</style></head><body>
+<div class="phone bg-pattern">
+ <div class="hero"><img src="../../apps/web/public/brand/logo-512.webp"><h1>Bahar-e-Danish Qualifier</h1><p>Welcome to the quiz</p></div>
+ <div class="card center"><p style="margin:0 0 6px;font-weight:600">Please scan the QR code or open the quiz link you were given.</p>
+ <div class="divider">✦</div>
+ <p class="ur" style="margin:0">براہِ کرم آپ کو دیا گیا کیو آر کوڈ اسکین کریں یا کوئز کا لنک کھولیں۔</p></div>
+ <p class="center"><a class="small" href="#">Organisers: sign in</a></p>
+</div>
+<div class="phone bg-pattern">
+ <div class="bar"><img src="../../apps/web/public/brand/logo-96.webp"><span class="t">General Knowledge Quiz</span><span class="timer">⏱ 24:16</span></div>
+ <div class="progress"><i></i></div>
+ <div class="qno">Question 7 of 20</div>
+ <div class="card"><p class="q">Which is the highest mountain in Pakistan?</p></div>
+ <div class="opt"><b>A</b>Nanga Parbat</div>
+ <div class="opt sel"><b>B</b>K2</div>
+ <div class="opt"><b>C</b>Rakaposhi</div>
+ <div class="opt"><b>D</b>Tirich Mir</div>
+ <button class="btn">Next question →</button>
+ <p class="center muted">Answers are final once you press Next.</p>
+</div>
+<div class="phone bg-pattern">
+ <div class="bar"><img src="../../apps/web/public/brand/logo-96.webp"><span class="t ur" style="font-size:1rem;line-height:1.6">جنرل نالج کوئز</span><span class="timer">⏱ 24:16</span></div>
+ <div class="progress"><i></i></div>
+ <div class="qno" style="text-align:right">سوال ۷ / ۲۰</div>
+ <div class="card ur"><p class="q" style="font-weight:400">پاکستان کا سب سے اونچا پہاڑ کون سا ہے؟</p></div>
+ <div class="opt ur" style="padding:6px 14px"><b>ا</b>نانگا پربت</div>
+ <div class="opt sel ur" style="padding:6px 14px"><b>ب</b>کے ٹو</div>
+ <div class="opt ur" style="padding:6px 14px"><b>ج</b>راکاپوشی</div>
+ <div class="opt ur" style="padding:6px 14px"><b>د</b>ترچ میر</div>
+ <button class="btn ur" style="padding:8px">← اگلا سوال</button>
+</div>
+</body></html>
