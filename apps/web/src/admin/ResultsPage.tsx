@@ -28,6 +28,7 @@ import {
   idleConfirm,
   runAction,
   StaleAttemptError,
+  GrantPendingError,
   type ActionSpec,
   type Calls,
 } from './results-actions.js'
@@ -274,7 +275,11 @@ export function ResultsPage({ quizId }: { quizId: string }) {
         err instanceof Error && !('code' in err)
           ? err.message
           : resultsErrorMessage(toApiError(err))
-      dispatch({ type: 'failed', message: text })
+      dispatch({
+        type: 'failed',
+        message: text,
+        ...(err instanceof GrantPendingError ? { spec: err.retry } : {}),
+      })
       // A half-done void + grant has changed the data: show it.
       if (
         (next.spec.kind === 'voidAndGrant' || err instanceof StaleAttemptError) &&

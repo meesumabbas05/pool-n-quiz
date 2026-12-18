@@ -8,6 +8,7 @@ import {
   type ActionSpec,
   type Calls,
   StaleAttemptError,
+  GrantPendingError,
 } from './results-actions.js'
 
 const calls = (): Calls => ({
@@ -130,7 +131,17 @@ describe('confirmReducer', () => {
     s = confirmReducer(s, { type: 'submit' })
     const failed = confirmReducer(s, { type: 'failed', message: 'Nope' })
     expect(failed).toMatchObject({ phase: 'asking', error: 'Nope', reason: 'stuck' })
+    expect(failed.spec).toBe(voidSpec)
     expect(confirmReducer(s, { type: 'done' })).toEqual(idleConfirm)
+  })
+
+  it('a failure may switch the dialog to another action, keeping the message', () => {
+    let s = confirmReducer(idleConfirm, { type: 'open', spec: voidSpec })
+    s = confirmReducer(s, { type: 'reason', reason: 'stuck' })
+    s = confirmReducer(s, { type: 'submit' })
+    const next: ActionSpec = { kind: 'grantExtra', candidateKey: 'k', name: 'Ali' }
+    const failed = confirmReducer(s, { type: 'failed', message: 'Nope', spec: next })
+    expect(failed).toMatchObject({ phase: 'asking', error: 'Nope', spec: next })
   })
 
   it('submits optional and no-reason actions straight away', () => {
@@ -279,6 +290,34 @@ describe('void + extra attempt on a running attempt (R-H1)', () => {
     expect(c.attemptStatus).toHaveBeenCalledWith('q', 'q.r1')
     expect(c.voidAttempt).toHaveBeenCalledWith('q', 'q.r1', 'lost phone')
     expect(c.grantExtraAttempt).toHaveBeenCalledWith('q', 'k')
+  })
+
+  it('grant fails after the void: the error carries a grant-only retry, and the retry grants once without voiding again', async () => {
+    const c = calls()
+    vi.mocked(c.grantExtraAttempt).mockRejectedValueOnce(new ApiError('candidate_not_found'))
+    const err = await runAction('q', spec, 'lost phone', c).then(
+      () => null,
+      (e: unknown) => e,
+    )
+    expect(err).toBeInstanceOf(GrantPendingError)
+    const pending = err as GrantPendingError
+    expect(pending.message).toMatch(/was voided/i)
+    expect(pending.message).not.toMatch(/was not voided/i)
+    expect(pending.message).toMatch(/extra attempt/i)
+    expect(pending.retry).toEqual({ kind: 'grantExtra', candidateKey: 'k', name: 'Ali' })
+    // the status now reads void: a retry of the grant-only spec must not look at it
+    vi.mocked(c.attemptStatus).mockResolvedValue('void')
+    await runAction('q', pending.retry, '', c)
+    expect(c.voidAttempt).toHaveBeenCalledTimes(1)
+    expect(c.grantExtraAttempt).toHaveBeenCalledTimes(2)
+    expect(c.attemptStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it('a fresh run on a voided attempt is still stale, so two tabs cannot grant twice', async () => {
+    const c = calls()
+    vi.mocked(c.attemptStatus).mockResolvedValue('void')
+    await expect(runAction('q', spec, 'x', c)).rejects.toBeInstanceOf(StaleAttemptError)
+    expect(c.grantExtraAttempt).not.toHaveBeenCalled()
   })
 
   it('refuses when the attempt has finished since the page loaded', async () => {

@@ -277,6 +277,31 @@ describe('ResultsPage', () => {
     expect(api.voidAttempt).toHaveBeenCalledWith('quiz1', 'quiz1.r', 'lost phone')
   })
 
+  it('retries only the grant after a running attempt was voided but the grant failed', async () => {
+    vi.mocked(api.grantExtraAttempt).mockRejectedValueOnce(new Error('network'))
+    const d = data([
+      att('a'),
+      toAttemptRecord('quiz1.r', { candidateKey: 'a', status: 'in_progress', startedAt: ts(5) }),
+    ])
+    await open(d)
+    const section = screen.getByRole('region', { name: 'Running attempts' })
+    fireEvent.click(
+      within(section.querySelector('[data-active="quiz1.r"]') as HTMLElement).getByRole('button', {
+        name: 'Void + extra attempt',
+      }),
+    )
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'lost phone' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Void and grant' }))
+    expect(await within(dialog).findByText(/was voided/i)).toBeTruthy()
+    // the attempt now reads void: a status check would call it stale
+    vi.mocked(store.loadAttemptStatus).mockResolvedValue('void')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Grant extra attempt' }))
+    await waitFor(() => expect(api.grantExtraAttempt).toHaveBeenCalledTimes(2))
+    expect(api.voidAttempt).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
   it('lists voided or rejected candidates with an Extra attempt button (R-H1)', async () => {
     const d = data([
       att('a', {

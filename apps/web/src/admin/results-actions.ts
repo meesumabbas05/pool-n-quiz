@@ -56,6 +56,23 @@ export class StaleAttemptError extends Error {
   }
 }
 
+/**
+ * The void went through but the extra attempt could not be granted. `retry` is the grant-only
+ * action for the dialog: voiding again would be refused as stale for a running attempt, and is
+ * not needed.
+ */
+export class GrantPendingError extends Error {
+  readonly retry: ActionSpec
+  constructor(name: string, candidateKey: string, reason: string, cause: unknown) {
+    super(
+      `${name}'s attempt was voided, but the extra attempt could not be granted: ${reason} Press the button again in this dialog to grant the extra attempt; the attempt is already voided and will not be voided again.`,
+      { cause },
+    )
+    this.name = 'GrantPendingError'
+    this.retry = { kind: 'grantExtra', candidateKey, name }
+  }
+}
+
 export const MAX_REASON = 500
 
 export type ActionView = {
@@ -177,7 +194,7 @@ export type ConfirmEvent =
   | { type: 'open'; spec: ActionSpec }
   | { type: 'reason'; reason: string }
   | { type: 'submit' }
-  | { type: 'failed'; message: string }
+  | { type: 'failed'; message: string; spec?: ActionSpec }
   | { type: 'done' }
   | { type: 'cancel' }
 
@@ -201,7 +218,9 @@ export function confirmReducer(state: ConfirmState, event: ConfirmEvent): Confir
       return { ...state, phase: 'busy', error: null }
     }
     case 'failed':
-      return state.phase === 'busy' ? { ...state, phase: 'asking', error: event.message } : state
+      return state.phase === 'busy'
+        ? { ...state, phase: 'asking', error: event.message, spec: event.spec ?? state.spec }
+        : state
     case 'done':
       return idleConfirm
     case 'cancel':
@@ -238,9 +257,11 @@ export async function runAction(
       try {
         await calls.grantExtraAttempt(quizId, spec.candidateKey)
       } catch (err) {
-        throw new Error(
-          `The attempt was voided, but the extra attempt could not be granted: ${resultsErrorMessage(toApiError(err))} Press the button again in this dialog to retry the grant; voiding again is safe.`,
-          { cause: err },
+        throw new GrantPendingError(
+          spec.name,
+          spec.candidateKey,
+          resultsErrorMessage(toApiError(err)),
+          err,
         )
       }
       return
