@@ -7,7 +7,7 @@ import { firestore } from './firebase.js'
 import { mergeQuizRows, toQuizRow, type QuizRow } from './quiz-doc.js'
 import { link } from '../router.js'
 
-export function QuizList({ uid }: { uid: string }) {
+export function QuizList({ uid, verified }: { uid: string; verified: boolean }) {
   // Two queries, merged: quizzes the user created and quizzes they were added to as a co-admin.
   const [owned, setOwned] = useState<QuizRow[] | null>(null)
   const [shared, setShared] = useState<QuizRow[] | null>(null)
@@ -16,23 +16,33 @@ export function QuizList({ uid }: { uid: string }) {
   useEffect(() => {
     const toRows = (snap: { docs: { id: string; data(): Record<string, unknown> }[] }) =>
       snap.docs.map((d) => toQuizRow(d.id, d.data()))
-    const fail = () => setError('Could not load your quizzes.')
+    // A failing listener must not blank the dashboard: its rows count as empty, the other list
+    // still shows, and the error stays visible.
+    const failWith = (set: (rows: QuizRow[]) => void) => () => {
+      set([])
+      setError('Could not load your quizzes.')
+    }
     const quizzes = collection(firestore, 'quizzes')
     const stopOwned = onSnapshot(
       query(quizzes, where('ownerUid', '==', uid)),
       (s) => setOwned(toRows(s)),
-      fail,
+      failWith(setOwned),
     )
-    const stopShared = onSnapshot(
-      query(quizzes, where('adminUids', 'array-contains', uid)),
-      (s) => setShared(toRows(s)),
-      fail,
-    )
+    // Co-admin access needs a verified email (H6); the rules refuse this query otherwise, so
+    // it is not even asked for an unverified account.
+    let stopShared = () => {}
+    if (verified) {
+      stopShared = onSnapshot(
+        query(quizzes, where('adminUids', 'array-contains', uid)),
+        (s) => setShared(toRows(s)),
+        failWith(setShared),
+      )
+    } else setShared([])
     return () => {
       stopOwned()
       stopShared()
     }
-  }, [uid])
+  }, [uid, verified])
 
   const rows = owned === null || shared === null ? null : mergeQuizRows(owned, shared)
 

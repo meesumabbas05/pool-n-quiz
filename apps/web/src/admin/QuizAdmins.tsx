@@ -18,6 +18,7 @@ type Note =
 function failureText(err: unknown): string {
   const e = toApiError(err)
   const code = e.errors[0]?.code ?? e.code
+  if (code === 'owner_only') return 'Only the creator can add or remove admins.'
   return code === 'unknown' ? 'Action failed. Try again.' : messageFor(code)
 }
 
@@ -69,7 +70,8 @@ export function QuizAdminsCard({ quizId, uid }: { quizId: string; uid: string })
     try {
       const r = await addQuizAdmin(quizId, email)
       setEmail('')
-      if (r.created) await sendLink(r.email, r.email)
+      // A new account, or one whose email is not verified yet, must set a password through the link.
+      if (r.created || !r.verified) await sendLink(r.email, r.email)
       else {
         setNote({
           kind: 'ok',
@@ -119,6 +121,17 @@ export function QuizAdminsCard({ quizId, uid }: { quizId: string; uid: string })
             <span class="who" dir="ltr">
               {a.email || a.uid}
             </span>
+            {!a.verified && <span class="badge warn">Waiting for them to set their password</span>}
+            {isOwner && !a.verified && (
+              <button
+                type="button"
+                class="small"
+                disabled={busy}
+                onClick={() => void sendLink(a.email, a.email)}
+              >
+                Send the link again
+              </button>
+            )}
             {isOwner && (
               <button
                 type="button"

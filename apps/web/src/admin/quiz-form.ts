@@ -64,7 +64,7 @@ const MESSAGES: Record<string, string> = {
   already_owner: 'That is the quiz creator, who already has full access.',
   already_admin: 'That person is already an admin of this quiz.',
   too_many_admins: 'A quiz can have at most 20 co-admins.',
-  owner_only: 'Only the creator can add or remove admins.',
+  owner_only: 'Only the quiz creator can do this.',
   admin_not_found: 'That person is no longer an admin of this quiz.',
   not_owner: 'You do not have access to this quiz.',
   quiz_not_found: 'Quiz not found.',

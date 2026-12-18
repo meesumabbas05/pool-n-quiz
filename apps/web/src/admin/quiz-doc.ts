@@ -14,7 +14,8 @@ export type QuizRow = {
   admins: QuizAdmin[]
 }
 
-export type QuizAdmin = { uid: string; email: string }
+/** `verified` is display only (coAdmins[uid].verified): false means still waiting for the password link. */
+export type QuizAdmin = { uid: string; email: string; verified: boolean }
 
 type TimestampLike = { toMillis(): number } | null | undefined
 
@@ -52,12 +53,13 @@ function adminsOf(data: Record<string, unknown>): QuizAdmin[] {
   const uids = Array.isArray(data.adminUids) ? (data.adminUids as unknown[]) : []
   const info = (
     typeof data.coAdmins === 'object' && data.coAdmins !== null ? data.coAdmins : {}
-  ) as Record<string, { email?: unknown } | undefined>
+  ) as Record<string, { email?: unknown; verified?: unknown } | undefined>
   return uids
     .filter((u): u is string => typeof u === 'string')
     .map((uid) => ({
       uid,
       email: typeof info[uid]?.email === 'string' ? (info[uid]!.email as string) : '',
+      verified: info[uid]?.verified !== false,
     }))
 }
 

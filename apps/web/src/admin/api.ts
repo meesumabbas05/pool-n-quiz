@@ -35,7 +35,7 @@ export const duplicateQuiz = (quizId: string, slug: string, title?: string) =>
 export const archiveQuiz = (quizId: string, archived: boolean) =>
   call<{ quizId: string; archived: boolean }, { ok: true }>('archiveQuiz', { quizId, archived })
 
-export type AddQuizAdminResult = { uid: string; email: string; created: boolean }
+export type AddQuizAdminResult = { uid: string; email: string; created: boolean; verified: boolean }
 export const addQuizAdmin = (quizId: string, email: string) =>
   call<{ quizId: string; email: string }, AddQuizAdminResult>('addQuizAdmin', { quizId, email })
 export const removeQuizAdmin = (quizId: string, uid: string) =>

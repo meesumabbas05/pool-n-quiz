@@ -1,6 +1,6 @@
 import { act } from 'preact/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/preact'
+import { fireEvent, render, screen, within } from '@testing-library/preact'
 import { defaultConfig } from './quiz-form.js'
 
 vi.mock('./firebase.js', () => ({ firestore: {}, auth: {}, functions: {} }))
@@ -45,12 +45,12 @@ beforeEach(() => {
 
 describe('QuizList (H4)', () => {
   it('runs the two queries: created by me and added to as a co-admin', () => {
-    render(<QuizList uid="me" />)
+    render(<QuizList uid="me" verified />)
     expect(Object.keys(state.listeners).sort()).toEqual(['adminUids', 'ownerUid'])
   })
 
   it('merges both lists without duplicates, newest first', async () => {
-    render(<QuizList uid="me" />)
+    render(<QuizList uid="me" verified />)
     await push('ownerUid', [
       quiz('mine', { ownerUid: 'me', createdAt: { toMillis: () => 5 } }),
       quiz('both', { ownerUid: 'me', createdAt: { toMillis: () => 9 } }),
@@ -70,7 +70,7 @@ describe('QuizList (H4)', () => {
   })
 
   it('badges co-admin quizzes with the owner email and hides Archive on them', async () => {
-    render(<QuizList uid="me" />)
+    render(<QuizList uid="me" verified />)
     await push('ownerUid', [quiz('mine', { ownerUid: 'me' })])
     await push('adminUids', [quiz('theirs', { ownerUid: 'boss', ownerEmail: 'boss@x.co' })])
     const items = screen.getAllByRole('listitem')
@@ -86,19 +86,55 @@ describe('QuizList (H4)', () => {
   })
 
   it('the badge works without an owner email', async () => {
-    render(<QuizList uid="me" />)
+    render(<QuizList uid="me" verified />)
     await push('ownerUid', [])
     await push('adminUids', [quiz('theirs', { ownerUid: 'boss' })])
     expect(screen.getByText('Shared with you')).toBeTruthy()
   })
 
   it('waits for both queries before showing the empty state, and reports a failed one', async () => {
-    render(<QuizList uid="me" />)
+    render(<QuizList uid="me" verified />)
     await push('ownerUid', [])
     expect(screen.queryByText('No quizzes yet.')).toBeNull()
     await push('adminUids', [])
     expect(screen.getByText('No quizzes yet.')).toBeTruthy()
     await act(() => state.failures.adminUids!())
     expect(screen.getByRole('alert').textContent).toMatch(/Could not load/)
+  })
+})
+
+describe('QuizList failures and unverified accounts (M-1, H6)', () => {
+  it('a failing listener does not blank the dashboard: the other list shows, the error stays', async () => {
+    render(<QuizList uid="me" verified />)
+    await push('ownerUid', [quiz('mine', { ownerUid: 'me' })])
+    await act(() => state.failures.adminUids!())
+    expect(screen.getByRole('alert').textContent).toMatch(/Could not load/)
+    expect(screen.getByText('Quiz mine')).toBeTruthy()
+    // and the other way round
+    await act(() => state.failures.ownerUid!())
+    await push('adminUids', [quiz('theirs', { ownerUid: 'boss' })])
+    expect(screen.getByText('Quiz theirs')).toBeTruthy()
+    expect(screen.getByRole('alert')).toBeTruthy()
+  })
+
+  it('an unverified account only runs the created-by-me query, with no error', async () => {
+    render(<QuizList uid="me" verified={false} />)
+    expect(Object.keys(state.listeners)).toEqual(['ownerUid'])
+    await push('ownerUid', [quiz('mine', { ownerUid: 'me' })])
+    expect(screen.getByText('Quiz mine')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows the generic message when archive is refused with owner_only', async () => {
+    const { archiveQuiz } = await import('./api.js')
+    const { ApiError } = await import('./api-error.js')
+    vi.mocked(archiveQuiz).mockRejectedValue(new ApiError('owner_only'))
+    render(<QuizList uid="me" verified />)
+    await push('ownerUid', [quiz('mine', { ownerUid: 'me' })])
+    await push('adminUids', [])
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Only the quiz creator can do this.',
+    )
   })
 })

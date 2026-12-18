@@ -43,15 +43,15 @@ describe('toQuizRow co-admins', () => {
     })
     expect(row.ownerEmail).toBe('o@x.co')
     expect(row.admins).toEqual([
-      { uid: 'a', email: 'a@x.co' },
-      { uid: 'b', email: 'b@x.co' },
+      { uid: 'a', email: 'a@x.co', verified: true },
+      { uid: 'b', email: 'b@x.co', verified: true },
     ])
   })
 
   it('a quiz without adminUids or coAdmins has no co-admins', () => {
     expect(toQuizRow('q1', { ...defaultConfig(), ownerUid: 'o' }).admins).toEqual([])
     expect(toQuizRow('q1', { ...defaultConfig(), adminUids: ['a'] }).admins).toEqual([
-      { uid: 'a', email: '' },
+      { uid: 'a', email: '', verified: true },
     ])
   })
 })
@@ -64,5 +64,16 @@ describe('mergeQuizRows', () => {
   it('drops duplicates by id and sorts newest first', () => {
     const merged = mergeQuizRows([r('a', 1), r('b', 5)], [r('b', 5), r('c', 3)])
     expect(merged.map((x) => x.id)).toEqual(['b', 'c', 'a'])
+  })
+})
+
+describe('toQuizRow co-admin verified flag (H6)', () => {
+  it('is false only when the entry says so', () => {
+    const row = toQuizRow('q1', {
+      ...defaultConfig(),
+      adminUids: ['a', 'b'],
+      coAdmins: { a: { email: 'a@x.co', verified: false }, b: { email: 'b@x.co', verified: true } },
+    })
+    expect(row.admins.map((x) => x.verified)).toEqual([false, true])
   })
 })

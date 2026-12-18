@@ -49,9 +49,9 @@ export default function AdminApp() {
       <main class={`adm-main${route.page === 'results' ? ' wide' : ''}${kind}`}>
         {route.page === 'signin' && <SignIn />}
         {route.page === 'signup' && <SignUp />}
-        {user && route.page === 'list' && <QuizList uid={user.uid} />}
+        {user && route.page === 'list' && <QuizList uid={user.uid} verified={user.emailVerified} />}
         {route.page === 'new' && <NewQuiz />}
-        {route.page === 'edit' && <EditQuiz quizId={route.quizId} uid={user?.uid ?? ''} />}
+        {route.page === 'edit' && user && <EditQuiz quizId={route.quizId} uid={user.uid} />}
         {route.page === 'questions' && <QuestionBank quizId={route.quizId} />}
         {route.page === 'link' && <QuizLink quizId={route.quizId} />}
         {route.page === 'results' && (

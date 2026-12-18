@@ -28,7 +28,7 @@ const quizSnap = (over: Record<string, unknown> = {}) => ({
     ownerUid: 'owner',
     ownerEmail: 'owner@x.co',
     adminUids: ['co1'],
-    coAdmins: { co1: { email: 'co1@x.co' } },
+    coAdmins: { co1: { email: 'co1@x.co', verified: true } },
     ...over,
   }),
 })
@@ -60,7 +60,12 @@ describe('Quiz admins card, owner', () => {
   })
 
   it('adding an existing account says they can sign in with their existing password', async () => {
-    vi.mocked(addQuizAdmin).mockResolvedValue({ uid: 'u2', email: 'new@x.co', created: false })
+    vi.mocked(addQuizAdmin).mockResolvedValue({
+      uid: 'u2',
+      email: 'new@x.co',
+      created: false,
+      verified: true,
+    })
     await open('owner')
     typeEmail('new@x.co')
     fireEvent.click(screen.getByRole('button', { name: 'Add admin' }))
@@ -73,7 +78,12 @@ describe('Quiz admins card, owner', () => {
   })
 
   it('adding a new account emails a password link and says so', async () => {
-    vi.mocked(addQuizAdmin).mockResolvedValue({ uid: 'u2', email: 'new@x.co', created: true })
+    vi.mocked(addQuizAdmin).mockResolvedValue({
+      uid: 'u2',
+      email: 'new@x.co',
+      created: true,
+      verified: false,
+    })
     await open('owner')
     typeEmail('new@x.co')
     fireEvent.click(screen.getByRole('button', { name: 'Add admin' }))
@@ -85,7 +95,12 @@ describe('Quiz admins card, owner', () => {
   })
 
   it('if the email fails it says so and offers to send the link again', async () => {
-    vi.mocked(addQuizAdmin).mockResolvedValue({ uid: 'u2', email: 'new@x.co', created: true })
+    vi.mocked(addQuizAdmin).mockResolvedValue({
+      uid: 'u2',
+      email: 'new@x.co',
+      created: true,
+      verified: false,
+    })
     vi.mocked(sendPasswordResetEmail).mockRejectedValueOnce(new Error('boom'))
     await open('owner')
     typeEmail('new@x.co')
@@ -128,6 +143,49 @@ describe('Quiz admins card, owner', () => {
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(removeQuizAdmin).toHaveBeenCalledWith('q1', 'co1'))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+})
+
+describe('Quiz admins card, unverified co-admins (H6)', () => {
+  const waiting = () =>
+    quizSnap({
+      adminUids: ['co1', 'co2'],
+      coAdmins: {
+        co1: { email: 'co1@x.co', verified: true },
+        co2: { email: 'co2@x.co', verified: false },
+      },
+    })
+
+  it('marks an unverified co-admin as waiting and lets the owner send the link again', async () => {
+    await open('owner', waiting())
+    expect(screen.getAllByText('Waiting for them to set their password')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Send the link again' }))
+    await waitFor(() =>
+      expect(sendPasswordResetEmail).toHaveBeenCalledWith({ id: 'auth' }, 'co2@x.co'),
+    )
+    expect((await screen.findByRole('status')).textContent).toMatch(/We emailed them a link/)
+  })
+
+  it('a co-admin sees the waiting status but no Send the link again button', async () => {
+    await open('co1', waiting())
+    expect(screen.getByText('Waiting for them to set their password')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Send the link again' })).toBeNull()
+  })
+
+  it('adding an existing but unverified account sends the link and does not claim an existing password', async () => {
+    vi.mocked(addQuizAdmin).mockResolvedValue({
+      uid: 'u3',
+      email: 'old@x.co',
+      created: false,
+      verified: false,
+    })
+    await open('owner')
+    typeEmail('old@x.co')
+    fireEvent.click(screen.getByRole('button', { name: 'Add admin' }))
+    const msg = await screen.findByRole('status')
+    expect(sendPasswordResetEmail).toHaveBeenCalledWith({ id: 'auth' }, 'old@x.co')
+    expect(msg.textContent).toMatch(/We emailed them a link to set their password/)
+    expect(msg.textContent).not.toMatch(/existing password/)
   })
 })
 

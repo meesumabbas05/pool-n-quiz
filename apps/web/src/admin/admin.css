@@ -625,3 +625,6 @@
   text-decoration: underline;
   cursor: pointer;
 }
+.adm .quiz-admins .badge.warn {
+  white-space: normal;
+}
