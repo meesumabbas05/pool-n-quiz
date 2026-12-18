@@ -1,3 +1,4 @@
+import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks'
 import { collection, doc, onSnapshot } from 'firebase/firestore'
 import {
@@ -365,7 +366,9 @@ export function ResultsPage({ quizId }: { quizId: string }) {
 
   return (
     <section class="wide">
-      <h1>Results: {quiz.config.title}</h1>
+      <h1>
+        Results: <bdi {...textAttrs(quiz.config.title)}>{quiz.config.title}</bdi>
+      </h1>
       <p>
         <a href={`/admin/quizzes/${quizId}/edit`} onClick={link}>
           Quiz settings

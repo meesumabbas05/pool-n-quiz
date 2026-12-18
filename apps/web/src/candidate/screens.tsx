@@ -1,3 +1,4 @@
+import { textAttrs } from '../script.js'
 import { useEffect, useState } from 'preact/hooks'
 import { formatRemaining } from './clock.js'
 import type { Flow, FlowState } from './flow.js'
@@ -23,7 +24,7 @@ function Hero({ title }: { title?: string }) {
   return (
     <header class="cq-hero">
       <img src="/brand/logo-192.webp" width={96} height={96} alt={LOGO} />
-      {title && <h1>{title}</h1>}
+      {title && <h1 {...textAttrs(title)}>{title}</h1>}
     </header>
   )
 }
@@ -43,7 +44,9 @@ function Top({
       <header class="cq-top">
         <div class="cq-top-in">
           <img src="/brand/logo-96.webp" width={38} height={38} alt={LOGO} />
-          <span class="t">{title}</span>
+          <span class="t" {...textAttrs(title ?? '')}>
+            {title}
+          </span>
           {children}
         </div>
       </header>
@@ -328,7 +331,9 @@ export function QuestionScreen({ flow, s, lang }: P) {
           </span>
         </div>
         <div class="cq-card">
-          <p class="cq-qtext">{q.view.text}</p>
+          <p class="cq-qtext" {...textAttrs(q.view.text)}>
+            {q.view.text}
+          </p>
           {q.view.image && <img class="cq-img" src={q.view.image} alt="" />}
         </div>
         <ul class="cq-opts" role="radiogroup" aria-label={q.view.text}>
@@ -339,6 +344,7 @@ export function QuestionScreen({ flow, s, lang }: P) {
                 role="radio"
                 aria-checked={s.selected === i}
                 class="cq-opt"
+                {...textAttrs(text)}
                 disabled={s.saving || s.submitting}
                 onClick={() => flow.select(i)}
               >

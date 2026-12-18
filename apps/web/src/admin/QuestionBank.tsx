@@ -1,3 +1,4 @@
+import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { collection, doc, getDoc, onSnapshot } from 'firebase/firestore'
 import type { Lang } from '@quiz/shared'
@@ -92,7 +93,9 @@ export function QuestionBank({ quizId }: { quizId: string }) {
 
   return (
     <section>
-      <h1>Questions: {config.title}</h1>
+      <h1>
+        Questions: <bdi {...textAttrs(config.title)}>{config.title}</bdi>
+      </h1>
       <p>
         <a href={`/admin/quizzes/${quizId}/import`} onClick={link}>
           Import from CSV or Excel
@@ -147,7 +150,7 @@ export function QuestionBank({ quizId }: { quizId: string }) {
                 {list.map((q) => (
                   <li key={q.id} data-question={q.id}>
                     <code>{q.externalId}</code>{' '}
-                    <span dir={firstLang === 'ur' ? 'rtl' : 'ltr'}>{q.text[firstLang] ?? ''}</span>
+                    <span {...textAttrs(q.text[firstLang] ?? '')}>{q.text[firstLang] ?? ''}</span>
                     {!q.active && <span class="badge"> Inactive</span>}{' '}
                     <button type="button" onClick={() => setEditing(draftFromRow(q, languages))}>
                       Edit

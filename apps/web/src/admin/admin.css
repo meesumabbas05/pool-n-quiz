@@ -561,3 +561,15 @@
   margin-top: 0.3rem;
   font: inherit;
 }
+
+/* Arabic-script free text (tagged by script.ts) is set in Nastaliq with room for its tall strokes. */
+.adm [lang='ur'] {
+  font-family: var(--font-ur);
+  line-height: 2.1;
+}
+.adm .quiz-list .title {
+  min-width: 0;
+}
+.adm code {
+  overflow-wrap: anywhere;
+}

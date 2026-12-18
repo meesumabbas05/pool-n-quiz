@@ -15,10 +15,25 @@
   box-sizing: inherit;
 }
 .cq[lang='ur'],
-.cq .ur {
+.cq .ur,
+.cq [lang='ur'] {
   font-family: var(--font-ur);
   line-height: 2.3;
   font-size: 1.1em;
+}
+/* Free text is tagged by its own script (see script.ts): Urdu inside an Urdu page is not scaled twice,
+   and Latin text on an Urdu page goes back to Poppins. */
+.cq[lang='ur'] [lang='ur'] {
+  font-size: 1em;
+}
+.cq[lang='ur'] [lang='en'],
+.cq[lang='ur'] [lang='ro'] {
+  font-family: var(--font-ui);
+  line-height: 1.5;
+  font-size: calc(1em / 1.1);
+}
+.cq[lang='ur'] input[lang='en'] {
+  font-size: 16px;
 }
 .cq :focus-visible {
   outline: 3px solid var(--teal-500);
@@ -256,9 +271,6 @@
   opacity: 0.7;
   cursor: default;
 }
-.cq[lang='ur'] .cq-opt {
-  line-height: 2;
-}
 
 /* Buttons: gold primary, white secondary with teal border. */
 .cq-btn {
@@ -457,15 +469,40 @@
 .cq-card .cq-clock {
   margin-bottom: 0.75rem;
 }
-.cq[lang='ur'] .cq-top .t {
-  line-height: 1.6;
-  font-size: 1rem;
-}
-.cq[lang='ur'] .cq-top-in {
-  padding-block: 0.5rem;
+.cq .cq-top .t[lang='ur'] {
+  line-height: 2;
+  font-size: 1.05rem;
 }
 .cq[lang='ur'] .cq-opt::before {
   font-size: 1.05rem;
   line-height: 1;
   padding-top: 0.3rem;
+}
+
+/* Titles and free text: always as tall as their text needs, never clipped or cut off. */
+.cq h1[lang] {
+  font-size: 1.35rem;
+  line-height: 1.4;
+}
+.cq h1[lang='ur'] {
+  line-height: 2.1;
+}
+.cq .cq-hero h1[lang] {
+  font-size: 1.45rem;
+}
+.cq-top .t,
+.cq-opt,
+.cq-qtext,
+.cq-card,
+.cq-bar {
+  min-width: 0;
+}
+.cq-top .t {
+  padding-block: 0.1rem;
+}
+.cq-clock {
+  flex: none;
+}
+.cq-opts > li {
+  min-width: 0;
 }

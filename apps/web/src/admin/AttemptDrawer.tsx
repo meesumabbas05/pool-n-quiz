@@ -1,3 +1,4 @@
+import { textAttrs } from '../script.js'
 import { useEffect, useState } from 'preact/hooks'
 import type { ResultRow } from '@quiz/shared'
 import type { AttemptRecord } from './results-data.js'
@@ -175,7 +176,7 @@ function Body({ detail, bank }: { detail: AttemptDetail; bank: Map<string, BankQ
               ) : (
                 <>
                   <p dir="auto">
-                    <strong>{q.text}</strong>
+                    <strong {...textAttrs(q.text)}>{q.text}</strong>
                   </p>
                   {q.fallbackLang && (
                     <p class="note">Not available in the attempt language; shown in {q.lang}.</p>

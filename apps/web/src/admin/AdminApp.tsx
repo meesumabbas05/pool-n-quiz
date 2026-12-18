@@ -1,3 +1,4 @@
+import { ensureUrduFont } from '../candidate/font.js'
 import { lazy, Suspense } from 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth'
@@ -21,6 +22,8 @@ const ResultsRoute = lazy(() =>
 /** Entry point of the lazily loaded /admin chunk. */
 export default function AdminApp() {
   const path = usePath()
+  // Arabic-script free text (quiz titles, questions) is set in Nastaliq; the files load only when it is shown.
+  useEffect(() => ensureUrduFont(), [])
   // undefined = auth state not known yet
   const [user, setUser] = useState<User | null | undefined>(undefined)
   useEffect(() => onAuthStateChanged(auth, setUser), [])

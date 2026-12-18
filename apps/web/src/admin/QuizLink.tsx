@@ -1,3 +1,4 @@
+import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { collection, doc, onSnapshot } from 'firebase/firestore'
 import { resolveOpenState, type QuizWindow } from '@quiz/shared'
@@ -77,7 +78,9 @@ export function QuizLink({ quizId }: { quizId: string }) {
   }
   return (
     <section>
-      <h1>Link and opening times: {quiz.title}</h1>
+      <h1>
+        Link and opening times: <bdi {...textAttrs(quiz.title)}>{quiz.title}</bdi>
+      </h1>
       <p>
         <a href={`/admin/quizzes/${quizId}/edit`} onClick={link}>
           Quiz settings

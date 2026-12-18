@@ -1,3 +1,4 @@
+import { textAttrs } from '../script.js'
 import { useEffect, useState } from 'preact/hooks'
 import { collection, onSnapshot, query, where } from 'firebase/firestore'
 import { archiveQuiz, duplicateQuiz } from './api.js'
@@ -66,7 +67,10 @@ export function QuizList({ uid }: { uid: string }) {
           {rows.map((r) => (
             <li key={r.id}>
               <div class="row">
-                <strong class="title">{r.config.title}</strong> <code>/q/{r.config.slug}</code>
+                <strong class="title" {...textAttrs(r.config.title)}>
+                  {r.config.title}
+                </strong>{' '}
+                <code>/q/{r.config.slug}</code>
                 {r.archived && <span class="badge"> Archived</span>}
                 {r.locked && <span class="badge"> Locked</span>}
               </div>

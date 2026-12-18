@@ -1,3 +1,4 @@
+import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore'
 import {
@@ -281,7 +282,9 @@ export function ImportWizard({
 
   return (
     <section>
-      <h1>Import questions: {config.title}</h1>
+      <h1>
+        Import questions: <bdi {...textAttrs(config.title)}>{config.title}</bdi>
+      </h1>
       <ol aria-label="Steps">
         {STEP_NAMES.map((n, i) => (
           <li key={n} aria-current={step === i + 1 ? 'step' : undefined}>
