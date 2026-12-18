@@ -7,7 +7,7 @@ describe('retry schedule (E4)', () => {
   })
 
   it('retries network-ish failures only', () => {
-    for (const code of ['unavailable', 'deadline-exceeded', 'internal', 'rate_limited']) {
+    for (const code of ['unavailable', 'deadline-exceeded', 'internal', 'rate_limited', 'busy']) {
       expect(isRetryableSave(code), code).toBe(true)
     }
     for (const code of [

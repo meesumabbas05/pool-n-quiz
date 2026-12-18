@@ -3,7 +3,7 @@ export function retryDelay(n: number): number {
   return [500, 1000, 2000][n] ?? 3000
 }
 
-const RETRYABLE = new Set(['unavailable', 'deadline-exceeded', 'internal', 'rate_limited'])
+const RETRYABLE = new Set(['unavailable', 'deadline-exceeded', 'internal', 'rate_limited', 'busy'])
 
 /**
  * Error codes (ApiError.code) worth retrying with the same payload. `rate_limited` is included

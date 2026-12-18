@@ -319,7 +319,7 @@ export function createFlow(deps: FlowDeps): Flow {
       const fieldErrors: Record<string, string> = {}
       for (const e of apiErr.errors) fieldErrors[e.field] = e.code
       set({ screen: 'identity', starting: false, checking: false, fieldErrors })
-    } else if (code === 'rate_limited') {
+    } else if (code === 'rate_limited' || code === 'busy') {
       if (busyRetries < MAX_RATE_LIMIT_RETRIES) {
         busyRetries++
         set({ screen: 'busy', starting: true, busyExhausted: false })
@@ -566,7 +566,8 @@ export function createFlow(deps: FlowDeps): Flow {
         if (disposed) return
         const code = codeOf(err)
         // still waiting: a busy or failed check just leaves the pending screen to press again
-        if (code === 'rate_limited' || NETWORK_CODES.has(code)) set({ checking: false })
+        if (code === 'rate_limited' || code === 'busy' || NETWORK_CODES.has(code))
+          set({ checking: false })
         else if (code === 'bad_token') {
           store.clearAttempt()
           creds = null

@@ -294,6 +294,21 @@ describe('rate_limited on start (E2 7)', () => {
     expect(flow.state()).toMatchObject({ screen: 'busy', busyExhausted: false })
   })
 
+  it('treats the server code busy (start contention, G7) like rate_limited', async () => {
+    const startAttempt = vi
+      .fn()
+      .mockRejectedValueOnce(err('busy'))
+      .mockResolvedValueOnce({ status: 'started', ...creds, ...progress(0) })
+    const { flow } = setup({ startAttempt })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state()).toMatchObject({ screen: 'busy', busyExhausted: false })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(startAttempt).toHaveBeenCalledTimes(2)
+    expect(flow.state().screen).toBe('question')
+  })
+
   it('goes on to the question when a retry gets through', async () => {
     const startAttempt = vi
       .fn()
