@@ -705,11 +705,11 @@ describe('startAttempt: rejected pending attempts count (D3 step 6)', () => {
     expect((await attemptDoc(q.quizId, s3.attemptId))!.isRedo).toBe(true)
   })
 
-  it('reports the most recent used attempt: rejected last -> pending_rejected, else already_attempted', async () => {
+  it('reports the most recent used attempt (rejected -> pending_rejected, void -> attempt_voided) unless a finished non-void attempt exists (D11.5)', async () => {
     const q = await seedQuiz({ fiqh: 12, seerah: 4 })
     const id = identity()
     const s1 = await start(q.slug, id)
-    await setStatus(q.quizId, s1.attemptId, { status: 'submitted', submittedAt: at(1_000) })
+    await setStatus(q.quizId, s1.attemptId, { status: 'void', voidedAt: at(1_000) })
     const key = await keyOf(id)
     await db().doc(`quizzes/${q.quizId}/candidates/${key}`).update({ extraAttemptsGranted: 1 })
     const s2 = await start(q.slug, id)
@@ -722,8 +722,8 @@ describe('startAttempt: rejected pending attempts count (D3 step 6)', () => {
       submittedAt: at(2_500),
     })
     expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'attempt_voided' })
-    // now the submitted one is the more recent
-    await setStatus(q.quizId, s1.attemptId, { submittedAt: at(3_000) })
+    // a finished non-void attempt wins, whatever the order
+    await setStatus(q.quizId, s1.attemptId, { status: 'submitted', submittedAt: at(500) })
     expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'already_attempted' })
   })
 })
