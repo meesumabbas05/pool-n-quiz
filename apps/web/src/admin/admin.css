@@ -1,0 +1,563 @@
+/* Admin (theme: docs/design/theme.md). Imported only from admin code, so it never loads on /q/*. */
+.adm {
+  min-height: 100vh;
+  font: 15px/1.55 var(--font-ui);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.adm *,
+.adm *::before,
+.adm *::after {
+  box-sizing: border-box;
+}
+.adm :focus-visible {
+  outline: 3px solid var(--teal-500);
+  outline-offset: 2px;
+}
+
+/* Top bar. */
+.adm-bar {
+  background: linear-gradient(90deg, var(--teal-900), var(--teal-700));
+  color: #fff;
+  border-bottom: 3px solid var(--gold-500);
+}
+.adm-bar-in {
+  max-width: 96rem;
+  margin: 0 auto;
+  padding: 0.6rem 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.adm .adm-brand,
+.adm .adm-brand:hover {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: #fff;
+  font-weight: 700;
+  font-size: 1.05rem;
+  text-decoration: none;
+}
+.adm-brand img {
+  width: 38px;
+  height: 38px;
+}
+.adm-brand small {
+  display: block;
+  color: var(--gold-300);
+  font-weight: 500;
+  font-size: 0.78rem;
+  letter-spacing: 0.4px;
+}
+.adm .adm-who {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+.adm .adm-who button {
+  background: transparent;
+  color: #fff;
+  border-color: var(--gold-300);
+  min-height: 36px;
+}
+.adm .adm-who button:hover:not(:disabled) {
+  background: #ffffff1f;
+}
+
+/* Page. */
+.adm-main {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+.adm-main.wide {
+  max-width: 96rem;
+}
+.adm-main.auth {
+  max-width: 26rem;
+  padding-top: 2.5rem;
+}
+.adm h1 {
+  font-size: 1.6rem;
+  line-height: 1.25;
+  margin: 0 0 1rem;
+  color: var(--teal-800);
+}
+.adm h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.6rem;
+  color: var(--teal-800);
+}
+.adm h3 {
+  font-size: 1rem;
+  margin: 0.8rem 0 0.4rem;
+  color: var(--teal-800);
+}
+.adm p {
+  margin: 0.4rem 0 0.8rem;
+}
+.adm a {
+  color: var(--teal-700);
+  text-underline-offset: 2px;
+}
+.adm a:hover {
+  color: var(--teal-900);
+}
+.adm code {
+  background: var(--teal-50);
+  color: var(--teal-800);
+  padding: 0.05em 0.4em;
+  border-radius: 6px;
+  font-size: 0.9em;
+}
+.adm-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--teal-800);
+  padding: 2rem 1rem;
+}
+.adm-spin {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  border: 3px solid var(--gold-300);
+  border-top-color: var(--gold-600);
+  animation: adm-spin 0.9s linear infinite;
+}
+@keyframes adm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Cards: forms, fieldsets, labelled sections, details. */
+.adm fieldset,
+.adm section[aria-label],
+.adm details,
+.adm-card,
+.adm form.card {
+  background: #fff;
+  border: 1px solid #ecc97c66;
+  border-radius: 18px;
+  padding: 1rem 1.25rem;
+  margin: 0 0 1rem;
+  box-shadow:
+    0 2px 0 var(--gold-300),
+    0 8px 24px #0b2a2a10;
+  min-width: 0;
+}
+.adm section[aria-label] section[aria-label] {
+  box-shadow: none;
+  border-radius: 12px;
+}
+.adm legend {
+  padding: 0 0.5rem;
+  font-weight: 700;
+  color: var(--teal-800);
+}
+.adm summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--teal-800);
+}
+.adm details > summary + * {
+  margin-top: 0.6rem;
+}
+
+/* Forms. */
+.adm label {
+  display: block;
+  margin: 0.5rem 0;
+  font-weight: 500;
+}
+.adm label > span:first-child {
+  display: block;
+  font-weight: 600;
+  color: var(--teal-800);
+}
+.adm input[type='text'],
+.adm input[type='email'],
+.adm input[type='password'],
+.adm input[type='number'],
+.adm input[type='datetime-local'],
+.adm input:not([type]),
+.adm select,
+.adm textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 42px;
+  margin-top: 0.2rem;
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid #9fb3ae;
+  border-radius: 10px;
+}
+.adm input[readonly] {
+  background: var(--teal-50);
+}
+.adm textarea {
+  min-height: 5rem;
+}
+.adm input:focus-visible,
+.adm select:focus-visible,
+.adm textarea:focus-visible {
+  border-color: var(--teal-500);
+}
+.adm input[type='checkbox'],
+.adm input[type='radio'] {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--teal-700);
+  vertical-align: -0.2em;
+}
+.adm input[size],
+.adm select[aria-label],
+.adm .filters input,
+.adm .filters select {
+  display: inline-block;
+  width: auto;
+}
+.adm .field {
+  margin: 0.6rem 0;
+}
+.adm .category {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+.adm .category input {
+  width: auto;
+  flex: 1 1 12rem;
+  margin: 0;
+}
+.adm .category input[type='number'] {
+  flex: 0 0 7rem;
+}
+
+/* Buttons. */
+.adm button,
+.adm a.btn {
+  display: inline-block;
+  font: inherit;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0.4rem 0.95rem;
+  border: 1.5px solid var(--teal-700);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--teal-800);
+  cursor: pointer;
+  text-decoration: none;
+  line-height: 1.3;
+}
+.adm button:hover:not(:disabled),
+.adm a.btn:hover {
+  background: var(--teal-50);
+  color: var(--teal-900);
+}
+.adm button.primary,
+.adm button[type='submit'],
+.adm a.btn.primary {
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--gold-300), var(--gold-500));
+  color: var(--teal-900);
+  box-shadow: 0 3px 0 var(--gold-600);
+}
+.adm button.primary:hover:not(:disabled),
+.adm button[type='submit']:hover:not(:disabled),
+.adm a.btn.primary:hover {
+  background: linear-gradient(180deg, #f2d48d, var(--gold-500));
+  color: var(--teal-900);
+}
+.adm button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.adm button.danger:hover:not(:disabled) {
+  background: var(--danger-50);
+  color: var(--danger);
+}
+.adm button.danger.solid {
+  background: var(--danger);
+  color: #fff;
+  box-shadow: none;
+  border-color: var(--danger);
+}
+.adm button.danger.solid:hover:not(:disabled) {
+  background: #8f1d17;
+  color: #fff;
+}
+.adm button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.adm button.small,
+.adm .small button {
+  min-height: 32px;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.82rem;
+  border-radius: 8px;
+}
+
+/* Messages. */
+.adm .error {
+  color: var(--danger);
+  margin: 0.3rem 0 0.6rem;
+}
+.adm p[role='alert'].error {
+  background: var(--danger-50);
+  border: 1px solid #b3261e55;
+  border-radius: 10px;
+  padding: 0.5rem 0.75rem;
+}
+.adm .note {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.adm .notice {
+  background: var(--gold-100);
+  border: 1px solid var(--gold-500);
+  border-radius: 10px;
+  padding: 0.5rem 0.75rem;
+}
+.adm p[role='status']:not(.notice) {
+  color: var(--teal-800);
+}
+.adm .badge {
+  display: inline-block;
+  background: var(--teal-50);
+  color: var(--teal-800);
+  border: 1px solid #2e8a7255;
+  border-radius: 999px;
+  padding: 0.05em 0.6em;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.adm .badge.warn {
+  background: var(--danger-50);
+  color: var(--danger);
+  border-color: #b3261e55;
+}
+.adm .sum {
+  font-weight: 600;
+}
+.adm .sum.ok {
+  color: #1b6e2d;
+}
+.adm .sum.bad {
+  color: var(--danger);
+}
+
+/* Lists (quiz list rows, questions, windows, imports). */
+.adm-main ul:not(.opts) {
+  list-style: none;
+  margin: 0.3rem 0 0.8rem;
+  padding: 0;
+}
+.adm-main ul:not(.opts) > li {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.adm-main ul:not(.opts) > li:last-child {
+  border-bottom: 0;
+}
+.quiz-list {
+  display: grid;
+  gap: 0.9rem;
+}
+.adm-main ul.quiz-list > li {
+  background: #fff;
+  border: 1px solid #ecc97c66;
+  border-radius: 18px;
+  padding: 1rem 1.25rem;
+  box-shadow:
+    0 2px 0 var(--gold-300),
+    0 8px 24px #0b2a2a10;
+}
+.quiz-list .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 0.75rem;
+}
+.quiz-list .title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--teal-800);
+}
+.quiz-list .acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  margin-top: 0.7rem;
+}
+.quiz-list .acts a {
+  font-weight: 600;
+}
+.quiz-list .acts button {
+  min-height: 34px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.85rem;
+}
+.quiz-list .acts button:first-of-type {
+  margin-inline-start: auto;
+}
+.adm-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 2rem 1rem;
+}
+
+/* Tables. */
+.tbl-wrap {
+  overflow-x: auto;
+  margin: 0.5rem 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.adm table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.adm th,
+.adm td {
+  padding: 0.55rem 0.75rem;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.adm th {
+  color: var(--teal-800);
+  font-weight: 700;
+  font-size: 0.85rem;
+  background: var(--teal-50);
+  white-space: nowrap;
+}
+.adm tbody tr:nth-child(even) {
+  background: var(--ivory);
+}
+.adm tbody tr:last-child td {
+  border-bottom: 0;
+}
+.adm section[aria-label] > table {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* Question import wizard and editor helpers. */
+.adm .preview {
+  overflow-x: auto;
+}
+.adm .correct {
+  background: #d6f5dc;
+}
+.adm .overlay {
+  position: fixed;
+  inset: 0;
+  background: #0b2a2a99;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 20;
+}
+.adm .dialog {
+  background: #fff;
+  padding: 1.25rem 1.5rem;
+  width: min(34rem, 100%);
+  max-height: 100%;
+  overflow: auto;
+  border-radius: 18px;
+  border-bottom: 3px solid var(--gold-300);
+  box-shadow: 0 20px 60px #0007;
+}
+.adm .dialog textarea {
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm *,
+  .adm *::before,
+  .adm *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.adm form.card fieldset {
+  background: var(--ivory);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.adm img[alt^='QR'] {
+  padding: 0.5rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.adm .preview {
+  background: var(--ivory);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.25rem 1rem;
+  margin: 0.6rem 0;
+}
+.adm ol[aria-label='Steps'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  counter-reset: step;
+}
+.adm ol[aria-label='Steps'] li {
+  counter-increment: step;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.8rem 0.25rem 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+}
+.adm ol[aria-label='Steps'] li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--teal-50);
+  color: var(--teal-700);
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+.adm ol[aria-label='Steps'] li[aria-current='step'] {
+  border-color: var(--teal-700);
+  background: var(--teal-50);
+  color: var(--teal-900);
+}
+.adm ol[aria-label='Steps'] li[aria-current='step']::before {
+  background: var(--teal-700);
+  color: var(--gold-300);
+}
+.adm input[type='file'] {
+  display: block;
+  margin-top: 0.3rem;
+  font: inherit;
+}

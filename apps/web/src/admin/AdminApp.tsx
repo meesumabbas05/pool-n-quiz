@@ -8,7 +8,8 @@ import { QuizList } from './QuizList.js'
 import { EditQuiz, NewQuiz } from './QuizEditor.js'
 import { QuestionBank } from './QuestionBank.js'
 import { QuizLink } from './QuizLink.js'
-import { navigate, usePath } from '../router.js'
+import { link, navigate, usePath } from '../router.js'
+import './admin.css'
 
 // The import wizard (and SheetJS, which it loads on demand) is only fetched on its own route.
 const ImportPage = lazy(() => import('./ImportWizard.js').then((m) => ({ default: m.ImportPage })))
@@ -16,11 +17,6 @@ const ImportPage = lazy(() => import('./ImportWizard.js').then((m) => ({ default
 const ResultsRoute = lazy(() =>
   import('./ResultsPage.js').then((m) => ({ default: m.ResultsPage })),
 )
-
-const STYLE = `.error{color:#b00020}.badge{background:#eee;border-radius:4px;padding:0 .4em;font-size:.85em}
-.sum.bad{color:#b00020}.sum.ok{color:#1b6e2d}.note{color:#555}form label{display:block;margin:.4em 0}
-fieldset{margin:1em 0}.category{margin:.3em 0}.badge.warn{background:#fde7e9;color:#b00020}
-.correct{background:#d6f5dc}table{border-collapse:collapse}td,th{padding:.2em .5em;text-align:start}`
 
 /** Entry point of the lazily loaded /admin chunk. */
 export default function AdminApp() {
@@ -34,38 +30,72 @@ export default function AdminApp() {
     if (route?.page === 'redirect') navigate(route.to, true)
   }, [route?.page === 'redirect' ? route.to : null, path])
 
-  if (!route || route.page === 'redirect') return <p>Loading…</p>
+  if (!route || route.page === 'redirect') {
+    return (
+      <div class="adm">
+        <Bar />
+        <Loading />
+      </div>
+    )
+  }
 
+  const kind = route.page === 'signin' || route.page === 'signup' ? ' auth' : ''
   return (
-    <main
-      style={`max-width:${route.page === 'results' ? '96rem' : '48rem'};margin:0 auto;padding:1rem`}
-    >
-      <style>{STYLE}</style>
-      {user && (
-        <p>
-          {user.displayName ?? user.email}{' '}
-          <button type="button" onClick={() => signOut(auth)}>
-            Sign out
-          </button>
-        </p>
-      )}
-      {route.page === 'signin' && <SignIn />}
-      {route.page === 'signup' && <SignUp />}
-      {user && route.page === 'list' && <QuizList uid={user.uid} />}
-      {route.page === 'new' && <NewQuiz />}
-      {route.page === 'edit' && <EditQuiz quizId={route.quizId} />}
-      {route.page === 'questions' && <QuestionBank quizId={route.quizId} />}
-      {route.page === 'link' && <QuizLink quizId={route.quizId} />}
-      {route.page === 'results' && (
-        <Suspense fallback={<p>Loading…</p>}>
-          <ResultsRoute quizId={route.quizId} />
-        </Suspense>
-      )}
-      {route.page === 'import' && (
-        <Suspense fallback={<p>Loading…</p>}>
-          <ImportPage quizId={route.quizId} />
-        </Suspense>
-      )}
-    </main>
+    <div class="adm">
+      <Bar user={user} />
+      <main class={`adm-main${route.page === 'results' ? ' wide' : ''}${kind}`}>
+        {route.page === 'signin' && <SignIn />}
+        {route.page === 'signup' && <SignUp />}
+        {user && route.page === 'list' && <QuizList uid={user.uid} />}
+        {route.page === 'new' && <NewQuiz />}
+        {route.page === 'edit' && <EditQuiz quizId={route.quizId} />}
+        {route.page === 'questions' && <QuestionBank quizId={route.quizId} />}
+        {route.page === 'link' && <QuizLink quizId={route.quizId} />}
+        {route.page === 'results' && (
+          <Suspense fallback={<Loading />}>
+            <ResultsRoute quizId={route.quizId} />
+          </Suspense>
+        )}
+        {route.page === 'import' && (
+          <Suspense fallback={<Loading />}>
+            <ImportPage quizId={route.quizId} />
+          </Suspense>
+        )}
+      </main>
+    </div>
+  )
+}
+
+function Loading() {
+  return (
+    <p class="adm-loading" role="status">
+      <span class="adm-spin" aria-hidden="true" />
+      Loading…
+    </p>
+  )
+}
+
+/** Teal top bar: small logo, product name, and (when signed in) the admin's name with Sign out. */
+function Bar({ user }: { user?: User | null }) {
+  return (
+    <header class="adm-bar">
+      <div class="adm-bar-in">
+        <a class="adm-brand" href="/admin" onClick={link}>
+          <img src="/brand/logo-96.webp" width={38} height={38} alt="Bahar-e-Danish" />
+          <span>
+            Bahar-e-Danish
+            <small>Quiz Admin</small>
+          </span>
+        </a>
+        {user && (
+          <div class="adm-who">
+            <span>{user.displayName ?? user.email}</span>
+            <button type="button" onClick={() => signOut(auth)}>
+              Sign out
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
   )
 }

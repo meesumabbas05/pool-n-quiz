@@ -133,7 +133,7 @@ function LinkAndQr({ slug }: { slug: string }) {
       </p>
       <p>
         <input readOnly aria-label="Quiz link" value={url} size={Math.min(60, url.length + 2)} />{' '}
-        <button type="button" onClick={copy}>
+        <button type="button" class="primary" onClick={copy}>
           Copy link
         </button>
         {copied && <span role="status"> Copied.</span>}
@@ -236,7 +236,7 @@ function OpenState(props: {
         </p>
       )}
       <p>
-        <button type="button" disabled={busy} onClick={() => act('open')}>
+        <button type="button" class="primary" disabled={busy} onClick={() => act('open')}>
           Open now
         </button>{' '}
         <button type="button" disabled={busy} onClick={() => act('closed')}>

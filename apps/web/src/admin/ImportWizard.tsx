@@ -272,7 +272,7 @@ export function ImportWizard({
         </button>
       )}{' '}
       {next && (
-        <button type="button" onClick={next.onClick} disabled={next.disabled}>
+        <button type="button" class="primary" onClick={next.onClick} disabled={next.disabled}>
           {next.label}
         </button>
       )}
@@ -296,7 +296,7 @@ export function ImportWizard({
       )}
 
       {step === 1 && (
-        <div>
+        <div class="adm-card">
           <h2>1. Upload</h2>
           <label>
             File (.csv in UTF-8, or .xlsx)
@@ -311,7 +311,7 @@ export function ImportWizard({
               <p>
                 {fileName}: {table.rows.length} rows, {table.headers.length} columns. First 20 rows:
               </p>
-              <div style="overflow:auto">
+              <div class="tbl-wrap">
                 <table>
                   <thead>
                     <tr>
@@ -338,7 +338,7 @@ export function ImportWizard({
       )}
 
       {step === 2 && table && (
-        <div>
+        <div class="adm-card">
           <h2>2. Match columns</h2>
           <p class="note">
             Pick the file column for each field, or type a fixed value used for every row.
@@ -395,7 +395,7 @@ export function ImportWizard({
       )}
 
       {step === 3 && table && (
-        <div>
+        <div class="adm-card">
           <h2>3. Match values</h2>
           <h3>Categories</h3>
           {ownCategoryValues.length === 0 && <p>No category values found in the file.</p>}
@@ -513,7 +513,7 @@ export function ImportWizard({
       )}
 
       {step === 4 && built && (
-        <div>
+        <div class="adm-card">
           <h2>4. Preview</h2>
           {built.questions.length === 0 ? (
             <p>No valid questions yet. Go on to see the problems.</p>
@@ -554,7 +554,7 @@ export function ImportWizard({
       )}
 
       {step === 5 && built && table && (
-        <div>
+        <div class="adm-card">
           <h2>5. Validate and import</h2>
           <p data-testid="counts">
             {built.questions.length} rows are ready to import, {built.problems.length} rows have

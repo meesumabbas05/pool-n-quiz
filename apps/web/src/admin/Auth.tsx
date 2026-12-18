@@ -49,7 +49,7 @@ export function SignUp() {
   }
 
   return (
-    <form onSubmit={submit}>
+    <form class="card" onSubmit={submit}>
       <h1>Create admin account</h1>
       <label>
         Name{' '}
@@ -114,7 +114,7 @@ export function SignIn() {
   }
 
   return (
-    <form onSubmit={submit}>
+    <form class="card" onSubmit={submit}>
       <h1>Admin sign in</h1>
       <label>
         Email{' '}

@@ -77,7 +77,7 @@ export function QuestionEditor({ initial, languages, categories, onSave, onCance
     }))
 
   return (
-    <form onSubmit={submit} aria-label={editing ? 'Edit question' : 'Add question'}>
+    <form class="card" onSubmit={submit} aria-label={editing ? 'Edit question' : 'Add question'}>
       <h2>{editing ? 'Edit question' : 'Add question'}</h2>
       {show('question')}
       <label>

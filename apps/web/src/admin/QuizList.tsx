@@ -45,7 +45,7 @@ export function QuizList({ uid }: { uid: string }) {
     <section>
       <h1>Your quizzes</h1>
       <p>
-        <a href="/admin/quizzes/new" onClick={link}>
+        <a class="btn primary" href="/admin/quizzes/new" onClick={link}>
           Create quiz
         </a>
       </p>
@@ -55,34 +55,41 @@ export function QuizList({ uid }: { uid: string }) {
         </p>
       )}
       {rows === null ? (
-        <p>Loading…</p>
+        <p class="adm-loading">
+          <span class="adm-spin" aria-hidden="true" />
+          Loading…
+        </p>
       ) : rows.length === 0 ? (
-        <p>No quizzes yet.</p>
+        <p class="adm-empty">No quizzes yet.</p>
       ) : (
-        <ul>
+        <ul class="quiz-list">
           {rows.map((r) => (
             <li key={r.id}>
-              <strong>{r.config.title}</strong> <code>/q/{r.config.slug}</code>
-              {r.archived && <span class="badge"> Archived</span>}
-              {r.locked && <span class="badge"> Locked</span>}{' '}
-              <a href={`/admin/quizzes/${r.id}/edit`} onClick={link}>
-                Edit
-              </a>{' '}
-              <a href={`/admin/quizzes/${r.id}/questions`} onClick={link}>
-                Questions
-              </a>{' '}
-              <a href={`/admin/quizzes/${r.id}/link`} onClick={link}>
-                Link and QR
-              </a>{' '}
-              <a href={`/admin/quizzes/${r.id}/results`} onClick={link}>
-                Results
-              </a>{' '}
-              <button type="button" onClick={() => duplicate(r)}>
-                Duplicate
-              </button>{' '}
-              <button type="button" onClick={() => run(() => archiveQuiz(r.id, !r.archived))}>
-                {r.archived ? 'Unarchive' : 'Archive'}
-              </button>
+              <div class="row">
+                <strong class="title">{r.config.title}</strong> <code>/q/{r.config.slug}</code>
+                {r.archived && <span class="badge"> Archived</span>}
+                {r.locked && <span class="badge"> Locked</span>}
+              </div>
+              <div class="acts">
+                <a href={`/admin/quizzes/${r.id}/edit`} onClick={link}>
+                  Edit
+                </a>{' '}
+                <a href={`/admin/quizzes/${r.id}/questions`} onClick={link}>
+                  Questions
+                </a>{' '}
+                <a href={`/admin/quizzes/${r.id}/link`} onClick={link}>
+                  Link and QR
+                </a>{' '}
+                <a href={`/admin/quizzes/${r.id}/results`} onClick={link}>
+                  Results
+                </a>{' '}
+                <button type="button" onClick={() => duplicate(r)}>
+                  Duplicate
+                </button>{' '}
+                <button type="button" onClick={() => run(() => archiveQuiz(r.id, !r.archived))}>
+                  {r.archived ? 'Unarchive' : 'Archive'}
+                </button>
+              </div>
             </li>
           ))}
         </ul>
