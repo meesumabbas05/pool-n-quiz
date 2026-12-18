@@ -92,10 +92,14 @@ let quizId: string
 let slug: string
 const attemptOf: Record<number, { attemptId: string; token: string }> = {}
 const submitStatus: Record<number, string> = {}
+// Names are English letters only (Decision 9): Candidate + a letters-only suffix (0 -> a, 1 -> b ...).
+const suffix = (i: number) => String.fromCharCode(97 + (i % 26)).repeat(Math.floor(i / 26) + 1)
+const nameOf = (i: number) => `Candidate${suffix(i)}`
+const fatherOf = (i: number) => `Father${suffix(i)}`
 const identities = Array.from({ length: N }, (_, i) => ({
   language: i % 2 === 0 ? 'ur' : 'en',
-  name: `Candidate${i}`,
-  fatherName: `Father${i}`,
+  name: nameOf(i),
+  fatherName: fatherOf(i),
   phone: SHARED_PHONE.includes(i) ? '03001110000' : `0300${(2000000 + i).toString()}`,
 }))
 
@@ -288,18 +292,18 @@ describe('full quiz through the callables', () => {
       // best first: candidate 19 ranks 1st, candidate 0 ranks 20th
       const i = N - 1 - idx
       expect(r.rank, r.name).toBe(idx + 1)
-      expect(r.name).toBe(`Candidate${i}`)
+      expect(r.name).toBe(nameOf(i))
       expect(r.score).toBe(i)
       expect(r.correctCount).toBe(i)
       expect(r.status).toBe(i === TIMED_OUT ? 'timed_out' : 'submitted')
       expect(r.attemptId).toBe(attemptOf[i]!.attemptId)
     })
-    expect(rows.find((r) => r.name === `Candidate${TIMED_OUT}`)!.rank).toBe(N - TIMED_OUT)
+    expect(rows.find((r) => r.name === nameOf(TIMED_OUT))!.rank).toBe(N - TIMED_OUT)
 
     // two candidates share one phone and are both listed, with different names
     const groups = groupByPhone(rows)
     expect(groups).toHaveLength(1)
-    expect(groups[0]!.rows.map((r) => r.name).sort()).toEqual(['Candidate0', 'Candidate1'])
+    expect(groups[0]!.rows.map((r) => r.name).sort()).toEqual([nameOf(0), nameOf(1)])
 
     // CSV: BOM, CRLF, header, one line per row in rank order
     const csv = resultsCsv(rows, {})
@@ -312,7 +316,7 @@ describe('full quiz through the callables', () => {
     lines.slice(1).forEach((line, idx) => {
       const i = N - 1 - idx
       expect(col(line, 'rank')).toBe(String(idx + 1))
-      expect(col(line, 'name')).toBe(`Candidate${i}`)
+      expect(col(line, 'name')).toBe(nameOf(i))
       expect(col(line, 'score')).toBe(String(i))
       expect(col(line, 'correct')).toBe(String(i))
       expect(col(line, 'unanswered')).toBe(i === TIMED_OUT ? String(N - i) : '0')

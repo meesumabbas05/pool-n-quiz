@@ -100,3 +100,12 @@ export async function candidateKey(
   const hash = await globalThis.crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')
 }
+
+/**
+ * Candidate names are typed in English only (Decision 9, D10): the trimmed input has at least
+ * one ASCII letter and nothing but `A-Z a-z`, space, `.`, `'` and `-`.
+ */
+export function isEnglishName(input: string): boolean {
+  const s = input.trim()
+  return /[A-Za-z]/.test(s) && /^[A-Za-z .'-]+$/.test(s)
+}

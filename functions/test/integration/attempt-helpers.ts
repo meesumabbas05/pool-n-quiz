@@ -71,13 +71,23 @@ export async function setState(
 }
 
 let counter = 0
+/** Letters-only suffix for a counter (names are English letters only, Decision 9). */
+export function letters(n: number): string {
+  let out = ''
+  let v = n
+  do {
+    out = String.fromCharCode(97 + (v % 26)) + out
+    v = Math.floor(v / 26)
+  } while (v > 0)
+  return out
+}
 /** A fresh, valid candidate identity (distinct phone and names each call). */
 export function identity(overrides: Record<string, unknown> = {}) {
   const n = 3000000 + counter++
   return {
     language: 'ur',
-    name: `Ali ${n}`,
-    fatherName: `Khan ${n}`,
+    name: `Ali ${letters(n)}`,
+    fatherName: `Khan ${letters(n)}`,
     phone: `0${n.toString().padStart(10, '3')}`,
     ...overrides,
   }

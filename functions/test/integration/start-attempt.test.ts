@@ -8,6 +8,7 @@ import {
   attemptDoc,
   errorOf,
   identity,
+  letters,
   optionText,
   seedQuestion,
   seedQuiz,
@@ -83,6 +84,36 @@ describe('startAttempt: steps 1, 3, 4 and 5 (lookup, open, language, identity)',
         ],
       },
     })
+  })
+
+  it('rejects names that are not English letters, per field, and writes nothing (D10)', async () => {
+    const q = await seedQuiz()
+    const bad = await callStart(q.slug, identity({ name: 'علی', fatherName: 'Khan2' }))
+    expect(errorOf(bad)).toEqual({
+      status: 'INVALID_ARGUMENT',
+      details: {
+        code: 'validation_failed',
+        errors: [
+          { field: 'name', code: 'name_not_english' },
+          { field: 'fatherName', code: 'father_name_not_english' },
+        ],
+      },
+    })
+    const onlyFather = await callStart(q.slug, identity({ fatherName: 'Zoë' }))
+    expect((onlyFather.error!.details as any).errors).toEqual([
+      { field: 'fatherName', code: 'father_name_not_english' },
+    ])
+    // empty input still reports *_required, not *_not_english
+    const empty = await callStart(q.slug, identity({ name: '  ', fatherName: '' }))
+    expect((empty.error!.details as any).errors).toEqual([
+      { field: 'name', code: 'name_required' },
+      { field: 'fatherName', code: 'father_name_required' },
+    ])
+    expect((await db().collection(`quizzes/${q.quizId}/attempts`).get()).size).toBe(0)
+    expect((await db().collection(`quizzes/${q.quizId}/candidates`).get()).size).toBe(0)
+    // allowed punctuation passes
+    const ok = await callStart(q.slug, identity({ name: "Mary-Ann O'Neil", fatherName: 'M. Khan' }))
+    expect((ok.result as any).status).toBe('started')
   })
 
   it('enforces the length limits and the JS types without ever answering internal', async () => {
@@ -726,7 +757,7 @@ describe('startAttempt: simultaneous starts (step 6-7 transaction)', () => {
   it('30 distinct candidates starting at once all start, and the quiz gets locked (G7.3)', async () => {
     const q = await seedQuiz({ fiqh: 40, seerah: 20 })
     const ids = Array.from({ length: 30 }, (_, i) =>
-      identity({ phone: `0300${String(7000000 + i)}`, name: `Burst Candidate ${i}` }),
+      identity({ phone: `0300${String(7000000 + i)}`, name: `Burst Candidate ${letters(i)}` }),
     )
     const results = await Promise.all(ids.map((id) => callStart(q.slug, id)))
     expect(results.filter((r) => r.error)).toEqual([])
@@ -740,7 +771,7 @@ describe('startAttempt: simultaneous starts (step 6-7 transaction)', () => {
     for (let trial = 0; trial < 8; trial++) {
       const id = identity({
         phone: `0301${String(5000000 + trial)}`,
-        name: `Race Candidate ${trial}`,
+        name: `Race Candidate ${letters(trial)}`,
       })
       const first = await callStart(q.slug, id)
       expect((first.result as any).status).toBe('started')

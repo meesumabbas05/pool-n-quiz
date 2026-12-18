@@ -1,6 +1,6 @@
 // Untrusted-input parsing for the candidate callables (Stage D, D0b). Candidate callables
 // are public: every field's JS type and size is checked here and nothing throws on odd JSON.
-import { normalizeName, normalizePhone, type Lang } from '@quiz/shared'
+import { isEnglishName, normalizeName, normalizePhone, type Lang } from '@quiz/shared'
 import { isValidQuestionId } from '@quiz/shared'
 import type { FieldError } from './errors.js'
 
@@ -84,6 +84,7 @@ export function parseIdentity(
     name = nameText.v
     nameNorm = normalizeName(name)
     if (nameNorm === '') err('name', 'name_required')
+    else if (!isEnglishName(name)) err('name', 'name_not_english')
   }
 
   const fatherText = text(data.fatherName, false)
@@ -95,6 +96,7 @@ export function parseIdentity(
     fatherName = fatherText.v
     fatherNorm = normalizeName(fatherName)
     if (fatherNorm === '') err('fatherName', 'father_name_required')
+    else if (!isEnglishName(fatherName)) err('fatherName', 'father_name_not_english')
   }
 
   const phoneText = text(data.phone, false)

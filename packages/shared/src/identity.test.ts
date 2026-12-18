@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { candidateKey, normalizeName, normalizePhone } from './identity.js'
+import { candidateKey, isEnglishName, normalizeName, normalizePhone } from './identity.js'
 
 describe('normalizePhone (default country code 92)', () => {
   it.each([
@@ -181,5 +181,32 @@ describe('candidateKey', () => {
     const a = await candidateKey('1', 'ab', 'c')
     expect(a).not.toBe(await candidateKey('1', 'a', 'bc'))
     expect(a).not.toBe(await candidateKey('2', 'ab', 'c'))
+  })
+})
+
+describe('isEnglishName', () => {
+  it.each([['Ali'], ['  Ali Khan  '], ["Mary-Ann O'Neil"], ['M. Ali'], ['a']])(
+    'accepts %j',
+    (input) => {
+      expect(isEnglishName(input)).toBe(true)
+    },
+  )
+
+  it.each([
+    [''],
+    ['   '],
+    [". - '"],
+    ['علی'],
+    ['Ali علی'],
+    ['Ali2'],
+    ['Candidate_1'],
+    ['Zoë'],
+    ['Ａli'],
+    ['Ali\tKhan'],
+    ['Ali😀'],
+    ['Ali,Khan'],
+    ['Ali\u00a0Khan'],
+  ])('rejects %j', (input) => {
+    expect(isEnglishName(input)).toBe(false)
   })
 })
