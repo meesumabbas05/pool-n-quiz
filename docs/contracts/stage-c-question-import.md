@@ -103,7 +103,7 @@ Data: questions are stored at `quizzes/{quizId}/questions/{questionId}` with `{ 
 - Mapping presets are phase 2: not in this stage.
 
 ## C4. Keep Urdu joiners in question text (binding; owner, 2026-12-18; amends the cleaning rule in C1)
-- In **question text and option text** (every language), cleaning keeps U+200C (zero-width non-joiner) and U+200D (zero-width joiner) exactly as typed. They decide how Urdu letters join (e.g. خوش‌قسمت vs خوشقسمت).
+- In **question text and option text** (every language), cleaning keeps U+200C (zero-width non-joiner) and U+200D (zero-width joiner) exactly as typed. They decide how Urdu letters join (e.g. خوش‌قسمت vs خوشقسمت). Joiners at the very start or end of a cell (after trimming) are still removed, since they join nothing.
 - Every other column (id, category, answer, type, notes and any mapped non-text field) is still cleaned with the full rule, joiners included, so ids and answer letters stay plain.
 - U+200B, U+FEFF, U+2060, U+200E and U+200F are still removed everywhere.
 - A text cell that holds nothing but joiners and spaces counts as empty (`missing_question_text` / missing option as today).
