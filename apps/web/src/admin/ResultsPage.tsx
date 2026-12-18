@@ -56,17 +56,9 @@ import {
   type FilterState,
 } from './results-view.js'
 import { link } from '../router.js'
+import './results.css'
 
 const PAGE_SIZE = 100
-
-const STYLE = `.wide table{width:100%}.wide td,.wide th{padding:.2em .4em;vertical-align:top}
-.wide tr.dq{background:#fde7e9}.wide tr.ungraded{background:#fff7d6}
-.overlay{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:20}
-.dialog{background:#fff;padding:1rem 1.5rem;max-width:34rem;border-radius:6px}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:min(36rem,100%);background:#fff;padding:1rem;overflow:auto;box-shadow:-2px 0 8px #0004;z-index:10}
-.opts{list-style:none;padding-inline-start:1rem}.wrongpick{background:#fde7e9}
-.filters label{display:inline-block;margin:.2em .8em .2em 0}.notice{background:#fff7d6;padding:.4em .6em}
-.small button{font-size:.8em}`
 
 type GradeState =
   | { phase: 'idle' }
@@ -372,7 +364,6 @@ export function ResultsPage({ quizId }: { quizId: string }) {
 
   return (
     <section class="wide">
-      <style>{STYLE}</style>
       <h1>Results: {quiz.config.title}</h1>
       <p>
         <a href={`/admin/quizzes/${quizId}/edit`} onClick={link}>
@@ -744,55 +735,59 @@ export function ResultsPage({ quizId }: { quizId: string }) {
         {pending.length === 0 ? (
           <p>Nobody is waiting for approval.</p>
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Also on this phone</th>
-                <th>Asked</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {pending.map((p) => (
-                <tr key={p.attemptId} data-pending={p.attemptId}>
-                  <td dir="auto">{fullName(p.name, p.fatherName)}</td>
-                  <td>{p.phoneNorm}</td>
-                  <td dir="auto">{p.othersOnPhone.join(', ')}</td>
-                  <td>{when(p.createdAt)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        ask({
-                          kind: 'approve',
-                          attemptId: p.attemptId,
-                          name: fullName(p.name, p.fatherName),
-                        })
-                      }
-                    >
-                      Approve
-                    </button>{' '}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        ask({
-                          kind: 'reject',
-                          attemptId: p.attemptId,
-                          name: fullName(p.name, p.fatherName),
-                        })
-                      }
-                    >
-                      Reject
-                    </button>
-                  </td>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Also on this phone</th>
+                  <th>Asked</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {pending.map((p) => (
+                  <tr key={p.attemptId} data-pending={p.attemptId}>
+                    <td dir="auto">{fullName(p.name, p.fatherName)}</td>
+                    <td>{p.phoneNorm}</td>
+                    <td dir="auto">{p.othersOnPhone.join(', ')}</td>
+                    <td>{when(p.createdAt)}</td>
+                    <td>
+                      <button
+                        class="primary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          ask({
+                            kind: 'approve',
+                            attemptId: p.attemptId,
+                            name: fullName(p.name, p.fatherName),
+                          })
+                        }
+                      >
+                        Approve
+                      </button>{' '}
+                      <button
+                        class="danger"
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          ask({
+                            kind: 'reject',
+                            attemptId: p.attemptId,
+                            name: fullName(p.name, p.fatherName),
+                          })
+                        }
+                      >
+                        Reject
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -804,58 +799,62 @@ export function ResultsPage({ quizId }: { quizId: string }) {
           attempt to let them start once more.
         </p>
         {active.length > 0 && (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>Status</th>
-                <th>Since</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {active.map((a) => (
-                <tr key={a.attemptId} data-active={a.attemptId}>
-                  <td dir="auto">{fullName(a.name, a.fatherName)}</td>
-                  <td>{a.phoneNorm}</td>
-                  <td>{a.status === 'in_progress' ? 'running' : 'approved, not started'}</td>
-                  <td>{when(a.since)}</td>
-                  <td>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        ask({
-                          kind: 'voidActive',
-                          attemptId: a.attemptId,
-                          name: fullName(a.name, a.fatherName),
-                        })
-                      }
-                    >
-                      Void
-                    </button>{' '}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        ask({
-                          kind: 'voidAndGrant',
-                          attemptId: a.attemptId,
-                          candidateKey: a.candidateKey,
-                          name: fullName(a.name, a.fatherName),
-                          fallback: null,
-                          active: true,
-                        })
-                      }
-                    >
-                      Void + extra attempt
-                    </button>
-                  </td>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>Status</th>
+                  <th>Since</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {active.map((a) => (
+                  <tr key={a.attemptId} data-active={a.attemptId}>
+                    <td dir="auto">{fullName(a.name, a.fatherName)}</td>
+                    <td>{a.phoneNorm}</td>
+                    <td>{a.status === 'in_progress' ? 'running' : 'approved, not started'}</td>
+                    <td>{when(a.since)}</td>
+                    <td>
+                      <button
+                        class="danger"
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          ask({
+                            kind: 'voidActive',
+                            attemptId: a.attemptId,
+                            name: fullName(a.name, a.fatherName),
+                          })
+                        }
+                      >
+                        Void
+                      </button>{' '}
+                      <button
+                        class="danger"
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          ask({
+                            kind: 'voidAndGrant',
+                            attemptId: a.attemptId,
+                            candidateKey: a.candidateKey,
+                            name: fullName(a.name, a.fatherName),
+                            fallback: null,
+                            active: true,
+                          })
+                        }
+                      >
+                        Void + extra attempt
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -866,45 +865,47 @@ export function ResultsPage({ quizId }: { quizId: string }) {
           grant an extra attempt.
         </p>
         {voidedList.length > 0 && (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Phone</th>
-                <th>When</th>
-                <th>Reason</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {voidedList.map((v) => (
-                <tr key={v.candidateKey} data-voided={v.candidateKey}>
-                  <td dir="auto">{fullName(v.name, v.fatherName)}</td>
-                  <td>{v.phoneNorm}</td>
-                  <td>
-                    {v.rejected ? 'Rejected ' : 'Voided '}
-                    {when(v.at)}
-                  </td>
-                  <td dir="auto">{v.reason}</td>
-                  <td>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        ask({
-                          kind: 'grantExtra',
-                          candidateKey: v.candidateKey,
-                          name: fullName(v.name, v.fatherName),
-                        })
-                      }
-                    >
-                      Extra attempt
-                    </button>
-                  </td>
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Phone</th>
+                  <th>When</th>
+                  <th>Reason</th>
+                  <th />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {voidedList.map((v) => (
+                  <tr key={v.candidateKey} data-voided={v.candidateKey}>
+                    <td dir="auto">{fullName(v.name, v.fatherName)}</td>
+                    <td>{v.phoneNorm}</td>
+                    <td>
+                      {v.rejected ? 'Rejected ' : 'Voided '}
+                      {when(v.at)}
+                    </td>
+                    <td dir="auto">{v.reason}</td>
+                    <td>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          ask({
+                            kind: 'grantExtra',
+                            candidateKey: v.candidateKey,
+                            name: fullName(v.name, v.fatherName),
+                          })
+                        }
+                      >
+                        Extra attempt
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -966,157 +967,165 @@ function ResultTable(props: {
 }) {
   const { data } = props
   return (
-    <table class="small">
-      <thead>
-        <tr>
-          <th>Rank</th>
-          <th>Name</th>
-          <th>Phone</th>
-          <th>Lang</th>
-          <th>Window</th>
-          <th>Score</th>
-          <th>C / W / U</th>
-          <th>Time (s)</th>
-          <th>Tab switches</th>
-          <th>Away (s)</th>
-          <th>Flags</th>
-          <th>Redo</th>
-          <th>Disqualified</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {props.rows.map((r) => {
-          const levels = dqLevels(
-            props.recordsById.get(r.attemptId),
-            data.candidates[r.candidateKey],
-          )
-          const name = fullName(r.name, r.fatherName)
-          const fallback = fallbackAfterVoid(props.records, r.attemptId)
-          const fb = fallback ? { attemptId: fallback.attemptId, when: fallback.finishedAt } : null
-          return (
-            <tr
-              key={r.attemptId}
-              data-attempt={r.attemptId}
-              class={
-                r.disqualifiedReason !== null
-                  ? 'dq'
-                  : r.flags.includes('not_graded')
-                    ? 'ungraded'
-                    : ''
-              }
-            >
-              <td>{r.rank ?? ''}</td>
-              <td dir="auto">{name}</td>
-              <td>{r.phoneNorm}</td>
-              <td>{r.language}</td>
-              <td>{r.windowId === null ? '' : (props.windowLabels[r.windowId] ?? r.windowId)}</td>
-              <td>{r.score}</td>
-              <td>
-                {r.correctCount} / {r.wrongCount} / {r.unansweredCount}
-              </td>
-              <td>{r.timeTakenSec}</td>
-              <td>{r.tabSwitchCount}</td>
-              <td>{Math.round(r.tabAwayMs / 1000)}</td>
-              <td>{r.flags.join('; ')}</td>
-              <td>{r.isRedo ? 'yes' : ''}</td>
-              <td dir="auto">{r.disqualifiedReason ?? ''}</td>
-              <td>
-                <button type="button" onClick={() => props.open(r.attemptId)}>
-                  Details
-                </button>{' '}
-                {levels.attempt === null ? (
+    <div class="tbl-wrap">
+      <table class="small">
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Name</th>
+            <th>Phone</th>
+            <th>Lang</th>
+            <th>Window</th>
+            <th>Score</th>
+            <th>C / W / U</th>
+            <th>Time (s)</th>
+            <th>Tab switches</th>
+            <th>Away (s)</th>
+            <th>Flags</th>
+            <th>Redo</th>
+            <th>Disqualified</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {props.rows.map((r) => {
+            const levels = dqLevels(
+              props.recordsById.get(r.attemptId),
+              data.candidates[r.candidateKey],
+            )
+            const name = fullName(r.name, r.fatherName)
+            const fallback = fallbackAfterVoid(props.records, r.attemptId)
+            const fb = fallback
+              ? { attemptId: fallback.attemptId, when: fallback.finishedAt }
+              : null
+            return (
+              <tr
+                key={r.attemptId}
+                data-attempt={r.attemptId}
+                class={
+                  r.disqualifiedReason !== null
+                    ? 'dq'
+                    : r.flags.includes('not_graded')
+                      ? 'ungraded'
+                      : ''
+                }
+              >
+                <td>{r.rank ?? ''}</td>
+                <td dir="auto">{name}</td>
+                <td>{r.phoneNorm}</td>
+                <td>{r.language}</td>
+                <td>{r.windowId === null ? '' : (props.windowLabels[r.windowId] ?? r.windowId)}</td>
+                <td>{r.score}</td>
+                <td>
+                  {r.correctCount} / {r.wrongCount} / {r.unansweredCount}
+                </td>
+                <td>{r.timeTakenSec}</td>
+                <td>{r.tabSwitchCount}</td>
+                <td>{Math.round(r.tabAwayMs / 1000)}</td>
+                <td>{r.flags.join('; ')}</td>
+                <td>{r.isRedo ? 'yes' : ''}</td>
+                <td dir="auto">{r.disqualifiedReason ?? ''}</td>
+                <td class="acts">
+                  <button type="button" onClick={() => props.open(r.attemptId)}>
+                    Details
+                  </button>{' '}
+                  {levels.attempt === null ? (
+                    <button
+                      class="danger"
+                      type="button"
+                      disabled={props.busy}
+                      onClick={() =>
+                        props.ask({ kind: 'disqualify', target: { attemptId: r.attemptId }, name })
+                      }
+                    >
+                      Disqualify attempt
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={props.busy}
+                      onClick={() =>
+                        props.ask({
+                          kind: 'undoDisqualify',
+                          target: { attemptId: r.attemptId },
+                          name,
+                        })
+                      }
+                    >
+                      Undo attempt disqualification
+                    </button>
+                  )}{' '}
+                  {levels.candidate === null ? (
+                    <button
+                      class="danger"
+                      type="button"
+                      disabled={props.busy}
+                      onClick={() =>
+                        props.ask({
+                          kind: 'disqualify',
+                          target: { candidateKey: r.candidateKey },
+                          name,
+                        })
+                      }
+                    >
+                      Disqualify candidate
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={props.busy}
+                      onClick={() =>
+                        props.ask({
+                          kind: 'undoDisqualify',
+                          target: { candidateKey: r.candidateKey },
+                          name,
+                        })
+                      }
+                    >
+                      Undo candidate disqualification
+                    </button>
+                  )}{' '}
                   <button
                     type="button"
                     disabled={props.busy}
                     onClick={() =>
-                      props.ask({ kind: 'disqualify', target: { attemptId: r.attemptId }, name })
+                      props.ask({ kind: 'grantExtra', candidateKey: r.candidateKey, name })
                     }
                   >
-                    Disqualify attempt
-                  </button>
-                ) : (
+                    Extra attempt
+                  </button>{' '}
                   <button
+                    class="danger"
+                    type="button"
+                    disabled={props.busy}
+                    onClick={() =>
+                      props.ask({ kind: 'void', attemptId: r.attemptId, name, fallback: fb })
+                    }
+                  >
+                    Void
+                  </button>{' '}
+                  <button
+                    class="danger"
                     type="button"
                     disabled={props.busy}
                     onClick={() =>
                       props.ask({
-                        kind: 'undoDisqualify',
-                        target: { attemptId: r.attemptId },
+                        kind: 'voidAndGrant',
+                        attemptId: r.attemptId,
+                        candidateKey: r.candidateKey,
                         name,
+                        fallback: fb,
                       })
                     }
                   >
-                    Undo attempt disqualification
+                    Void + extra attempt
                   </button>
-                )}{' '}
-                {levels.candidate === null ? (
-                  <button
-                    type="button"
-                    disabled={props.busy}
-                    onClick={() =>
-                      props.ask({
-                        kind: 'disqualify',
-                        target: { candidateKey: r.candidateKey },
-                        name,
-                      })
-                    }
-                  >
-                    Disqualify candidate
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={props.busy}
-                    onClick={() =>
-                      props.ask({
-                        kind: 'undoDisqualify',
-                        target: { candidateKey: r.candidateKey },
-                        name,
-                      })
-                    }
-                  >
-                    Undo candidate disqualification
-                  </button>
-                )}{' '}
-                <button
-                  type="button"
-                  disabled={props.busy}
-                  onClick={() =>
-                    props.ask({ kind: 'grantExtra', candidateKey: r.candidateKey, name })
-                  }
-                >
-                  Extra attempt
-                </button>{' '}
-                <button
-                  type="button"
-                  disabled={props.busy}
-                  onClick={() =>
-                    props.ask({ kind: 'void', attemptId: r.attemptId, name, fallback: fb })
-                  }
-                >
-                  Void
-                </button>{' '}
-                <button
-                  type="button"
-                  disabled={props.busy}
-                  onClick={() =>
-                    props.ask({
-                      kind: 'voidAndGrant',
-                      attemptId: r.attemptId,
-                      candidateKey: r.candidateKey,
-                      name,
-                      fallback: fb,
-                    })
-                  }
-                >
-                  Void + extra attempt
-                </button>
-              </td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }

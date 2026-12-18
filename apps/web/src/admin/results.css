@@ -1,0 +1,95 @@
+/* Results page only (loaded with its lazy chunk). Theme: docs/design/theme.md. */
+.wide .tbl-wrap table {
+  min-width: 64rem;
+}
+.wide td,
+.wide th {
+  vertical-align: top;
+}
+.wide tr.dq,
+.wide tr.dq:nth-child(even) {
+  background: var(--danger-50);
+}
+.wide tr.ungraded,
+.wide tr.ungraded:nth-child(even) {
+  background: var(--gold-100);
+}
+.wide td.acts {
+  min-width: 15rem;
+}
+.wide td.acts button {
+  margin: 0 0.25rem 0.3rem 0;
+}
+.wide .filters label {
+  display: inline-block;
+  margin: 0.3rem 1rem 0.3rem 0;
+}
+.wide .filters h2 {
+  display: block;
+}
+.wide details ul {
+  margin: 0.5rem 0 0;
+}
+.drawer {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: min(38rem, 100%);
+  background: #fff;
+  padding: 1.25rem 1.5rem;
+  overflow: auto;
+  border-inline-start: 3px solid var(--gold-300);
+  box-shadow: -8px 0 40px #0b2a2a44;
+  z-index: 10;
+}
+.drawer dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0 1rem;
+}
+.drawer dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+.drawer dd {
+  margin: 0;
+}
+.drawer section[aria-label] {
+  box-shadow: none;
+  border-radius: 12px;
+  background: var(--ivory);
+  padding: 0.75rem 1rem;
+}
+.drawer ol {
+  padding-inline-start: 1.25rem;
+}
+.drawer ol > li {
+  margin-bottom: 0.9rem;
+}
+.drawer .opts {
+  list-style: none;
+  padding: 0;
+  margin: 0.4rem 0;
+}
+.drawer .opts li {
+  padding: 0.35rem 0.6rem;
+  margin-bottom: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+.drawer .opts li.correct {
+  background: #d6f5dc;
+  border-color: #1b6e2d66;
+}
+.drawer .opts li.wrongpick {
+  background: var(--danger-50);
+  border-color: #b3261e66;
+}
+.wide tbody td:nth-child(2) {
+  min-width: 11rem;
+}
+.wide tbody td:nth-child(3) {
+  white-space: nowrap;
+}

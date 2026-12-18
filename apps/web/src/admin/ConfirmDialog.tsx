@@ -1,5 +1,7 @@
 import { describeAction, MAX_REASON, type ConfirmState } from './results-actions.js'
 
+const DESTRUCTIVE = new Set(['void', 'voidActive', 'voidAndGrant', 'disqualify', 'reject'])
+
 /** The confirmation (with a reason box where the contract wants one) every mutating action goes through. */
 export function ConfirmDialog(props: {
   state: ConfirmState
@@ -11,6 +13,7 @@ export function ConfirmDialog(props: {
   if (state.phase === 'idle') return null
   const view = describeAction(state.spec)
   const busy = state.phase === 'busy'
+  const destructive = DESTRUCTIVE.has(state.spec.kind)
   return (
     <div class="overlay" role="presentation">
       <form
@@ -48,7 +51,7 @@ export function ConfirmDialog(props: {
           </p>
         )}
         <p>
-          <button type="submit" disabled={busy}>
+          <button type="submit" class={destructive ? 'danger solid' : 'primary'} disabled={busy}>
             {busy ? 'Working…' : view.confirmLabel}
           </button>{' '}
           <button type="button" disabled={busy} onClick={props.onCancel}>
