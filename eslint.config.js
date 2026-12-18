@@ -10,6 +10,21 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   prettier,
   {
+    // load/: Node script (seed.mjs) and k6 script (runs in k6's own runtime, not Node)
+    files: ['load/**/*.{js,mjs}'],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        console: 'readonly',
+        fetch: 'readonly',
+        URL: 'readonly',
+        __ENV: 'readonly',
+        __VU: 'readonly',
+        __ITER: 'readonly',
+      },
+    },
+  },
+  {
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
     },
