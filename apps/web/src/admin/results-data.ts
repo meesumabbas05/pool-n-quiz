@@ -296,7 +296,8 @@ const usedMoment = (a: AttemptRecord) =>
   a.finishedAt ?? a.voidedAt ?? a.startedAt ?? a.decidedAt ?? a.createdAt
 
 /**
- * Candidates who cannot start again: their most recent used attempt is void (a rejected pending
+ * Candidates who cannot start again: they have no finished non-void attempt (D11.5), their most
+ * recent used attempt is void (a rejected pending
  * one included), they have no open attempt, and no extra attempt is left (used attempts are at
  * least 1 + extraAttemptsGranted). Most recent first. These are the rows of "Voided or rejected".
  */
@@ -322,6 +323,8 @@ export function voidedCandidates(
       return d > 0 || (d === 0 && a.attemptId > m.attemptId) ? a : m
     })
     if (last.status !== 'void') continue
+    // D11.5: any finished non-void attempt wins, so the candidate is not stuck behind a void.
+    if (list.some(isFinished)) continue
     const c = candidates[key]
     out.push({
       candidateKey: key,

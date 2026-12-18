@@ -586,6 +586,45 @@ describe('startAttempt: void + extra attempt, then used up (L2)', () => {
     })
   })
 
+  it('A submitted, extra, B submitted, void B: still already_attempted (A is valid)', async () => {
+    const q = await seedQuiz({ fiqh: 12, seerah: 4 })
+    const id = identity()
+    const a = await start(q.slug, id)
+    await call('submitAttempt', { attemptId: a.attemptId, attemptToken: a.attemptToken })
+    await call(
+      'grantExtraAttempt',
+      { quizId: q.quizId, candidateKey: await keyOf(id) },
+      q.owner.token,
+    )
+    const b = await start(q.slug, id)
+    await call('submitAttempt', { attemptId: b.attemptId, attemptToken: b.attemptToken })
+    await call(
+      'voidAttempt',
+      { quizId: q.quizId, attemptId: b.attemptId, reason: 'cheating' },
+      q.owner.token,
+    )
+    expect(errorOf(await callStart(q.slug, id))).toEqual({
+      status: 'FAILED_PRECONDITION',
+      details: { code: 'already_attempted' },
+    })
+  })
+
+  it('A submitted then voided, no extra: attempt_voided', async () => {
+    const q = await seedQuiz({ fiqh: 12, seerah: 4 })
+    const id = identity()
+    const a = await start(q.slug, id)
+    await call('submitAttempt', { attemptId: a.attemptId, attemptToken: a.attemptToken })
+    await call(
+      'voidAttempt',
+      { quizId: q.quizId, attemptId: a.attemptId, reason: 'cheating' },
+      q.owner.token,
+    )
+    expect(errorOf(await callStart(q.slug, id))).toEqual({
+      status: 'FAILED_PRECONDITION',
+      details: { code: 'attempt_voided' },
+    })
+  })
+
   it('a void attempt is ordered by voidedAt, a rejected pending one by decidedAt', async () => {
     const q = await seedQuiz({ fiqh: 12, seerah: 4 })
     const id = identity()
