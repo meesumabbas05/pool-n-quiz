@@ -161,6 +161,10 @@ gcloud projects add-iam-policy-binding $PROJECT \
 gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
   --member=serviceAccount:service-$PROJECT_NUMBER@gcp-sa-firestore.iam.gserviceaccount.com \
   --role=roles/storage.admin
+
+# 6. Google's scheduled-export guide also grants the calling account storage access on the bucket.
+gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
+  --member=serviceAccount:$SA --role=roles/storage.admin
 ```
 
 This follows Google's scheduled-export guide. The roles, in words: **Cloud Datastore Import Export

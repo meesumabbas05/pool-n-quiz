@@ -294,7 +294,10 @@ async function runStartOnce(
     const attemptSnaps = snaps.slice(2)
     if (
       candSnap.exists !== pre.exists ||
-      (candSnap.updateTime?.toMillis() ?? 0) !== (pre.updateTime?.toMillis() ?? 0)
+      !(
+        candSnap.updateTime === pre.updateTime ||
+        (candSnap.updateTime?.isEqual(pre.updateTime as Timestamp) ?? false)
+      )
     ) {
       return { kind: 'stale' }
     }
@@ -374,6 +377,9 @@ async function runStartOnce(
         candRef,
         {
           candidateKey: key,
+          // Always changes, so every attempt-creating start moves the document's update time
+          // and a racing start sees it as stale (Firestore keeps the old time for a no-op write).
+          startSeq: FieldValue.increment(1),
           phoneNorm,
           nameNorm: i.nameNorm,
           fatherNorm: i.fatherNorm,

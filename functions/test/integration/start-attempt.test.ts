@@ -734,4 +734,29 @@ describe('startAttempt: simultaneous starts (step 6-7 transaction)', () => {
     expect((await db().doc(`quizzes/${q.quizId}`).get()).data()!.lockedAt).toBeTruthy()
     expect((await db().collection(`quizzes/${q.quizId}/attempts`).get()).size).toBe(30)
   })
+
+  it('identical starts racing for an EXISTING candidate make exactly one attempt (R-G3)', async () => {
+    const q = await seedQuiz({ fiqh: 40, seerah: 20 })
+    for (let trial = 0; trial < 8; trial++) {
+      const id = identity({
+        phone: `0301${String(5000000 + trial)}`,
+        name: `Race Candidate ${trial}`,
+      })
+      const first = await callStart(q.slug, id)
+      expect((first.result as any).status).toBe('started')
+      // the candidate document now exists; void its attempt so the candidate may start again
+      await setStatus(q.quizId, (first.result as any).attemptId, { status: 'void' })
+      const n = trial % 2 === 0 ? 2 : 3
+      const results = await Promise.all(Array.from({ length: n }, () => callStart(q.slug, id)))
+      const started = results.filter((r) => (r.result as any)?.status === 'started')
+      expect(started, `trial ${trial}`).toHaveLength(1)
+      for (const r of results.filter((r) => r.error))
+        expect(r.error!.details).toEqual({ code: 'attempt_in_progress_elsewhere' })
+      const key = await keyOf(id)
+      const live = (await db().collection(`quizzes/${q.quizId}/attempts`).get()).docs.filter(
+        (d) => d.get('candidateKey') === key && d.get('status') === 'in_progress',
+      )
+      expect(live, `trial ${trial}`).toHaveLength(1)
+    }
+  })
 })

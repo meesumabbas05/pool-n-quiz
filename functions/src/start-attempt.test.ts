@@ -6,7 +6,10 @@ const state = vi.hoisted(() => ({ txRuns: 0, candidateVersions: [] as number[], 
 vi.mock('./lib/firebase.js', () => {
   const snap = (version: number | null) => ({
     exists: version !== null,
-    updateTime: version === null ? undefined : { toMillis: () => version },
+    updateTime:
+      version === null
+        ? undefined
+        : { toMillis: () => version, isEqual: (o: any) => o?.toMillis() === version },
     get: () => undefined,
     data: () => undefined,
     id: 'x',
