@@ -3,6 +3,7 @@ import type { Dict } from './index.js'
 export const ro: Dict = {
   loading: 'Load ho raha hai…',
   retry: 'Dobara koshish karein',
+  retryCheck: 'Dobara dekhein',
   'notFound.title': 'Quiz nahi mila',
   'notFound.body': 'Barae meherbani apna diya hua link check karein.',
   'closed.notOpen': 'Yeh quiz abhi khula nahi hai',

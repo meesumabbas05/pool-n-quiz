@@ -198,21 +198,23 @@ describe('QuizView', () => {
     await screen.findByText(/cancelled this attempt, so it does not count/)
   })
 
-  it.each(['already_attempted', 'pending_rejected', 'attempt_voided', 'quiz_closed'])(
-    'the %s error screen offers Try again',
-    async (code) => {
-      mount(info(), {
-        startAttempt: vi.fn(async () => {
-          throw new ApiError(code)
-        }),
-      })
-      await screen.findByText('Your details')
-      fireEvent.click(screen.getByText('Start quiz'))
-      await screen.findByText('Cannot continue')
-      fireEvent.click(screen.getByText('Try again'))
-      await screen.findByText('Your details')
-    },
-  )
+  it.each([
+    ['already_attempted', 'Try again'],
+    ['quiz_closed', 'Try again'],
+    ['pending_rejected', 'Check again'],
+    ['attempt_voided', 'Check again'],
+  ])('the %s error screen offers %s', async (code, label) => {
+    mount(info(), {
+      startAttempt: vi.fn(async () => {
+        throw new ApiError(code)
+      }),
+    })
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    await screen.findByText('Cannot continue')
+    fireEvent.click(screen.getByText(label))
+    await screen.findByText('Your details')
+  })
 
   it('Submit screen shows the countdown', async () => {
     mount(info({ questionsPerAttempt: 2 }), {

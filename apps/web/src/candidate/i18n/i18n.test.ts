@@ -30,6 +30,12 @@ describe('candidate dictionaries (E6)', () => {
     expect(en['err.name_not_english']).toMatch(/English/)
   })
 
+  it('label the retry button of the voided and rejected screens "Check again" (R-H1)', () => {
+    expect(en.retryCheck).toBe('Check again')
+    expect(ur.retryCheck).not.toBe(ur.retry)
+    expect(ro.retryCheck).not.toBe(ro.retry)
+  })
+
   it('t() fills placeholders', () => {
     expect(t('en', 'progress', { n: 2, total: 5 })).toBe('2 / 5')
   })

@@ -3,6 +3,7 @@ import type { Dict } from './index.js'
 export const ur: Dict = {
   loading: 'لوڈ ہو رہا ہے…',
   retry: 'دوبارہ کوشش کریں',
+  retryCheck: 'دوبارہ دیکھیں',
   'notFound.title': 'کوئز نہیں ملا',
   'notFound.body': 'براہِ کرم اپنا دیا گیا لنک چیک کریں۔',
   'closed.notOpen': 'یہ کوئز ابھی کھلا نہیں ہے',

@@ -48,6 +48,9 @@ export type AttemptRecord = {
   attemptDisqualifiedReason: string | null
   voidReason: string | null
   rejectedPending: boolean
+  voidedAt: number | null
+  /** When a pending attempt was approved or rejected. */
+  decidedAt: number | null
 }
 
 export function toAttemptRecord(attemptId: string, d: Obj): AttemptRecord {
@@ -75,6 +78,8 @@ export function toAttemptRecord(attemptId: string, d: Obj): AttemptRecord {
     attemptDisqualifiedReason: reasonOf(d.disqualified),
     voidReason: typeof d.voidReason === 'string' ? d.voidReason : null,
     rejectedPending: d.rejectedPending === true,
+    voidedAt: ms(d.voidedAt),
+    decidedAt: ms(d.decidedAt),
   }
 }
 
@@ -272,4 +277,64 @@ export function activeAttempts(
       }
     })
     .sort((a, b) => a.since - b.since || (a.attemptId < b.attemptId ? -1 : 1))
+}
+
+export type VoidedItem = {
+  candidateKey: string
+  attemptId: string
+  name: string
+  fatherName: string
+  phoneNorm: string
+  /** When the attempt was voided, or the pending request rejected. */
+  at: number
+  reason: string
+  rejected: boolean
+}
+
+/** When a used attempt ended; mirrors the order the start callable uses (`usedAt`). */
+const usedMoment = (a: AttemptRecord) =>
+  a.status === 'void'
+    ? (a.voidedAt ?? a.startedAt ?? a.decidedAt ?? a.createdAt)
+    : (a.finishedAt ?? a.decidedAt ?? a.createdAt)
+
+/**
+ * Candidates who cannot start again: their most recent used attempt is void (a rejected pending
+ * one included), they have no open attempt, and no extra attempt is left (used attempts are at
+ * least 1 + extraAttemptsGranted). Most recent first. These are the rows of "Voided or rejected".
+ */
+export function voidedCandidates(
+  records: AttemptRecord[],
+  candidates: Record<string, CandidateRecord>,
+): VoidedItem[] {
+  const byKey = new Map<string, AttemptRecord[]>()
+  for (const r of records) byKey.set(r.candidateKey, [...(byKey.get(r.candidateKey) ?? []), r])
+  const out: VoidedItem[] = []
+  for (const [key, list] of byKey) {
+    if (
+      list.some(
+        (a) => a.status === 'pending' || a.status === 'approved' || a.status === 'in_progress',
+      )
+    )
+      continue
+    const used = list.filter((a) => a.status === 'void' || isFinished(a))
+    const extra = candidates[key]?.extraAttemptsGranted ?? 0
+    if (used.length === 0 || used.length < 1 + extra) continue
+    const last = used.reduce((m, a) => {
+      const d = usedMoment(a) - usedMoment(m)
+      return d > 0 || (d === 0 && a.attemptId > m.attemptId) ? a : m
+    })
+    if (last.status !== 'void') continue
+    const c = candidates[key]
+    out.push({
+      candidateKey: key,
+      attemptId: last.attemptId,
+      name: c?.name || '(unknown)',
+      fatherName: c?.fatherName ?? '',
+      phoneNorm: c?.phoneNorm || last.phoneNorm,
+      at: usedMoment(last),
+      reason: last.voidReason ?? '',
+      rejected: last.rejectedPending,
+    })
+  }
+  return out.sort((a, b) => b.at - a.at || (a.attemptId < b.attemptId ? -1 : 1))
 }

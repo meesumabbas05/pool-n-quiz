@@ -33,6 +33,7 @@ import {
 } from './results-actions.js'
 import {
   activeAttempts,
+  voidedCandidates,
   dqLevels,
   fallbackAfterVoid,
   pendingQueue,
@@ -233,6 +234,10 @@ export function ResultsPage({ quizId }: { quizId: string }) {
   const groups = useMemo(() => (samePhone ? groupByPhone(view) : []), [samePhone, view])
   const pending = useMemo(() => (data ? pendingQueue(data.records, data.candidates) : []), [data])
   const active = useMemo(() => (data ? activeAttempts(data.records, data.candidates) : []), [data])
+  const voidedList = useMemo(
+    () => (data ? voidedCandidates(data.records, data.candidates) : []),
+    [data],
+  )
   const recordsById = useMemo(
     () => new Map((data?.records ?? []).map((r) => [r.attemptId, r])),
     [data],
@@ -790,7 +795,8 @@ export function ResultsPage({ quizId }: { quizId: string }) {
         <h2>Running or waiting to start ({active.length})</h2>
         <p class="note">
           Void a running attempt when the candidate is locked out because it is still open on
-          another device.
+          another device. Void alone does not let the candidate start again: use Void + extra
+          attempt to let them start once more.
         </p>
         {active.length > 0 && (
           <table>
@@ -823,6 +829,71 @@ export function ResultsPage({ quizId }: { quizId: string }) {
                       }
                     >
                       Void
+                    </button>{' '}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        ask({
+                          kind: 'voidAndGrant',
+                          attemptId: a.attemptId,
+                          candidateKey: a.candidateKey,
+                          name: fullName(a.name, a.fatherName),
+                          fallback: null,
+                          active: true,
+                        })
+                      }
+                    >
+                      Void + extra attempt
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      <section aria-label="Voided or rejected">
+        <h2>Voided or rejected ({voidedList.length})</h2>
+        <p class="note">
+          Candidates whose latest attempt was voided or rejected. They cannot start again until you
+          grant an extra attempt.
+        </p>
+        {voidedList.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>When</th>
+                <th>Reason</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {voidedList.map((v) => (
+                <tr key={v.candidateKey} data-voided={v.candidateKey}>
+                  <td dir="auto">{fullName(v.name, v.fatherName)}</td>
+                  <td>{v.phoneNorm}</td>
+                  <td>
+                    {v.rejected ? 'Rejected ' : 'Voided '}
+                    {when(v.at)}
+                  </td>
+                  <td dir="auto">{v.reason}</td>
+                  <td>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        ask({
+                          kind: 'grantExtra',
+                          candidateKey: v.candidateKey,
+                          name: fullName(v.name, v.fatherName),
+                        })
+                      }
+                    >
+                      Extra attempt
                     </button>
                   </td>
                 </tr>

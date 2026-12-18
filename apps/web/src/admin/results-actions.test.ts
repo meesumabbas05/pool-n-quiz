@@ -54,6 +54,9 @@ describe('describeAction', () => {
     const active = describeAction({ kind: 'voidActive', attemptId: 'a', name: 'Ali' })
     expect(active.body).toMatch(/still uses up/i)
     expect(active.body).not.toMatch(/start again with the same link/i)
+    // R-H1: Void alone does not let the candidate start again; the text points to the way that does
+    expect(active.body).toMatch(/void alone does not let the candidate start again/i)
+    expect(active.body).toMatch(/extra attempt/i)
   })
 
   it('says which earlier attempt counts again after a void, or that none will', () => {
@@ -250,5 +253,39 @@ describe('voiding a running attempt', () => {
     vi.mocked(c.attemptStatus).mockResolvedValue('approved')
     await runAction('q', spec, 'x', c)
     expect(c.voidAttempt).toHaveBeenCalled()
+  })
+})
+
+describe('void + extra attempt on a running attempt (R-H1)', () => {
+  const spec: ActionSpec = {
+    kind: 'voidAndGrant',
+    attemptId: 'q.r1',
+    candidateKey: 'k',
+    name: 'Ali',
+    fallback: null,
+    active: true,
+  }
+
+  it('asks once, with a reason, and does not talk about a previous result', () => {
+    const d = describeAction(spec)
+    expect(d.reason).toBe('required')
+    expect(d.body).toMatch(/exactly one extra attempt/i)
+    expect(d.body).not.toMatch(/counting result|counts again/i)
+  })
+
+  it('re-reads the status first, then voids and grants', async () => {
+    const c = calls()
+    await runAction('q', spec, 'lost phone', c)
+    expect(c.attemptStatus).toHaveBeenCalledWith('q', 'q.r1')
+    expect(c.voidAttempt).toHaveBeenCalledWith('q', 'q.r1', 'lost phone')
+    expect(c.grantExtraAttempt).toHaveBeenCalledWith('q', 'k')
+  })
+
+  it('refuses when the attempt has finished since the page loaded', async () => {
+    const c = calls()
+    vi.mocked(c.attemptStatus).mockResolvedValue('submitted')
+    await expect(runAction('q', spec, 'x', c)).rejects.toBeInstanceOf(StaleAttemptError)
+    expect(c.voidAttempt).not.toHaveBeenCalled()
+    expect(c.grantExtraAttempt).not.toHaveBeenCalled()
   })
 })

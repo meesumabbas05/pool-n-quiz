@@ -5,6 +5,7 @@ import {
   fallbackAfterVoid,
   loadAllPages,
   pendingQueue,
+  voidedCandidates,
   toAttemptRecord,
   toCandidateRecord,
   toResultInputs,
@@ -48,6 +49,8 @@ describe('toAttemptRecord', () => {
       correctCount: 3,
       attemptDisqualifiedReason: null,
       rejectedPending: false,
+      voidedAt: null,
+      decidedAt: null,
     })
   })
 
@@ -235,5 +238,83 @@ describe('activeAttempts', () => {
       ['r1', 'approved', 100, 'Ali'],
       ['r2', 'in_progress', 300, 'Ali'],
     ])
+  })
+})
+
+describe('voidedCandidates', () => {
+  const cands = (extra = 0) => ({
+    k1: toCandidateRecord('k1', {
+      name: 'Ali',
+      fatherName: 'B',
+      phoneNorm: '+92',
+      extraAttemptsGranted: extra,
+    }),
+  })
+  const voided = (id: string, over: Record<string, unknown> = {}) =>
+    toAttemptRecord(
+      id,
+      attemptDoc({
+        status: 'void',
+        voidReason: 'lost phone',
+        voidedAt: ts(7000),
+        submittedAt: null,
+        ...over,
+      }),
+    )
+
+  it('lists a candidate whose latest used attempt is void and has no extra attempt left', () => {
+    const out = voidedCandidates([voided('a')], cands())
+    expect(out).toEqual([
+      {
+        candidateKey: 'k1',
+        attemptId: 'a',
+        name: 'Ali',
+        fatherName: 'B',
+        phoneNorm: '+92',
+        at: 7000,
+        reason: 'lost phone',
+        rejected: false,
+      },
+    ])
+  })
+
+  it('drops the row once an extra attempt is granted (void + 1 extra)', () => {
+    expect(voidedCandidates([voided('a')], cands(1))).toEqual([])
+  })
+
+  it('lists again when the extra attempt is used up by another void', () => {
+    const out = voidedCandidates([voided('a'), voided('b', { voidedAt: ts(9000) })], cands(1))
+    expect(out.map((o) => [o.attemptId, o.at])).toEqual([['b', 9000]])
+  })
+
+  it('uses decidedAt and the reject note for a rejected pending attempt', () => {
+    const r = voided('r', {
+      rejectedPending: true,
+      voidedAt: null,
+      decidedAt: ts(8000),
+      voidReason: 'rejected',
+      startedAt: null,
+    })
+    const out = voidedCandidates([r], cands())
+    expect(out[0]).toMatchObject({ at: 8000, reason: 'rejected', rejected: true })
+  })
+
+  it('skips candidates whose latest used attempt was submitted, or who have an open attempt', () => {
+    const sub = toAttemptRecord('s', attemptDoc({ submittedAt: ts(9000) }))
+    expect(voidedCandidates([voided('a'), sub], cands(1))).toEqual([])
+    const open = toAttemptRecord('o', attemptDoc({ status: 'approved', startedAt: null }))
+    expect(voidedCandidates([voided('a'), open], cands())).toEqual([])
+  })
+
+  it('shows the most recently voided or rejected first', () => {
+    const c = {
+      ...cands(),
+      k2: toCandidateRecord('k2', { name: 'Zed', fatherName: 'Q', phoneNorm: '+93' }),
+    }
+    const out = voidedCandidates(
+      [voided('a'), voided('b', { candidateKey: 'k2', voidedAt: ts(9000) })],
+      c,
+    )
+    expect(out.map((o) => o.candidateKey)).toEqual(['k2', 'k1'])
   })
 })

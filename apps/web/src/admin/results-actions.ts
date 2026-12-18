@@ -15,6 +15,8 @@ export type ActionSpec =
       candidateKey: string
       name: string
       fallback: Fallback
+      /** A running or approved attempt: its status is re-read first and no previous result is mentioned. */
+      active?: boolean
     }
   | { kind: 'grantExtra'; candidateKey: string; name: string }
   | { kind: 'disqualify'; target: DisqualifyTarget; name: string }
@@ -91,7 +93,7 @@ export function describeAction(spec: ActionSpec): ActionView {
     case 'voidActive':
       return {
         title: `Void the running attempt of ${spec.name}?`,
-        body: "Use this when the candidate is locked out because an attempt is still open, for example on another device. The attempt is closed and its answers are discarded. It still uses up the candidate's attempt: they cannot start again unless you grant an extra attempt.",
+        body: "The candidate is locked out while an attempt is still open, for example on another device. Voiding closes it and discards its answers. It still uses up the candidate's attempt: Void alone does not let the candidate start again. To let them start once more, use Void + extra attempt, or grant an extra attempt afterwards.",
         reason: 'required',
         reasonLabel: 'Reason for voiding (kept in the audit log)',
         confirmLabel: 'Void attempt',
@@ -101,7 +103,7 @@ export function describeAction(spec: ActionSpec): ActionView {
         title: `Void the attempt of ${spec.name} and grant an extra attempt?`,
         body:
           'The attempt is voided (it is left out of results, ranks, the shortlist and exports, and it uses up an attempt), and exactly one extra attempt is granted, so the candidate can start once more. ' +
-          afterVoid(spec.fallback),
+          (spec.active ? '' : afterVoid(spec.fallback)),
         reason: 'required',
         reasonLabel: 'Reason (kept in the audit log)',
         confirmLabel: 'Void and grant',
@@ -227,6 +229,11 @@ export async function runAction(
       await calls.voidAttempt(quizId, spec.attemptId, reason)
       return
     case 'voidAndGrant':
+      if (spec.active) {
+        const status = await calls.attemptStatus(quizId, spec.attemptId)
+        if (status !== 'in_progress' && status !== 'approved')
+          throw new StaleAttemptError(spec.name)
+      }
       await calls.voidAttempt(quizId, spec.attemptId, reason)
       try {
         await calls.grantExtraAttempt(quizId, spec.candidateKey)

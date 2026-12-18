@@ -1,6 +1,7 @@
 export const en = {
   loading: 'Loading…',
   retry: 'Try again',
+  retryCheck: 'Check again',
   'notFound.title': 'Quiz not found',
   'notFound.body': 'Please check the link you were given.',
   'closed.notOpen': 'This quiz is not open right now',

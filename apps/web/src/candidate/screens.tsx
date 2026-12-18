@@ -304,7 +304,7 @@ export function ErrorScreen({ flow, s, lang }: P) {
       <h1>{t(lang, 'error.title')}</h1>
       <p role="alert">{t(lang, key in en ? key : 'error.generic')}</p>
       <button class="cq-btn" type="button" onClick={() => void flow.retry()}>
-        {t(lang, 'retry')}
+        {t(lang, code === 'pending_rejected' || code === 'attempt_voided' ? 'retryCheck' : 'retry')}
       </button>
     </>
   )

@@ -253,6 +253,80 @@ describe('ResultsPage', () => {
     expect(within(dialog).getByText(/locked out/i)).toBeTruthy()
   })
 
+  it('offers Void + extra attempt on every running or waiting row, with one confirmation (R-H1)', async () => {
+    const d = data([
+      att('a'),
+      toAttemptRecord('quiz1.r', { candidateKey: 'a', status: 'in_progress', startedAt: ts(5) }),
+      toAttemptRecord('quiz1.w', { candidateKey: 'b', status: 'approved', createdAt: ts(9) }),
+    ])
+    await open(d)
+    const section = screen.getByRole('region', { name: 'Running attempts' })
+    expect(
+      within(section).getByText(/Void alone does not let the candidate start again/i),
+    ).toBeTruthy()
+    expect(within(section).getAllByRole('button', { name: 'Void + extra attempt' })).toHaveLength(2)
+    fireEvent.click(
+      within(section.querySelector('[data-active="quiz1.r"]') as HTMLElement).getByRole('button', {
+        name: 'Void + extra attempt',
+      }),
+    )
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.input(within(dialog).getByRole('textbox'), { target: { value: 'lost phone' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Void and grant' }))
+    await waitFor(() => expect(api.grantExtraAttempt).toHaveBeenCalledWith('quiz1', 'a'))
+    expect(api.voidAttempt).toHaveBeenCalledWith('quiz1', 'quiz1.r', 'lost phone')
+  })
+
+  it('lists voided or rejected candidates with an Extra attempt button (R-H1)', async () => {
+    const d = data([
+      att('a', {
+        status: 'void',
+        submittedAt: null,
+        voidReason: 'wrong device',
+        voidedAt: ts(5000),
+      }),
+      att('b'),
+    ])
+    await open(d)
+    const section = screen.getByRole('region', { name: 'Voided or rejected' })
+    const row = within(section).getByText(/Ali/).closest('tr')!
+    expect(within(row).getByText('+92a')).toBeTruthy()
+    expect(within(row).getByText('wrong device')).toBeTruthy()
+    expect(within(section).queryByText(/Bilal/)).toBeNull()
+    fireEvent.click(within(row).getByRole('button', { name: 'Extra attempt' }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Grant extra attempt' }))
+    await waitFor(() => expect(api.grantExtraAttempt).toHaveBeenCalledWith('quiz1', 'a'))
+  })
+
+  it('hides the voided row once an extra attempt is granted (R-H1)', async () => {
+    const voided = att('a', { status: 'void', submittedAt: null, voidedAt: ts(5000) })
+    const d = data([voided, att('b')])
+    await open(d)
+    expect(screen.getByRole('region', { name: 'Voided or rejected' })).toBeTruthy()
+    vi.mocked(store.loadResultsData).mockResolvedValue({
+      records: d.records,
+      candidates: {
+        ...d.candidates,
+        a: toCandidateRecord('a', {
+          name: 'Ali',
+          fatherName: 'F',
+          phoneNorm: '+92a',
+          extraAttemptsGranted: 1,
+        }),
+      },
+    })
+    const section = screen.getByRole('region', { name: 'Voided or rejected' })
+    fireEvent.click(within(section).getByRole('button', { name: 'Extra attempt' }))
+    const dialog = await screen.findByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Grant extra attempt' }))
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('region', { name: 'Voided or rejected' })).queryByText(/Ali/),
+      ).toBeNull(),
+    )
+  })
+
   it('refuses to void a running attempt that has finished since the page loaded (R-FW-L2)', async () => {
     vi.mocked(store.loadAttemptStatus).mockResolvedValue('submitted')
     const d = data([
