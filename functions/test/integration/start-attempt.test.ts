@@ -534,6 +534,60 @@ describe('startAttempt: second attempts (step 6)', () => {
   })
 })
 
+describe('startAttempt: void + extra attempt, then used up (L2)', () => {
+  it('void, one extra, submit the new attempt, then starting again is already_attempted', async () => {
+    const q = await seedQuiz({ fiqh: 12, seerah: 4 })
+    const id = identity()
+    const s1 = await start(q.slug, id)
+    await call(
+      'voidAttempt',
+      { quizId: q.quizId, attemptId: s1.attemptId, reason: 'lost phone' },
+      q.owner.token,
+    )
+    await call(
+      'grantExtraAttempt',
+      { quizId: q.quizId, candidateKey: await keyOf(id) },
+      q.owner.token,
+    )
+    const s2 = await start(q.slug, id)
+    expect(s2.attemptId).not.toBe(s1.attemptId)
+    const sub = await call('submitAttempt', {
+      attemptId: s2.attemptId,
+      attemptToken: s2.attemptToken,
+    })
+    expect(sub.error).toBeUndefined()
+    expect(errorOf(await callStart(q.slug, id))).toEqual({
+      status: 'FAILED_PRECONDITION',
+      details: { code: 'already_attempted' },
+    })
+  })
+
+  it('a void attempt is ordered by voidedAt, a rejected pending one by decidedAt', async () => {
+    const q = await seedQuiz({ fiqh: 12, seerah: 4 })
+    const id = identity()
+    const t0 = Date.now()
+    const at = (ms: number) => Timestamp.fromMillis(t0 + ms)
+    const s1 = await start(q.slug, id)
+    // voided while running, long after it was created
+    await setStatus(q.quizId, s1.attemptId, { status: 'void', voidedAt: at(10_000) })
+    await db()
+      .doc(`quizzes/${q.quizId}/candidates/${await keyOf(id)}`)
+      .update({ extraAttemptsGranted: 1 })
+    const s2 = await start(q.slug, id)
+    await setStatus(q.quizId, s2.attemptId, {
+      status: 'void',
+      rejectedPending: true,
+      startedAt: null,
+      decidedAt: at(5_000),
+    })
+    // the voided one is the most recent: attempt_voided
+    expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'attempt_voided' })
+    // now the rejection is the most recent: pending_rejected
+    await setStatus(q.quizId, s1.attemptId, { voidedAt: at(1_000) })
+    expect((await callStart(q.slug, id)).error?.details).toEqual({ code: 'pending_rejected' })
+  })
+})
+
 describe('startAttempt: rejected pending attempts count (D3 step 6)', () => {
   // a real rejected pending attempt never started (startedAt stays null)
   const rejected = { status: 'void', rejectedPending: true, startedAt: null }

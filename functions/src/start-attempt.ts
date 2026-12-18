@@ -487,8 +487,16 @@ async function runStartOnce(
   })
 }
 
-/** When a used attempt ended (a rejected pending one: when it was decided or created). */
+/**
+ * When a used attempt ended. A void attempt: when it was voided (`voidedAt`, written by
+ * voidAttempt), else when it started; a rejected pending one has neither and falls to when it
+ * was decided or created. Other attempts: when they were submitted or timed out.
+ */
 function usedAt(a: DocumentData): number {
+  if (a.status === 'void') {
+    const t = tsMs(a.voidedAt) ?? tsMs(a.startedAt)
+    if (t != null) return t
+  }
   return tsMs(a.submittedAt) ?? tsMs(a.decidedAt) ?? tsMs(a.createdAt) ?? 0
 }
 
