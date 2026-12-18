@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../admin/api-error.js'
+import { en } from './i18n/en.js'
+import { ur } from './i18n/ur.js'
 import { createFlow } from './flow.js'
 import { QuizView } from './QuizView.js'
 import { createAttemptStore } from './store.js'
@@ -100,6 +102,38 @@ describe('QuizView', () => {
     fireEvent.click(screen.getByText('Start quiz'))
     const msg = await screen.findByText('This phone number is not valid.')
     expect(msg.closest('label')!.querySelector('input')!.getAttribute('name')).toBe('phone')
+  })
+
+  it('refuses a non-English name in the chosen language, and marks name inputs ltr/en', async () => {
+    const startAttempt = vi.fn()
+    mount(info({ languages: ['ur'] }), { startAttempt })
+    await screen.findByText('آپ کی تفصیلات')
+    const name = document.querySelector('input[name="name"]')!
+    const father = document.querySelector('input[name="fatherName"]')!
+    for (const el of [name, father]) {
+      expect(el.getAttribute('dir')).toBe('ltr')
+      expect(el.getAttribute('lang')).toBe('en')
+    }
+    fireEvent.input(name, { target: { value: 'علی' } })
+    fireEvent.input(father, { target: { value: 'Khan' } })
+    fireEvent.click(screen.getByText(ur.start))
+    await screen.findByText(ur['err.name_not_english'])
+    expect(document.querySelectorAll('.cq-err')).toHaveLength(1)
+    expect(startAttempt).not.toHaveBeenCalled()
+  })
+
+  it('shows the same message for a server name_not_english', async () => {
+    mount(info(), {
+      startAttempt: vi.fn(async () => {
+        throw new ApiError('validation_failed', [
+          { field: 'fatherName', code: 'father_name_not_english' },
+        ])
+      }),
+    })
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    const msg = await screen.findByText(en['err.father_name_not_english'])
+    expect(msg.closest('label')!.querySelector('input')!.getAttribute('name')).toBe('fatherName')
   })
 
   it('question screen: options as radios, progress, no Back button, Next enabled without a selection', async () => {

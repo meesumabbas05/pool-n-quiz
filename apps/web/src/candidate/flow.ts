@@ -1,3 +1,4 @@
+import { isEnglishName } from '@quiz/shared'
 import { toApiError } from '../admin/api-error.js'
 import { createServerClock, type ServerClock } from './clock.js'
 import { MAX_RATE_LIMIT_RETRIES, isRetryableSave, rateLimitDelay, retryDelay } from './retry.js'
@@ -543,6 +544,16 @@ export function createFlow(deps: FlowDeps): Flow {
     },
     async submitIdentity() {
       if (state.starting && state.screen !== 'busy') return
+      // D10 / E8: names are English letters only; empty ones are left to the server (name_required)
+      const fieldErrors: Record<string, string> = {}
+      const nm = state.identity.name.trim()
+      const fn = state.identity.fatherName.trim()
+      if (nm !== '' && !isEnglishName(nm)) fieldErrors.name = 'name_not_english'
+      if (fn !== '' && !isEnglishName(fn)) fieldErrors.fatherName = 'father_name_not_english'
+      if (Object.keys(fieldErrors).length > 0) {
+        set({ fieldErrors })
+        return
+      }
       clearTimeout(busyTimer)
       busyRetries = 0
       await startNow()

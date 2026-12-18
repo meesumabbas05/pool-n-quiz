@@ -20,6 +20,8 @@ export const ro: Dict = {
   'err.father_name_required': 'Barae meherbani walid ka naam likhein.',
   'err.name_too_long': 'Yeh naam bohat lamba hai.',
   'err.father_name_too_long': 'Yeh naam bohat lamba hai.',
+  'err.name_not_english': 'Barae meherbani apna naam English huroof mein likhein.',
+  'err.father_name_not_english': 'Barae meherbani walid ka naam English huroof mein likhein.',
   'err.phone_invalid': 'Yeh phone number durust nahi hai.',
   'err.backup_phone_invalid': 'Yeh phone number durust nahi hai.',
   'err.email_invalid': 'Yeh email address durust nahi hai.',

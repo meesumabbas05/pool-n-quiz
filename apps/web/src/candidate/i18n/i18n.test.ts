@@ -22,6 +22,14 @@ describe('candidate dictionaries (E6)', () => {
     }
   })
 
+  it('tell the candidate to type names in English letters', () => {
+    for (const d of [en, ro, ur]) {
+      expect(d['err.name_not_english']).toBeTruthy()
+      expect(d['err.father_name_not_english']).toBeTruthy()
+    }
+    expect(en['err.name_not_english']).toMatch(/English/)
+  })
+
   it('t() fills placeholders', () => {
     expect(t('en', 'progress', { n: 2, total: 5 })).toBe('2 / 5')
   })

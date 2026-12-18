@@ -20,6 +20,8 @@ export const ur: Dict = {
   'err.father_name_required': 'براہِ کرم والد کا نام لکھیں۔',
   'err.name_too_long': 'یہ نام بہت لمبا ہے۔',
   'err.father_name_too_long': 'یہ نام بہت لمبا ہے۔',
+  'err.name_not_english': 'براہِ کرم اپنا نام انگریزی حروف میں لکھیں۔',
+  'err.father_name_not_english': 'براہِ کرم والد کا نام انگریزی حروف میں لکھیں۔',
   'err.phone_invalid': 'یہ فون نمبر درست نہیں ہے۔',
   'err.backup_phone_invalid': 'یہ فون نمبر درست نہیں ہے۔',
   'err.email_invalid': 'یہ ای میل ایڈریس درست نہیں ہے۔',

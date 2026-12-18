@@ -18,6 +18,8 @@ export const en = {
   'err.father_name_required': "Please enter your father's name.",
   'err.name_too_long': 'This name is too long.',
   'err.father_name_too_long': 'This name is too long.',
+  'err.name_not_english': 'Please type your name in English letters.',
+  'err.father_name_not_english': "Please type your father's name in English letters.",
   'err.phone_invalid': 'This phone number is not valid.',
   'err.backup_phone_invalid': 'This phone number is not valid.',
   'err.email_invalid': 'This email address is not valid.',

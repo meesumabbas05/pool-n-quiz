@@ -75,15 +75,25 @@ const FIELDS: {
   required: boolean
   type: string
   ltr: boolean
+  english?: boolean
   auto: string
 }[] = [
-  { key: 'name', label: 'field.name', required: true, type: 'text', ltr: false, auto: 'name' },
+  {
+    key: 'name',
+    label: 'field.name',
+    required: true,
+    type: 'text',
+    ltr: false,
+    english: true,
+    auto: 'name',
+  },
   {
     key: 'fatherName',
     label: 'field.fatherName',
     required: true,
     type: 'text',
     ltr: false,
+    english: true,
     auto: 'off',
   },
   { key: 'phone', label: 'field.phone', required: true, type: 'tel', ltr: true, auto: 'tel' },
@@ -130,7 +140,8 @@ export function IdentityScreen({ flow, s, lang }: P) {
               inputMode={f.type === 'tel' ? 'tel' : undefined}
               autoComplete={f.auto}
               class={f.ltr ? 'ltr' : undefined}
-              dir={f.ltr ? 'ltr' : undefined}
+              dir={f.ltr || f.english ? 'ltr' : undefined}
+              lang={f.english ? 'en' : undefined}
               value={s.identity[f.key]}
               required={f.required}
               aria-invalid={code ? 'true' : undefined}

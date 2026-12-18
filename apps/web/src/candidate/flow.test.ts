@@ -197,6 +197,29 @@ describe('identity and starting (E2 3, 7)', () => {
     expect(flow.state().fieldErrors.phone).toBe('phone_invalid')
   })
 
+  it('non-English names are refused before startAttempt, per field, and empty ones go to the server', async () => {
+    const { flow, api } = setup()
+    await flow.init()
+    flow.setIdentity({ name: 'علی', fatherName: 'Ahmed2', phone: '0300 1234567' })
+    await flow.submitIdentity()
+    expect(api.startAttempt).not.toHaveBeenCalled()
+    expect(flow.state()).toMatchObject({
+      screen: 'identity',
+      starting: false,
+      fieldErrors: { name: 'name_not_english', fatherName: 'father_name_not_english' },
+    })
+    flow.setIdentity({ name: 'Ali' })
+    expect(flow.state().fieldErrors.name).toBeUndefined()
+    flow.setIdentity({ fatherName: 'Ahmed' })
+    await flow.submitIdentity()
+    expect(api.startAttempt).toHaveBeenCalledTimes(1)
+    // empty names are left to the server (name_required)
+    const e = setup()
+    await e.flow.init()
+    await e.flow.submitIdentity()
+    expect(e.api.startAttempt).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     'quiz_closed',
     'already_attempted',
