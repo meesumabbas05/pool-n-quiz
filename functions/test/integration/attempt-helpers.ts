@@ -89,6 +89,7 @@ export function identity(overrides: Record<string, unknown> = {}) {
     name: `Ali ${letters(n)}`,
     fatherName: `Khan ${letters(n)}`,
     phone: `0${n.toString().padStart(10, '3')}`,
+    dob: '2012-05-06',
     ...overrides,
   }
 }
@@ -97,6 +98,7 @@ export type Started = {
   status: 'started' | 'resumed'
   attemptId: string
   attemptToken: string
+  submissionId: string | null
   deadlineAt: number
   serverNow: number
   questionCount: number

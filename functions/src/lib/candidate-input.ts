@@ -1,6 +1,6 @@
 // Untrusted-input parsing for the candidate callables (Stage D, D0b). Candidate callables
 // are public: every field's JS type and size is checked here and nothing throws on odd JSON.
-import { isEnglishName, normalizeName, normalizePhone, type Lang } from '@quiz/shared'
+import { isEnglishName, normalizeName, normalizePhone, validateDob, type Lang } from '@quiz/shared'
 import { isValidQuestionId } from '@quiz/shared'
 import type { FieldError } from './errors.js'
 
@@ -140,4 +140,13 @@ export function parseIdentity(
       email,
     },
   }
+}
+
+/** Stage I (I3): the typed date of birth, checked against today's date in Asia/Karachi. */
+export function parseDob(
+  data: Record<string, unknown>,
+  today: string,
+): { ok: true; dob: string } | { ok: false; error: FieldError } {
+  const r = validateDob(data.dob, today)
+  return r.ok ? r : { ok: false, error: { field: 'dob', code: r.code } }
 }

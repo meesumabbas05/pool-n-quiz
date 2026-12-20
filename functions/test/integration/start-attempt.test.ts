@@ -70,6 +70,7 @@ describe('startAttempt: steps 1, 3, 4 and 5 (lookup, open, language, identity)',
       phone: '12',
       backupPhone: 'zz',
       email: 'nope',
+      dob: '2012-05-06',
     })
     expect(errorOf(r)).toEqual({
       status: 'INVALID_ARGUMENT',
@@ -178,6 +179,7 @@ describe('startAttempt: a new attempt (step 7)', () => {
       'questionIndex',
       'serverNow',
       'status',
+      'submissionId',
     ])
     expect(Object.keys(s.question).sort()).toEqual(['id', 'image', 'options', 'text'])
     expect(s.question.text).toBe(`ur:${s.question.id}`)
@@ -744,7 +746,7 @@ describe('startAttempt: names per phone (FR-16, FR-17, Decision 5)', () => {
     const r = await callStart(q.slug, third)
     expect(r.result).toMatchObject({ status: 'pending' })
     const res = r.result as any
-    expect(Object.keys(res).sort()).toEqual(['attemptId', 'attemptToken', 'status'])
+    expect(Object.keys(res).sort()).toEqual(['attemptId', 'attemptToken', 'status', 'submissionId'])
     const a = (await attemptDoc(q.quizId, res.attemptId))!
     expect(a).toMatchObject({
       status: 'pending',
@@ -810,6 +812,7 @@ describe('startAttempt: names per phone (FR-16, FR-17, Decision 5)', () => {
       status: 'pending',
       attemptId: p.attemptId,
       attemptToken: p.attemptToken,
+      submissionId: p.submissionId,
     })
     expect((await db().collection(`quizzes/${q.quizId}/attempts`).get()).size).toBe(2)
   })

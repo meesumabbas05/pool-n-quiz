@@ -101,6 +101,7 @@ const identities = Array.from({ length: N }, (_, i) => ({
   name: nameOf(i),
   fatherName: fatherOf(i),
   phone: SHARED_PHONE.includes(i) ? '03001110000' : `0300${(2000000 + i).toString()}`,
+  dob: '2012-05-06',
 }))
 
 async function runCandidate(i: number) {
@@ -270,6 +271,8 @@ describe('full quiz through the callables', () => {
       isRedo: d.isRedo === true,
       attemptDisqualifiedReason: null,
       gradedAt: d.gradedAt,
+      dob: d.dob ?? null,
+      submissionId: d.submissionId ?? null,
     }))
     const candidates = Object.fromEntries(
       cand.docs.map(({ id, data: c }) => [

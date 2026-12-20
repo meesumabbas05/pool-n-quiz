@@ -3,6 +3,7 @@ import {
   INPUT_LIMITS,
   isInt,
   parseCredentials,
+  parseDob,
   parseIdentity,
   parseSlug,
   parseTabTime,
@@ -179,5 +180,23 @@ describe('isInt and parseTabTime', () => {
     for (const v of [-1, 1e13 + 1, NaN, Infinity, '5', null, undefined, {}]) {
       expect(parseTabTime(v)).toBeNull()
     }
+  })
+})
+
+describe('parseDob', () => {
+  const today = '2026-12-20'
+  it('accepts a good date, trimmed', () => {
+    expect(parseDob({ dob: ' 2012-03-04 ' }, today)).toEqual({ ok: true, dob: '2012-03-04' })
+  })
+  it('reports field dob with the validateDob code', () => {
+    const code = (data: Record<string, unknown>) => {
+      const r = parseDob(data, today)
+      return r.ok ? null : r.error
+    }
+    expect(code({})).toEqual({ field: 'dob', code: 'dob_required' })
+    expect(code({ dob: '' })).toEqual({ field: 'dob', code: 'dob_required' })
+    expect(code({ dob: 5 })).toEqual({ field: 'dob', code: 'type_invalid' })
+    expect(code({ dob: '2012-02-30' })).toEqual({ field: 'dob', code: 'dob_invalid' })
+    expect(code({ dob: '2027-01-01' })).toEqual({ field: 'dob', code: 'dob_in_future' })
   })
 })

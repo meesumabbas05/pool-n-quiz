@@ -3,7 +3,7 @@
 k6 drives complete candidates through the callable functions: **one VU = one candidate**
 (`per-vu-iterations`, 1 iteration per VU), from `getQuizPublic` and `startAttempt` through one
 `saveAnswer` per question to `submitAttempt`. Answers are random. Identities (phone, name,
-father's name) are unique per VU and per run.
+father's name) are unique per VU and per run; each also carries a valid `dob` (required since Stage I).
 
 Files:
 

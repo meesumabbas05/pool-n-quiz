@@ -106,7 +106,11 @@ describe('getCurrentQuestion (D4)', () => {
     const { q, s } = await begin()
     for (const status of ['submitted', 'timed_out', 'pending', 'approved']) {
       await patch(q, s, { status })
-      expect((await call('getCurrentQuestion', creds(s))).result).toEqual({ status })
+      const finished = status === 'submitted' || status === 'timed_out'
+      // I4: a finished attempt also reports its submission ID.
+      expect((await call('getCurrentQuestion', creds(s))).result).toEqual(
+        finished ? { status, submissionId: s.submissionId } : { status },
+      )
     }
   })
 
@@ -132,7 +136,10 @@ describe('getCurrentQuestion (D4)', () => {
   it('past deadline + 10 s it times the attempt out', async () => {
     const { q, s } = await begin()
     await patch(q, s, { deadlineAt: Timestamp.fromMillis(Date.now() - 11_000) })
-    expect((await call('getCurrentQuestion', creds(s))).result).toEqual({ status: 'timed_out' })
+    expect((await call('getCurrentQuestion', creds(s))).result).toEqual({
+      status: 'timed_out',
+      submissionId: s.submissionId,
+    })
     expect((await attemptDoc(q.quizId, s.attemptId))!.status).toBe('timed_out')
   })
 
@@ -344,14 +351,14 @@ describe('submitAttempt (D4)', () => {
     const { q, s } = await begin()
     await patch(q, s, { startedAt: Timestamp.fromMillis(Date.now() - 90_500) })
     const r = await call('submitAttempt', creds(s))
-    expect(r.result).toEqual({ status: 'submitted' })
+    expect(r.result).toEqual({ status: 'submitted', submissionId: s.submissionId })
     const a = (await attemptDoc(q.quizId, s.attemptId))!
     expect(a.status).toBe('submitted')
     expect(a.timeTakenSec).toBeGreaterThanOrEqual(91)
     expect(a.timeTakenSec).toBeLessThanOrEqual(93)
     expect(a.submittedAt.toMillis()).toBeGreaterThan(Date.now() - 5000)
     const again = await call('submitAttempt', creds(s))
-    expect(again.result).toEqual({ status: 'submitted' })
+    expect(again.result).toEqual({ status: 'submitted', submissionId: s.submissionId })
     expect((await attemptDoc(q.quizId, s.attemptId))!.submittedAt.isEqual(a.submittedAt)).toBe(true)
   })
 
@@ -366,7 +373,10 @@ describe('submitAttempt (D4)', () => {
     const { q, s } = await begin()
     const deadline = Timestamp.fromMillis(Date.now() - 20_000)
     await patch(q, s, { deadlineAt: deadline })
-    expect((await call('submitAttempt', creds(s))).result).toEqual({ status: 'timed_out' })
+    expect((await call('submitAttempt', creds(s))).result).toEqual({
+      status: 'timed_out',
+      submissionId: s.submissionId,
+    })
     const a = (await attemptDoc(q.quizId, s.attemptId))!
     expect(a.status).toBe('timed_out')
     expect(a.submittedAt.toMillis()).toBe(deadline.toMillis())
@@ -376,14 +386,20 @@ describe('submitAttempt (D4)', () => {
   it('submitting within the grace is a normal submit', async () => {
     const { q, s } = await begin()
     await patch(q, s, { deadlineAt: Timestamp.fromMillis(Date.now() - 3_000) })
-    expect((await call('submitAttempt', creds(s))).result).toEqual({ status: 'submitted' })
+    expect((await call('submitAttempt', creds(s))).result).toEqual({
+      status: 'submitted',
+      submissionId: s.submissionId,
+    })
     expect((await attemptDoc(q.quizId, s.attemptId))!.timeTakenSec).toBeLessThanOrEqual(1200)
   })
 
   it('an already timed-out attempt reports timed_out unchanged', async () => {
     const { q, s } = await begin()
     await patch(q, s, { status: 'timed_out', timeTakenSec: 1200 })
-    expect((await call('submitAttempt', creds(s))).result).toEqual({ status: 'timed_out' })
+    expect((await call('submitAttempt', creds(s))).result).toEqual({
+      status: 'timed_out',
+      submissionId: s.submissionId,
+    })
     expect((await attemptDoc(q.quizId, s.attemptId))!.status).toBe('timed_out')
   })
 

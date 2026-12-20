@@ -17,7 +17,13 @@ import {
   tokenMatches,
 } from './lib/attempt-rules.js'
 import { bankCache } from './lib/bank.js'
-import { parseCredentials, parseIdentity, parseSlug, type Identity } from './lib/candidate-input.js'
+import {
+  parseCredentials,
+  parseDob,
+  parseIdentity,
+  parseSlug,
+  type Identity,
+} from './lib/candidate-input.js'
 import { candidateRuntimeOptions } from './lib/candidate-options.js'
 import { dataObject, fail, validationFailed } from './lib/errors.js'
 import { expireAttempt, expirePatch, isExpired, tsMs } from './lib/expiry.js'
@@ -31,6 +37,7 @@ import {
 } from './lib/question-view.js'
 import { quizBySlug, quizNotFound } from './lib/quiz-lookup.js'
 import { limitStart } from './lib/rate-limit.js'
+import { newSubmissionId, submissionIdOf, todayInKarachi } from './lib/submission-id.js'
 
 const ALL_LANGS: readonly Lang[] = ['ur', 'en', 'ro']
 const rng = () => randomInt(0, 2 ** 32) / 2 ** 32
@@ -54,7 +61,7 @@ export async function currentView(
 type TokenOutcome =
   | { kind: 'ignore' }
   | { kind: 'resume'; data: DocumentData }
-  | { kind: 'pending' }
+  | { kind: 'pending'; data: DocumentData }
   | { kind: 'approved'; attemptId: string; data: DocumentData }
 
 /** Step 2: what the presented attempt token says. An invalid token is simply ignored. */
@@ -76,7 +83,7 @@ async function checkToken(
       await expireAttempt(ref, now, durationSec)
       return { kind: 'ignore' }
     case 'pending':
-      return { kind: 'pending' }
+      return { kind: 'pending', data: a }
     case 'approved':
       return { kind: 'approved', attemptId: cred.attemptId, data: a }
     default:
@@ -86,11 +93,12 @@ async function checkToken(
 
 type TxResult =
   | { kind: 'error'; error: HttpsError }
-  | { kind: 'pending'; attemptId: string; token: string }
+  | { kind: 'pending'; attemptId: string; token: string; submissionId: string | null }
   | {
       kind: 'started'
       attemptId: string
       token: string
+      submissionId: string | null
       deadlineMs: number
       count: number
       first: BankQuestion
@@ -122,6 +130,7 @@ export const startAttempt = onCall(candidateRuntimeOptions(), async (request): P
         status: 'resumed',
         attemptId: cred.attemptId,
         attemptToken: cred.token,
+        submissionId: submissionIdOf(a),
         deadlineAt: tsMs(a.deadlineAt) ?? 0,
         serverNow: Date.now(),
         questionCount: Array.isArray(a.questionIds) ? a.questionIds.length : 0,
@@ -130,7 +139,12 @@ export const startAttempt = onCall(candidateRuntimeOptions(), async (request): P
       }
     }
     if (outcome.kind === 'pending') {
-      return { status: 'pending', attemptId: cred.attemptId, attemptToken: cred.token }
+      return {
+        status: 'pending',
+        attemptId: cred.attemptId,
+        attemptToken: cred.token,
+        submissionId: submissionIdOf(outcome.data),
+      }
     }
     if (outcome.kind === 'approved') approved = outcome
   }
@@ -159,11 +173,19 @@ export const startAttempt = onCall(candidateRuntimeOptions(), async (request): P
 
   // 5. identity (an approved attempt already has its own)
   let identity: Identity | null = null
+  let dob: string | null = null
   if (!approved) {
     const rules = (quizData.rules ?? {}) as Record<string, unknown>
     const parsed = parseIdentity(data, rules.defaultCountryCode)
-    if (!parsed.ok) throw validationFailed(parsed.errors)
+    const parsedDob = parseDob(data, todayInKarachi(Date.now()))
+    if (!parsed.ok || !parsedDob.ok) {
+      throw validationFailed([
+        ...(parsed.ok ? [] : parsed.errors),
+        ...(parsedDob.ok ? [] : [parsedDob.error]),
+      ])
+    }
     identity = parsed.value
+    dob = parsedDob.dob
   }
 
   // 6 + 7. one transaction
@@ -176,16 +198,23 @@ export const startAttempt = onCall(candidateRuntimeOptions(), async (request): P
     lang,
     windowId: open.windowId,
     identity,
+    dob,
     approved,
   })
   if (result.kind === 'error') throw result.error
   if (result.kind === 'pending') {
-    return { status: 'pending', attemptId: result.attemptId, attemptToken: result.token }
+    return {
+      status: 'pending',
+      attemptId: result.attemptId,
+      attemptToken: result.token,
+      submissionId: result.submissionId,
+    }
   }
   return {
     status: 'started',
     attemptId: result.attemptId,
     attemptToken: result.token,
+    submissionId: result.submissionId,
     deadlineAt: result.deadlineMs,
     serverNow: Date.now(),
     questionCount: result.count,
@@ -201,6 +230,8 @@ export type StartParams = {
   lang: Lang
   windowId: string | null
   identity: Identity | null
+  /** The typed date of birth (YYYY-MM-DD); null when starting from an approved attempt. */
+  dob?: string | null
   approved: { attemptId: string; data: DocumentData } | null
   /** The quiz's bank from the per-instance cache, loaded before the transaction opens (D7). */
   bank: Map<string, BankQuestion>
@@ -395,6 +426,7 @@ async function runStartOnce(
           fatherName: i.fatherName,
           ...(i.backupPhone ? { backupPhone: i.backupPhone } : {}),
           ...(i.email ? { email: i.email } : {}),
+          ...(p.dob ? { dob: p.dob } : {}),
           ...(candSnap.exists
             ? {}
             : { extraAttemptsGranted: 0, createdAt: FieldValue.serverTimestamp() }),
@@ -408,13 +440,16 @@ async function runStartOnce(
       const limit = typeof rules.autoNamesPerPhone === 'number' ? rules.autoNamesPerPhone : 3
       if (rules.newNameOnSamePhone === 'approval' || known.length >= limit) {
         const attemptId = makeAttemptId(p.quizId, attemptsCol.doc().id)
+        const submissionId = newSubmissionId()
         tx.create(attemptsCol.doc(attemptId), {
           ...blankAttempt(key, phoneNorm, p.lang, tokenHash, p.durationSec),
           status: 'pending',
+          submissionId,
+          ...(p.dob ? { dob: p.dob } : {}),
         })
         writeCandidate()
         tx.set(phoneRef, { phoneNorm, candidateKeys: keys, seenCounts: seen })
-        return { kind: 'pending', attemptId, token }
+        return { kind: 'pending', attemptId, token, submissionId }
       }
     }
 
@@ -464,14 +499,20 @@ async function runStartOnce(
       durationSec: p.durationSec,
     }
     let attemptId: string
+    let submissionId: string | null
     if (toStart) {
+      // The pending attempt keeps its submission ID and DoB; an attempt from before Stage I has none.
       attemptId = toStart.id
+      submissionId = submissionIdOf(toStart.data)
       tx.update(toStart.ref, fields)
     } else {
       attemptId = makeAttemptId(p.quizId, attemptsCol.doc().id)
+      submissionId = newSubmissionId()
       tx.create(attemptsCol.doc(attemptId), {
         ...blankAttempt(key, phoneNorm, p.lang, tokenHash, p.durationSec),
         ...fields,
+        submissionId,
+        ...(p.dob ? { dob: p.dob } : {}),
       })
     }
     writeCandidate()
@@ -481,6 +522,7 @@ async function runStartOnce(
       kind: 'started',
       attemptId,
       token,
+      submissionId,
       deadlineMs,
       count: assigned.questionIds.length,
       first: all.get(firstId)!,

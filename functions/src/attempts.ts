@@ -14,6 +14,7 @@ import { dataObject, fail, validationFailed, type FieldError } from './lib/error
 import { expireAttempt, expirePatch, isExpired, tsMs } from './lib/expiry.js'
 import { db } from './lib/firebase.js'
 import { answerLimit, attemptRatePatch } from './lib/rate-limit.js'
+import { submissionIdOf } from './lib/submission-id.js'
 import { currentView } from './start-attempt.js'
 
 const badToken = () => fail('permission-denied', 'bad_token', 'Invalid attempt token')
@@ -49,10 +50,13 @@ export const getCurrentQuestion = onCall(candidateRuntimeOptions(), async (reque
   if (!a || !tokenMatches(a.attemptTokenHash, auth.token)) throw badToken()
   const now = Date.now()
   if (a.status === 'void') return { status: 'void', rejectedPending: a.rejectedPending === true }
+  if (a.status === 'submitted' || a.status === 'timed_out') {
+    return { status: a.status as string, submissionId: submissionIdOf(a) }
+  }
   if (a.status !== 'in_progress') return { status: a.status as string }
   if (isExpired(a, now)) {
     await expireAttempt(ref, now, await durationOf(a, auth.quizId))
-    return { status: 'timed_out' }
+    return { status: 'timed_out', submissionId: submissionIdOf(a) }
   }
   return {
     status: 'in_progress',
@@ -165,15 +169,18 @@ export const submitAttempt = onCall(candidateRuntimeOptions(), async (request) =
     const now = Date.now()
     const a = (await tx.get(ref)).data()
     if (!a || !tokenMatches(a.attemptTokenHash, auth.token)) throw badToken()
-    if (a.status === 'submitted' || a.status === 'timed_out') return { status: a.status as string }
+    const submissionId = submissionIdOf(a)
+    if (a.status === 'submitted' || a.status === 'timed_out') {
+      return { status: a.status as string, submissionId }
+    }
     if (a.status !== 'in_progress') throw attemptFinished()
     const duration = await durationOf(a, auth.quizId)
     if (isExpired(a, now)) {
       tx.update(ref, expirePatch(a, duration))
-      return { status: 'timed_out' }
+      return { status: 'timed_out', submissionId }
     }
     tx.update(ref, submitPatch(a, now, duration))
-    return { status: 'submitted' }
+    return { status: 'submitted', submissionId }
   })
 })
 
