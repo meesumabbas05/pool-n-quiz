@@ -5,6 +5,7 @@ import {
   buildResultRows,
   filterResults,
   groupByPhone,
+  normalizeSubmissionId,
   resultsCsv,
   type AgeLimit,
   type Lang,
@@ -49,13 +50,15 @@ import { resultsErrorMessage } from './results-messages.js'
 import { loadAttemptStatus, loadBank, loadResultsData, type ResultsData } from './results-store.js'
 import {
   ageBadge,
+  effectiveFilters,
   emptyFilterState,
+  findBySubmissionId,
   hasActiveAgeLimit,
   pageRows,
   parsePenalty,
   parseShortlist,
+  searchingById,
   shortlistRows,
-  toFilters,
   windowChoices,
   type FilterState,
 } from './results-view.js'
@@ -231,8 +234,14 @@ export function ResultsPage({ quizId }: { quizId: string }) {
   // The Age filter only exists while the quiz has an active limit; a leftover choice is ignored.
   const shownFilters = ageActive ? filters : { ...filters, age: '' as const }
   const view = useMemo(
-    () => filterResults(rows, toFilters(shownFilters)),
+    () => filterResults(rows, effectiveFilters(shownFilters)),
     [rows, filters, ageActive],
+  )
+  // An ID in the search box lists every attempt with that ID (any state), whatever the other filters say.
+  const searching = searchingById(filters)
+  const idMatches = useMemo(
+    () => (data ? findBySubmissionId(data.records, data.candidates, filters.submissionId) : null),
+    [data, filters.submissionId],
   )
   const shortlistParsed = parseShortlist(topN, cutoff)
   const paged = pageRows(view, page, PAGE_SIZE)
@@ -334,7 +343,10 @@ export function ResultsPage({ quizId }: { quizId: string }) {
       )
       return
     }
-    const fresh = filterResults(computeRows(loaded, settings, ageLimit), toFilters(shownFilters))
+    const fresh = filterResults(
+      computeRows(loaded, settings, ageLimit),
+      effectiveFilters(shownFilters),
+    )
     // Export what is on screen: in the same phone view that is only the grouped rows.
     const shown = samePhone ? groupByPhone(fresh).flatMap((g) => g.rows) : fresh
     const out = scope === 'shortlist' && opts ? shortlistRows(fresh, opts) : shown
@@ -505,7 +517,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
       </section>
 
       <section aria-label="Filters" class="filters">
-        <h2>Results ({view.length})</h2>
+        <h2>Results ({searching && idMatches ? idMatches.length : view.length})</h2>
         <label>
           Window{' '}
           <select
@@ -723,6 +735,45 @@ export function ResultsPage({ quizId }: { quizId: string }) {
 
       {data === null ? (
         <p>{busy ? 'Loading…' : ''}</p>
+      ) : searching && idMatches ? (
+        <section aria-label="Submission ID search">
+          <h2>Attempts with submission ID {normalizeSubmissionId(filters.submissionId)}</h2>
+          {idMatches.length === 0 ? (
+            <p role="status">No attempt has this submission ID.</p>
+          ) : (
+            <div class="tbl-wrap">
+              <table class="small">
+                <thead>
+                  <tr>
+                    <th class="ph">Submission ID</th>
+                    <th>Name</th>
+                    <th class="ph">Phone</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {idMatches.map((m) => (
+                    <tr key={m.attemptId} data-attempt={m.attemptId}>
+                      <td class="ph">{m.submissionId}</td>
+                      <td dir="auto">{nameOfCandidate(m.candidateKey)}</td>
+                      <td class="ph">{recordsById.get(m.attemptId)?.phoneNorm ?? ''}</td>
+                      <td>
+                        {m.status}
+                        {m.disqualified && ' · Disqualified'}
+                      </td>
+                      <td class="acts">
+                        <button type="button" onClick={() => setOpenAttempt(m.attemptId)}>
+                          Details
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       ) : samePhone ? (
         <section aria-label="Same phone">
           <h2>Same phone ({groups.length} phones)</h2>

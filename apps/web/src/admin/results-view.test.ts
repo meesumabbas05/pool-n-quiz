@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { ResultRow } from '@quiz/shared'
+import { filterResults } from '@quiz/shared'
+import { toAttemptRecord, toCandidateRecord } from './results-data.js'
 import {
   ageBadge,
+  effectiveFilters,
   emptyFilterState,
+  findBySubmissionId,
   hasActiveAgeLimit,
   pageRows,
   parsePenalty,
   parseShortlist,
+  searchingById,
   shortlistRows,
   toFilters,
   windowChoices,
@@ -172,5 +177,110 @@ describe('age limit helpers (Stage I)', () => {
     expect(emptyFilterState()).toMatchObject({ age: '', submissionId: '' })
     expect(toFilters({ ...emptyFilterState(), submissionId: '   ' }).submissionId).toBeUndefined()
     expect(toFilters({ ...emptyFilterState(), age: 'no_dob' }).ageCheck).toBe('no_dob')
+  })
+})
+
+describe('searching by submission ID (MEDIUM 1)', () => {
+  const ts = (ms: number) => ({ toMillis: () => ms })
+  const rec = (id: string, over: Record<string, unknown> = {}) =>
+    toAttemptRecord(id, {
+      candidateKey: 'k1',
+      phoneNorm: '+921',
+      status: 'submitted',
+      language: 'en',
+      createdAt: ts(10),
+      submissionId: 'ABCD-2345',
+      ...over,
+    })
+  const candidates = {
+    k1: toCandidateRecord('k1', { name: 'Ali', fatherName: 'F', phoneNorm: '+921' }),
+    k2: toCandidateRecord('k2', {
+      name: 'Bob',
+      fatherName: 'G',
+      phoneNorm: '+922',
+      disqualified: { reason: 'cheating' },
+    }),
+  }
+
+  it('searchingById is true only for text that normalises to an ID', () => {
+    const f = (submissionId: string) => ({ ...emptyFilterState(), submissionId })
+    expect(searchingById(f(' abcd 2345 '))).toBe(true)
+    expect(searchingById(f('ABCD'))).toBe(false)
+    expect(searchingById(f(''))).toBe(false)
+    expect(searchingById(f('ABCD-2340'))).toBe(false) // 0 is not in the alphabet
+  })
+
+  it('effectiveFilters: a typed ID ignores every other control, including disqualified', () => {
+    const busy = {
+      ...emptyFilterState(),
+      window: 'w1',
+      language: 'ur' as const,
+      flagged: 'yes' as const,
+      redo: 'no' as const,
+      minTabSwitches: '3',
+      age: 'ok' as const,
+      submissionId: 'abcd2345',
+    }
+    expect(effectiveFilters(busy)).toEqual({ disqualified: 'include', submissionId: 'abcd2345' })
+    // without an ID (or with text that is not one) the normal filters apply
+    expect(effectiveFilters({ ...busy, submissionId: '' })).toEqual(
+      toFilters({ ...busy, submissionId: '' }),
+    )
+    expect(effectiveFilters({ ...busy, submissionId: 'AB' })).toEqual(
+      toFilters({ ...busy, submissionId: 'AB' }),
+    )
+  })
+
+  it('effectiveFilters finds a disqualified ranked row that the default view hides', () => {
+    const dq = row({
+      attemptId: 'x',
+      submissionId: 'ABCD-2345',
+      rank: null,
+      disqualifiedReason: 'cheating',
+    })
+    const s = { ...emptyFilterState(), language: 'ur' as const, submissionId: 'abcd-2345' }
+    expect(filterResults([dq], toFilters(s))).toEqual([])
+    expect(filterResults([dq], effectiveFilters(s))).toEqual([dq])
+  })
+
+  it('finds attempts in every state, with status words', () => {
+    const records = [
+      rec('a1', { status: 'submitted' }),
+      rec('a2', { status: 'timed_out', createdAt: ts(20) }),
+      rec('a3', { status: 'void', createdAt: ts(30) }),
+      rec('a4', { status: 'void', rejectedPending: true, createdAt: ts(40) }),
+      rec('a5', { status: 'pending', createdAt: ts(50) }),
+      rec('a6', { status: 'approved', createdAt: ts(60) }),
+      rec('a7', { status: 'in_progress', createdAt: ts(70) }),
+      rec('other', { submissionId: 'WXYZ-6789' }),
+      rec('old', { submissionId: undefined }),
+    ]
+    const found = findBySubmissionId(records, candidates, ' abcd 2345 ')!
+    expect(found.map((m) => [m.attemptId, m.status])).toEqual([
+      ['a1', 'Submitted'],
+      ['a2', 'Timed out'],
+      ['a3', 'Void'],
+      ['a4', 'Void (pending name rejected)'],
+      ['a5', 'Pending approval'],
+      ['a6', 'Approved'],
+      ['a7', 'In progress'],
+    ])
+    expect(found.every((m) => m.submissionId === 'ABCD-2345')).toBe(true)
+  })
+
+  it('marks disqualified attempts (attempt-level or candidate-level)', () => {
+    const records = [
+      rec('a1'),
+      rec('a2', { disqualified: { reason: 'x' }, createdAt: ts(11) }),
+      rec('a3', { candidateKey: 'k2', createdAt: ts(12) }),
+    ]
+    const found = findBySubmissionId(records, candidates, 'ABCD-2345')!
+    expect(found.map((m) => m.disqualified)).toEqual([false, true, true])
+  })
+
+  it('returns an empty list when nothing matches, and null when the text is no ID', () => {
+    expect(findBySubmissionId([rec('a1')], candidates, 'WXYZ-6789')).toEqual([])
+    expect(findBySubmissionId([rec('a1')], candidates, 'ABCD')).toBeNull()
+    expect(findBySubmissionId([rec('a1')], candidates, '')).toBeNull()
   })
 })

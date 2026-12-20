@@ -112,6 +112,7 @@ Dates are plain calendar dates, written as `'YYYY-MM-DD'` strings. They are neve
   - New columns: Submission ID, DoB and Age. An age-check badge shows "Too young", "Too old" or "No DoB", and nothing for `ok` or `null`. Phone-width layout rules from the theme still apply; the new columns may sit in the More menu or the attempt drawer on narrow screens.
   - A filter "Age" offers All / Out of range / In range / No DoB. It is shown only when the quiz has an active limit.
   - A search box "Find by submission ID" uses `ResultFilters.submissionId`.
+    - While the box holds an ID that `normalizeSubmissionId` accepts, the page ignores every other filter and lists **every loaded attempt** with that ID, in any state (submitted, timed out, void, pending, approved, in progress; disqualified is shown too), each opening in the attempt drawer. No match: "No attempt has this submission ID." Text that is not an ID leaves the normal view. The shared `filterResults` semantics are unchanged.
   - The attempt drawer shows the submission ID and the DoB.
 - **CSV export** includes the new columns (I5).
 

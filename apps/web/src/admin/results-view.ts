@@ -1,5 +1,6 @@
 // Filter controls, shortlist and window choices of the results page (Stage F, F4).
 import {
+  normalizeSubmissionId,
   shortlist,
   type AgeCheck,
   type AgeLimit,
@@ -7,6 +8,7 @@ import {
   type ResultFilters,
   type ResultRow,
 } from '@quiz/shared'
+import type { AttemptRecord, CandidateRecord } from './results-data.js'
 
 export type FilterState = {
   /** '' = any, '__none__' = attempts started without a window, else a window id. */
@@ -142,4 +144,68 @@ export function parsePenalty(text: string): { ok: true; penalty: number } | { ok
   if (!/^\d+(\.\d+)?$/.test(t)) return { ok: false }
   const n = Number(t)
   return n <= 1000 ? { ok: true, penalty: n } : { ok: false }
+}
+
+/** True while the search box holds a submission ID (in any spelling `normalizeSubmissionId` accepts). */
+export function searchingById(s: Pick<FilterState, 'submissionId'>): boolean {
+  return normalizeSubmissionId(s.submissionId) !== null
+}
+
+/**
+ * The filters the page applies. An ID in the search box wins over every other control (window,
+ * language, "disqualified", ...): the admin wants that one attempt, whatever its state. `toFilters`
+ * itself keeps the shared semantics (the ID is just one more filter).
+ */
+export function effectiveFilters(s: FilterState): ResultFilters {
+  return searchingById(s) ? { disqualified: 'include', submissionId: s.submissionId } : toFilters(s)
+}
+
+/** One attempt found by its submission ID, in any state. */
+export type IdMatch = {
+  attemptId: string
+  candidateKey: string
+  submissionId: string
+  /** submitted, timed out, void, pending, approved or in progress, in words. */
+  status: string
+  /** The attempt or its candidate is disqualified. */
+  disqualified: boolean
+  createdAt: number
+}
+
+const STATUS_WORDS: Record<AttemptRecord['status'], string> = {
+  submitted: 'Submitted',
+  timed_out: 'Timed out',
+  void: 'Void',
+  pending: 'Pending approval',
+  approved: 'Approved',
+  in_progress: 'In progress',
+}
+
+/**
+ * Every loaded attempt (not only the ranked rows) whose submission ID equals the typed one, oldest
+ * first. `null` when the text is not a submission ID, so the page keeps its normal view.
+ */
+export function findBySubmissionId(
+  records: AttemptRecord[],
+  candidates: Record<string, CandidateRecord>,
+  input: string,
+): IdMatch[] | null {
+  const key = normalizeSubmissionId(input)
+  if (key === null) return null
+  return records
+    .filter((a) => a.submissionId === key)
+    .sort((a, b) => a.createdAt - b.createdAt || (a.attemptId < b.attemptId ? -1 : 1))
+    .map((a) => ({
+      attemptId: a.attemptId,
+      candidateKey: a.candidateKey,
+      submissionId: key,
+      status:
+        a.status === 'void' && a.rejectedPending
+          ? 'Void (pending name rejected)'
+          : STATUS_WORDS[a.status],
+      disqualified:
+        a.attemptDisqualifiedReason !== null ||
+        (candidates[a.candidateKey]?.disqualifiedReason ?? null) !== null,
+      createdAt: a.createdAt,
+    }))
 }

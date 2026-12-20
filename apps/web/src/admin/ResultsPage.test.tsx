@@ -624,6 +624,79 @@ describe('age limits, DoB and submission ID (Stage I)', () => {
     expect(screen.getAllByRole('row')).toHaveLength(5)
   })
 
+  describe('find by submission ID reaches every attempt (MEDIUM 1)', () => {
+    const allStates = () => {
+      const base = { dob: '2016-06-01' }
+      return data([
+        att('a', { correctCount: 9, submissionId: 'ABCD-2345', ...base }),
+        // disqualified candidate: hidden by the default filter
+        att('b', {
+          correctCount: 8,
+          submissionId: 'WXYZ-6789',
+          disqualified: { reason: 'cheating' },
+          language: 'ur',
+          ...base,
+        }),
+        // never ranked: void, pending, in progress
+        att('c', { status: 'void', submissionId: 'KMNP-2345', submittedAt: undefined }),
+        att('d', { status: 'pending', submissionId: 'PQRS-2345', submittedAt: undefined }),
+        att('e', { status: 'in_progress', submissionId: 'TUVW-2345', submittedAt: undefined }),
+      ])
+    }
+    const find = (v: string) =>
+      fireEvent.input(screen.getByLabelText('Find by submission ID'), { target: { value: v } })
+
+    it('finds a disqualified attempt although disqualified rows are hidden and other filters are set', async () => {
+      await open(allStates())
+      fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'en' } })
+      find('wxyz-6789')
+      const sec = screen.getByRole('region', { name: 'Submission ID search' })
+      const r = within(sec).getAllByRole('row')
+      expect(r).toHaveLength(2)
+      expect(within(r[1]!).getByText(/Disqualified/)).toBeTruthy()
+      expect(within(r[1]!).getByText(/Submitted/)).toBeTruthy()
+    })
+
+    it.each([
+      ['KMNP-2345', 'Void'],
+      ['PQRS-2345', 'Pending approval'],
+      ['TUVW-2345', 'In progress'],
+    ])('finds %s (%s), which has no result row', async (id, status) => {
+      await open(allStates())
+      find(id)
+      const sec = screen.getByRole('region', { name: 'Submission ID search' })
+      expect(within(sec).getByText(status)).toBeTruthy()
+      expect(within(sec).getByText(id, { selector: 'td' })).toBeTruthy()
+    })
+
+    it('says so when no attempt has the ID, and returns to the table when the box is cleared', async () => {
+      await open(allStates())
+      find('HHHH-2222')
+      expect(screen.getByText('No attempt has this submission ID.')).toBeTruthy()
+      find('')
+      expect(screen.queryByText('No attempt has this submission ID.')).toBeNull()
+      expect(screen.getByText(/Ali/)).toBeTruthy()
+    })
+
+    it('half an ID keeps the normal view', async () => {
+      await open(allStates())
+      find('ABCD')
+      expect(screen.queryByRole('region', { name: 'Submission ID search' })).toBeNull()
+    })
+
+    it('opens a found attempt in the drawer', async () => {
+      vi.mocked(store.loadAttemptDetail).mockResolvedValue(
+        toAttemptDetail('quiz1.e', { language: 'en', questionIds: [], answers: {} }),
+      )
+      vi.mocked(store.loadBank).mockResolvedValue(new Map())
+      await open(allStates())
+      find('TUVW-2345')
+      fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+      const drawer = await screen.findByRole('dialog')
+      expect(within(drawer).getByText('TUVW-2345')).toBeTruthy()
+    })
+  })
+
   it('the drawer shows the submission ID and the date of birth', async () => {
     vi.mocked(store.loadAttemptDetail).mockResolvedValue(
       toAttemptDetail('quiz1.a', { language: 'en', questionIds: [], answers: {} }),
