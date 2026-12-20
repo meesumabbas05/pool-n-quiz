@@ -37,7 +37,7 @@ Candidates whose attempt broke (network, battery) or who are blocked use this pa
 - **FR-11** An attempt that is in progress when a window closes may finish within its own timer. New attempts are refused.
 - **FR-12** Each attempt records the window it started in, so results can be filtered by venue or activity.
 ### Attempt rules and identity
-- **FR-13** Candidates enter name, father’s name and phone number (required), plus backup number and email (optional). Candidates use a parent’s phone number.
+- **FR-13** Candidates enter name, father’s name, date of birth and phone number (required), plus backup number and email (optional). Candidates use a parent’s phone number. The date of birth is recorded with the attempt and the candidate; it is not part of the candidate’s identity (the key stays phone + name + father’s name).
 - **FR-14** Identity is normalised before any check. Phone: digits only, Pakistani formats folded to one form (`0300…`, `+92 300…` and `92300…` all become `923001234567`), with the default country code set per quiz. Names: lowercase, with spaces and punctuation removed.
 - **FR-15** The identity key is phone + name + father’s name. The same key cannot start a second attempt unless an admin approves a redo.
 - **FR-16** There is no limit per device, because one phone may serve several candidates.
@@ -74,6 +74,8 @@ Candidates whose attempt broke (network, battery) or who are blocked use this pa
 - **FR-42** Each attempt’s detail shows its questions, answers, time taken and tab-switch log.
 - **FR-43** Results and the shortlist export to CSV or Excel.
 - **FR-44** An audit log records every admin action (quiz edits, opening and closing, approvals, disqualifications, scoring changes) with who did it and when.
+- **FR-47** A quiz can set a minimum age, a maximum age and the date the age is measured on (e.g. 8 to 14 years as of 1 Jan 2027). Candidates outside the range can still take the quiz; their result is flagged too young or too old (or “no DoB” for an attempt without one), and admins can filter by it. The flag never changes the ranking, and candidates are not told about the limits or the flag. The limits can change at any time; flags are worked out when results are read. Results and exports show the date of birth, the age on that date and the check.
+- **FR-48** Each attempt gets a short submission ID (`XXXX-XXXX`, no look-alike characters such as 0, 1, I, L, O) when it is created. The candidate sees it on the finish page, and admins can find the attempt by it on the results page and in the export.
 ### Certificates (phase 2)
 - **FR-45** An admin uploads a certificate template image and places the name, score and date fields by X/Y position. Each field has a maximum width and the font shrinks to fit long names.
 - **FR-46** Certificates are generated for a chosen group (all finishers, the shortlist) as PDFs. They are emailed to candidates who gave an email, or downloaded as a ZIP.
@@ -102,6 +104,7 @@ Everything for one quiz lives under `quizzes/{quizId}`, so a quiz can be copied,
 | negativeMarking | {enabled, penalty} | Penalty defaults to 0.25; both can change at any time |
 | rules | map | newNameOnSamePhone (auto / approval), autoNamesPerPhone, countingAttempt (always latest), defaultCountryCode |
 | display | map | shuffleOptions, autoSubmitAfterSwitches (0 = off), tabWarningText per language |
+| ageLimit | {minAge, maxAge, asOf}? | Optional (FR-47); ages are whole numbers 1 to 100 or null, asOf is a YYYY-MM-DD date; can change at any time |
 | manualState | {state, until} | open / closed / null, and when the override ends |
 | lockedAt | timestamp | Set when the first attempt starts |
 | createdAt, updatedAt | timestamp |  |
@@ -112,7 +115,7 @@ Everything for one quiz lives under `quizzes/{quizId}`, so a quiz can be copied,
 |---|---|---|
 | windows/{windowId} | label, startAt, endAt | Scheduled open periods; the link is open when any window is current or the manual state says open |
 | questions/{questionId} | externalId, categoryId, text {ur, en, ro}, options {ur[], en[], ro[]}, correctIndex, imageUrl?, active, importBatchId | 2 to 6 options; correctIndex points to the same option in every language |
-| candidates/{candidateKey} | phoneNorm, nameNorm, fatherNorm, name, fatherName, backupPhone?, email?, extraAttemptsGranted, countingAttemptId?, disqualified {reason, by, at}? | candidateKey = hash of phone + name + father’s name |
+| candidates/{candidateKey} | phoneNorm, nameNorm, fatherNorm, name, fatherName, dob?, backupPhone?, email?, extraAttemptsGranted, countingAttemptId?, disqualified {reason, by, at}? | candidateKey = hash of phone + name + father’s name |
 | phones/{phoneNorm} | candidateKeys[], seenQuestionIds[] | Drives the same-phone filter, the names-per-phone cap and the no-repeat rule |
 | attempts/{attemptId} | see below | One per attempt |
 | redoRequests/{requestId} | candidateKey, phoneNorm, name, fatherName, reason, status (pending / approved / rejected), adminNote, decidedBy, decidedAt, createdAt | Reason is required |
@@ -123,6 +126,8 @@ Everything for one quiz lives under `quizzes/{quizId}`, so a quiz can be copied,
 | Field | Type | Notes |
 |---|---|---|
 | candidateKey, phoneNorm | string | Links to the candidate and phone |
+| dob | string? | Date of birth as typed at the start (YYYY-MM-DD); absent on attempts from before Stage I |
+| submissionId | string? | XXXX-XXXX (FR-48); never changes; absent on attempts from before Stage I |
 | windowId | string | Venue or activity it started in |
 | language | string | ur, en or ro |
 | status | string | in_progress, submitted, timed_out, void |
