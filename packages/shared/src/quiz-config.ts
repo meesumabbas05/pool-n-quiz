@@ -1,4 +1,5 @@
 // Quiz configuration validation (FR-1, FR-2, FR-3, FR-36).
+import { isCalendarDate } from './dob.js'
 import type { Category, Lang, QuizConfig } from './types.js'
 
 export type ConfigError = { field: string; code: string }
@@ -181,6 +182,34 @@ export function validateQuizConfig(input: QuizConfig): ConfigValidation {
         } else if (v.length > LIMITS.tabWarning) {
           add(`display.tabWarningText.${k}`, 'tab_warning_too_long')
         }
+      }
+    }
+  }
+
+  const ageLimit = config.ageLimit
+  if (ageLimit !== undefined && ageLimit !== null) {
+    if (!isObj(ageLimit)) {
+      add('ageLimit', 'type_invalid')
+    } else {
+      const ages: Record<'minAge' | 'maxAge', number | null> = { minAge: null, maxAge: null }
+      for (const k of ['minAge', 'maxAge'] as const) {
+        const v = ageLimit[k]
+        if (v === undefined || v === null) continue
+        if (!isNum(v)) add(`ageLimit.${k}`, 'type_invalid')
+        else if (!Number.isInteger(v) || v < 1 || v > 100) add(`ageLimit.${k}`, 'age_invalid')
+        else ages[k] = v
+      }
+      if (ages.minAge !== null && ages.maxAge !== null && ages.minAge > ages.maxAge) {
+        add('ageLimit', 'age_range_invalid')
+      }
+      const asOf = ageLimit.asOf
+      const hasAsOf = asOf !== undefined && asOf !== null
+      if (hasAsOf && !isCalendarDate(asOf)) add('ageLimit.asOf', 'age_as_of_invalid')
+      else if (
+        !hasAsOf &&
+        ((ageLimit.minAge ?? null) !== null || (ageLimit.maxAge ?? null) !== null)
+      ) {
+        add('ageLimit.asOf', 'age_as_of_required')
       }
     }
   }

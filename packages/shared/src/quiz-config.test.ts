@@ -431,3 +431,60 @@ describe('validateQuizConfig types and limits (amended A3)', () => {
     ).toEqual([])
   })
 })
+
+describe('validateQuizConfig ageLimit (Stage I)', () => {
+  const lim = (l: unknown) => errorsOf((c) => (c.ageLimit = l as never))
+  it('missing, null and all-null are fine', () => {
+    expect(validateQuizConfig(valid())).toEqual({ ok: true })
+    expect(lim(null)).toEqual([])
+    expect(lim({ minAge: null, maxAge: null, asOf: null })).toEqual([])
+    expect(lim({ minAge: null, maxAge: null, asOf: '2027-01-01' })).toEqual([])
+    expect(lim({ minAge: 8, maxAge: 14, asOf: '2027-01-01' })).toEqual([])
+    expect(lim({ minAge: 8, maxAge: 8, asOf: '2027-01-01' })).toEqual([])
+    expect(lim({ minAge: 1, maxAge: 100, asOf: '2027-01-01' })).toEqual([])
+  })
+  it('type_invalid for a non-object', () => {
+    for (const v of ['x', 5, [], true]) {
+      expect(lim(v)).toEqual([{ field: 'ageLimit', code: 'type_invalid' }])
+    }
+  })
+  it('minAge / maxAge type and range', () => {
+    expect(lim({ minAge: '8', maxAge: null, asOf: '2027-01-01' })).toEqual([
+      { field: 'ageLimit.minAge', code: 'type_invalid' },
+    ])
+    expect(lim({ minAge: null, maxAge: '8', asOf: '2027-01-01' })).toEqual([
+      { field: 'ageLimit.maxAge', code: 'type_invalid' },
+    ])
+    for (const bad of [0, 101, 8.5, -3]) {
+      expect(lim({ minAge: bad, maxAge: null, asOf: '2027-01-01' })).toEqual([
+        { field: 'ageLimit.minAge', code: 'age_invalid' },
+      ])
+      expect(lim({ minAge: null, maxAge: bad, asOf: '2027-01-01' })).toEqual([
+        { field: 'ageLimit.maxAge', code: 'age_invalid' },
+      ])
+    }
+  })
+  it('age_range_invalid when min > max', () => {
+    expect(lim({ minAge: 15, maxAge: 14, asOf: '2027-01-01' })).toEqual([
+      { field: 'ageLimit', code: 'age_range_invalid' },
+    ])
+  })
+  it('asOf must be a calendar date', () => {
+    for (const bad of ['2027-02-30', 'x', 5, '']) {
+      expect(lim({ minAge: null, maxAge: null, asOf: bad })).toEqual([
+        { field: 'ageLimit.asOf', code: 'age_as_of_invalid' },
+      ])
+    }
+  })
+  it('asOf is required once an age is set', () => {
+    expect(lim({ minAge: 8, maxAge: null, asOf: null })).toEqual([
+      { field: 'ageLimit.asOf', code: 'age_as_of_required' },
+    ])
+    expect(lim({ minAge: null, maxAge: 14, asOf: null })).toEqual([
+      { field: 'ageLimit.asOf', code: 'age_as_of_required' },
+    ])
+  })
+  it('is not a locked field', () => {
+    expect(LOCKED_FIELDS).not.toContain('ageLimit')
+  })
+})

@@ -2,6 +2,8 @@
 // decisions applied. All timestamps are epoch milliseconds (numbers) so that
 // this package stays free of Firebase types.
 
+import type { AgeLimit } from './dob.js'
+
 export type Lang = 'ur' | 'en' | 'ro'
 
 export type Category = { id: string; name: string; count: number }
@@ -41,6 +43,8 @@ export type QuizConfig = {
   negativeMarking: NegativeMarking
   rules: QuizRules
   display: QuizDisplay
+  /** Stage I: min/max age measured on a date. Missing or null = no limits. */
+  ageLimit?: AgeLimit | null
 }
 
 /** A stored quiz: config plus ownership, manual state and bookkeeping. */
@@ -77,6 +81,8 @@ export type Candidate = {
   fatherName: string
   backupPhone?: string
   email?: string
+  /** Latest date of birth typed (YYYY-MM-DD); recorded only, not part of the key. */
+  dob?: string
   extraAttemptsGranted: number
   countingAttemptId?: string
   disqualified?: Disqualification
@@ -114,6 +120,10 @@ export type Attempt = {
   windowId: string | null
   language: Lang
   status: AttemptStatus
+  /** Date of birth snapshot (YYYY-MM-DD); absent on attempts from before Stage I. */
+  dob?: string
+  /** XXXX-XXXX; absent on attempts from before Stage I. */
+  submissionId?: string
   startedAt: number | null
   deadlineAt: number | null
   submittedAt: number | null
