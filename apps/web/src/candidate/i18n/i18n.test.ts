@@ -39,7 +39,7 @@ describe('candidate dictionaries (E6)', () => {
   it('end attempt_voided with an instruction, not a question (L4)', () => {
     for (const d of [en, ro, ur]) expect(d['error.attempt_voided']).not.toMatch(/[?؟]/)
     expect(ur['error.attempt_voided']).toMatch(
-      /دوبارہ کوئز دینے کی اجازت کے لیے کوئز ایڈمن سے پوچھیں۔$/,
+      /دوبارہ دینے کے لیئے براہِ کرم امتحان کے منتظم سے درخواست کریں۔$/,
     )
     expect(ro['error.attempt_voided']).toMatch(
       /Dobara quiz dene ki ijazat ke liye quiz admin se poochein\.$/,

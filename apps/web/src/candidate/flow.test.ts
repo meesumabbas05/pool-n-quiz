@@ -974,7 +974,7 @@ describe('clock offset from the request midpoint (E7.8)', () => {
 })
 
 describe('pending and approved with a token (E7.2)', () => {
-  it('"Check again" looks the token up first; void → the pending_rejected screen, storage cleared', async () => {
+  it('"Refresh" looks the token up first; void → the pending_rejected screen, storage cleared', async () => {
     const getCurrentQuestion = vi.fn(async () => ({
       status: 'void' as const,
       rejectedPending: true,
@@ -992,7 +992,7 @@ describe('pending and approved with a token (E7.2)', () => {
     expect(storage.m.has('quiz-attempt:maths')).toBe(false)
   })
 
-  it('"Check again" on a non-void token goes on to startAttempt with the token', async () => {
+  it('"Refresh" on a non-void token goes on to startAttempt with the token', async () => {
     const startAttempt = vi
       .fn()
       .mockResolvedValueOnce({ status: 'pending', ...creds })

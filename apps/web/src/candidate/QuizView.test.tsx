@@ -65,9 +65,12 @@ beforeEach(() => document.head.replaceChildren())
 describe('QuizView', () => {
   it('closed screen: title and the message in every enabled language, Urdu in its own rtl block', async () => {
     const { root } = mount(info({ open: false, languages: ['ur', 'en'] }))
-    await screen.findByText('This quiz is not open right now')
+    await screen.findByText('This quiz is not accepting responses right now.')
     expect(
-      screen.getByText('یہ کوئز ابھی کھلا نہیں ہے').closest('[dir]')!.getAttribute('dir'),
+      screen
+        .getByText('یہ امتحان اس وقت جواب موصول نہیں کر رہا۔')
+        .closest('[dir]')!
+        .getAttribute('dir'),
     ).toBe('rtl')
     expect(root().getAttribute('dir')).toBe('ltr')
     expect(screen.getByText('Maths')).toBeTruthy()
@@ -87,7 +90,7 @@ describe('QuizView', () => {
   it('choosing Urdu switches the page to rtl with lang=ur', async () => {
     const { root } = mount(info({ languages: ['ur', 'en'] }))
     fireEvent.click(await screen.findByText('اردو'))
-    await screen.findByText('آپ کی تفصیلات')
+    await screen.findByText('آپ کی معلومات')
     expect(root().getAttribute('dir')).toBe('rtl')
     expect(root().getAttribute('lang')).toBe('ur')
   })
@@ -107,7 +110,7 @@ describe('QuizView', () => {
   it('refuses a non-English name in the chosen language, and marks name inputs ltr/en', async () => {
     const startAttempt = vi.fn()
     mount(info({ languages: ['ur'] }), { startAttempt })
-    await screen.findByText('آپ کی تفصیلات')
+    await screen.findByText('آپ کی معلومات')
     const name = document.querySelector('input[name="name"]')!
     const father = document.querySelector('input[name="fatherName"]')!
     for (const el of [name, father]) {
@@ -143,8 +146,8 @@ describe('QuizView', () => {
     await screen.findByText('What is 2+2?')
     expect(screen.getByText('1 / 2')).toBeTruthy()
     expect(screen.getAllByRole('radio')).toHaveLength(3)
-    expect((screen.getByText('Next') as HTMLButtonElement).disabled).toBe(false)
-    expect(screen.queryByText(/back/i)).toBeNull()
+    expect((screen.getByText('Next Question') as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByRole('button', { name: /back/i })).toBeNull()
     fireEvent.click(screen.getByText('4'))
     expect(screen.getByText('4').getAttribute('aria-checked')).toBe('true')
   })
@@ -157,10 +160,10 @@ describe('QuizView', () => {
     await screen.findByText('Your details')
     fireEvent.click(screen.getByText('Start quiz'))
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByText('Next'))
+    fireEvent.click(screen.getByText('Next Question'))
     await screen.findByText('Reconnecting…')
-    await waitFor(() => expect(screen.getByText('Saving…')).toBeTruthy())
-    expect((screen.getByText('Saving…') as HTMLButtonElement).disabled).toBe(true)
+    await waitFor(() => expect(screen.getByText('Saving your answer…')).toBeTruthy())
+    expect((screen.getByText('Saving your answer…') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('tab warning uses the quiz text when set, else the built-in one', async () => {
@@ -173,7 +176,7 @@ describe('QuizView', () => {
     await screen.findByText('No peeking!')
   })
 
-  it('done screen has a "New candidate on this phone" button that opens a fresh form', async () => {
+  it('done screen has a "Register a new candidate on this phone." button that opens a fresh form', async () => {
     mount(info({ questionsPerAttempt: 2 }), {
       saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
       submitAttempt: vi.fn(async () => ({ status: 'submitted' as const })),
@@ -181,9 +184,9 @@ describe('QuizView', () => {
     await screen.findByText('Your details')
     fireEvent.click(screen.getByText('Start quiz'))
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByText('Next'))
+    fireEvent.click(screen.getByText('Next Question'))
     fireEvent.click(await screen.findByText('Submit'))
-    fireEvent.click(await screen.findByText('New candidate on this phone'))
+    fireEvent.click(await screen.findByText('Register a new candidate on this phone.'))
     await screen.findByText('Your details')
   })
 
@@ -223,7 +226,7 @@ describe('QuizView', () => {
     await screen.findByText('Your details')
     fireEvent.click(screen.getByText('Start quiz'))
     await screen.findByText('What is 2+2?')
-    fireEvent.click(screen.getByText('Next'))
+    fireEvent.click(screen.getByText('Next Question'))
     await screen.findByText('You have answered all the questions')
     expect(screen.getByText(/Time left/)).toBeTruthy()
   })
@@ -242,7 +245,7 @@ describe('QuizView', () => {
       fireEvent.click(screen.getByText('Start quiz'))
       await screen.findByText('What is 2+2?')
       await waitFor(() => expect(request).toHaveBeenCalledWith('screen'))
-      fireEvent.click(screen.getByText('Next'))
+      fireEvent.click(screen.getByText('Next Question'))
       fireEvent.click(await screen.findByText('Submit'))
       await screen.findByText('Submitted')
       await waitFor(() => expect(release).toHaveBeenCalled())
@@ -337,7 +340,7 @@ describe('QuizView', () => {
       await screen.findByText('Your details')
       fireEvent.click(screen.getByText('Start quiz'))
       await screen.findByText('What is 2+2?')
-      fireEvent.click(screen.getByText('Next'))
+      fireEvent.click(screen.getByText('Next Question'))
       fireEvent.click(await screen.findByText('Submit'))
       const id = await screen.findByText('ABCD-2345')
       expect(id.getAttribute('dir')).toBe('ltr')
@@ -359,7 +362,7 @@ describe('QuizView', () => {
       await screen.findByText('Your details')
       fireEvent.click(screen.getByText('Start quiz'))
       await screen.findByText('What is 2+2?')
-      fireEvent.click(screen.getByText('Next'))
+      fireEvent.click(screen.getByText('Next Question'))
       fireEvent.click(await screen.findByText('Submit'))
       await screen.findByText('Submitted')
       expect(screen.queryByText(en['done.submissionId'])).toBeNull()

@@ -22,10 +22,10 @@ export function InLang({ lang, children }: { lang: Lang; children: preact.Compon
 const LOGO = 'Bahar-e-Danish'
 
 /** Hero header: radial teal gradient, centred logo, title in white (language, identity and closed screens). */
-function Hero({ title }: { title?: string }) {
+function Hero({ title, lang }: { title?: string; lang?: Lang }) {
   return (
     <header class="cq-hero">
-      <img src="/brand/logo-192.webp" width={96} height={96} alt={LOGO} />
+      <img src="/brand/logo-192.webp" width={96} height={96} alt={lang ? t(lang, 'brand') : LOGO} />
       {title && <h1 {...textAttrs(title)}>{title}</h1>}
     </header>
   )
@@ -35,17 +35,24 @@ function Hero({ title }: { title?: string }) {
 function Top({
   title,
   progress,
+  lang,
   children,
 }: {
   title?: string
   progress?: number
+  lang?: Lang
   children?: preact.ComponentChildren
 }) {
   return (
     <>
       <header class="cq-top">
         <div class="cq-top-in">
-          <img src="/brand/logo-96.webp" width={38} height={38} alt={LOGO} />
+          <img
+            src="/brand/logo-96.webp"
+            width={38}
+            height={38}
+            alt={lang ? t(lang, 'brand') : LOGO}
+          />
           <span class="t" {...textAttrs(title ?? '')}>
             {title}
           </span>
@@ -87,7 +94,7 @@ function Plain({
 export function LoadingScreen({ lang }: { lang: Lang }) {
   return (
     <>
-      <Hero />
+      <Hero lang={lang} />
       <div class="cq-in">
         <p role="status" class="cq-status">
           <span class="cq-spin" aria-hidden="true" />
@@ -101,7 +108,7 @@ export function LoadingScreen({ lang }: { lang: Lang }) {
 export function NotFoundScreen({ lang }: { lang: Lang }) {
   return (
     <>
-      <Hero />
+      <Hero lang={lang} />
       <div class="cq-in">
         <div class="cq-card cq-state">
           <h1>{t(lang, 'notFound.title')}</h1>
@@ -263,7 +270,7 @@ export function IdentityScreen({ flow, s, lang }: P) {
   const info = s.info!
   return (
     <>
-      <Hero title={info.title} />
+      <Hero title={info.title} lang={lang} />
       <div class="cq-in">
         <form
           class="cq-card"
@@ -388,7 +395,7 @@ export function QuestionScreen({ flow, s, lang }: P) {
   const q = s.question!
   return (
     <>
-      <Top title={s.info?.title} progress={(q.index + 1) / q.count}>
+      <Top title={s.info?.title} progress={(q.index + 1) / q.count} lang={lang}>
         <Countdown flow={flow} deadlineAt={q.deadlineAt} lang={lang} />
       </Top>
       <div class="cq-in">
