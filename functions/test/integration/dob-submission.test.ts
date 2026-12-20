@@ -97,6 +97,52 @@ describe('startAttempt: date of birth (I3)', () => {
     expect(cands.size).toBe(1)
   })
 
+  it('a start that would be pending is refused without a valid dob, and nothing is written', async () => {
+    const q = await seedQuiz({
+      config: {
+        rules: { newNameOnSamePhone: 'approval', autoNamesPerPhone: 1, defaultCountryCode: '92' },
+      },
+      fiqh: 12,
+      seerah: 4,
+    })
+    const phone = '03005553333'
+    await start(q.slug, identity({ phone }))
+    const before = (await db().collection(`quizzes/${q.quizId}/attempts`).get()).size
+    for (const [dob, code] of [
+      [undefined, 'dob_required'],
+      ['2012-02-30', 'dob_invalid'],
+    ] as const) {
+      const r = await callStart(q.slug, identity({ phone, dob }))
+      expect(r.error?.details).toEqual({
+        code: 'validation_failed',
+        errors: [{ field: 'dob', code }],
+      })
+    }
+    expect((await db().collection(`quizzes/${q.quizId}/attempts`).get()).size).toBe(before)
+  })
+
+  it('candidates/{key}.dob takes the latest value on a second start', async () => {
+    const q = await seedQuiz()
+    const id = identity({ dob: '2011-03-04' })
+    const first = await start(q.slug, id)
+    await call('submitAttempt', creds(first))
+    const key = await keyOf(id)
+    const g = await call(
+      'grantExtraAttempt',
+      { quizId: q.quizId, candidateKey: key },
+      q.owner.token,
+    )
+    expect(g.error).toBeUndefined()
+    const second = await callStart(q.slug, { ...id, dob: '2010-01-01' })
+    expect(second.error).toBeUndefined()
+    const cand = await db().doc(`quizzes/${q.quizId}/candidates/${key}`).get()
+    expect(cand.get('dob')).toBe('2010-01-01')
+    const a = (await attemptDoc(q.quizId, (second.result as any).attemptId))!
+    expect(a.dob).toBe('2010-01-01')
+    // the first attempt keeps its own snapshot
+    expect((await attemptDoc(q.quizId, first.attemptId))!.dob).toBe('2011-03-04')
+  })
+
   it('the pending attempt keeps its dob and submission ID when approved and started', async () => {
     const q = await seedQuiz({
       config: {
