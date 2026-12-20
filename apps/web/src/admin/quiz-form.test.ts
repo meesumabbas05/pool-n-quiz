@@ -4,6 +4,7 @@ import {
   categorySum,
   emptyNumberErrors,
   defaultConfig,
+  ageLimitToSave,
   messageFor,
   sumMatches,
 } from './quiz-form.js'
@@ -69,5 +70,47 @@ describe('emptyNumberErrors', () => {
 
   it('is empty for a complete config', () => {
     expect(emptyNumberErrors(defaultConfig())).toEqual([])
+  })
+})
+
+describe('ageLimitToSave', () => {
+  it('is null when nothing is set', () => {
+    expect(ageLimitToSave(null)).toBeNull()
+    expect(ageLimitToSave(undefined)).toBeNull()
+    expect(ageLimitToSave({ minAge: null, maxAge: null, asOf: null })).toBeNull()
+    expect(ageLimitToSave({ minAge: NaN, maxAge: NaN, asOf: '' })).toBeNull()
+  })
+
+  it('keeps what is set and turns empty boxes into null', () => {
+    expect(ageLimitToSave({ minAge: 8, maxAge: NaN, asOf: '2027-01-01' })).toEqual({
+      minAge: 8,
+      maxAge: null,
+      asOf: '2027-01-01',
+    })
+    // a date alone is saved too: the age is shown but nothing is checked
+    expect(ageLimitToSave({ minAge: null, maxAge: null, asOf: '2027-01-01' })).toEqual({
+      minAge: null,
+      maxAge: null,
+      asOf: '2027-01-01',
+    })
+    // an age without a date goes to the server, which answers age_as_of_required
+    expect(ageLimitToSave({ minAge: 8, maxAge: null, asOf: null })).toEqual({
+      minAge: 8,
+      maxAge: null,
+      asOf: null,
+    })
+  })
+})
+
+describe('age limit messages', () => {
+  it('every age code has a readable message', () => {
+    for (const code of [
+      'age_invalid',
+      'age_range_invalid',
+      'age_as_of_invalid',
+      'age_as_of_required',
+    ]) {
+      expect(messageFor(code), code).not.toMatch(/^Error:/)
+    }
   })
 })

@@ -80,10 +80,11 @@ const quizSnap = {
   }),
 }
 
-async function open(d = data()) {
+async function open(d = data(), extra: Record<string, unknown> = {}) {
   vi.mocked(store.loadResultsData).mockResolvedValue(d)
   render(<ResultsPage quizId="quiz1" />)
-  await act(() => state.listeners['quizzes/quiz1']!(quizSnap as never))
+  const snap = extra ? { ...quizSnap, data: () => ({ ...quizSnap.data(), ...extra }) } : quizSnap
+  await act(() => state.listeners['quizzes/quiz1']!(snap as never))
   await act(() => state.listeners['quizzes/quiz1/windows']!({ docs: [] } as never))
   await screen.findByRole('heading', { name: /Results: Audition/ })
 }
@@ -537,5 +538,103 @@ describe('attempt drawer', () => {
     expect(items[1]!.textContent).toMatch(/غلط.*\(chosen\)/)
     expect(items[1]!.getAttribute('data-chosen')).toBe('yes')
     expect(screen.getByText('Tab switches (1)')).toBeTruthy()
+  })
+})
+
+describe('age limits, DoB and submission ID (Stage I)', () => {
+  const limit = { minAge: 8, maxAge: 14, asOf: '2027-01-01' }
+  const ageData = () =>
+    data([
+      att('a', { correctCount: 9, dob: '2016-06-01', submissionId: 'ABCD-2345' }), // 10, ok
+      att('b', { correctCount: 8, dob: '2020-01-01', submissionId: 'WXYZ-6789' }), // 7, too young
+      att('c', { correctCount: 7, dob: '2000-01-01', submissionId: 'KMNP-2345' }), // 27, too old
+      att('d', { correctCount: 6 }), // no dob, old attempt
+    ])
+  it('shows Submission ID, DoB and Age columns and the age badge for out-of-range rows', async () => {
+    await open(ageData(), { ageLimit: limit })
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers).toEqual(expect.arrayContaining(['Submission ID', 'DoB', 'Age']))
+    const a = rowOf('Ali')
+    expect(within(a).getByText('ABCD-2345')).toBeTruthy()
+    expect(within(a).getByText('2016-06-01')).toBeTruthy()
+    expect(within(a).getByText('10')).toBeTruthy()
+    expect(a.querySelector('.age-badge')).toBeNull() // in range: no badge
+    expect(within(rowOf('Bilal')).getByText('Too young')).toBeTruthy()
+    expect(within(rowOf('Bilal')).getByText('7')).toBeTruthy()
+    expect(within(rowOf('Bilal')).getByText('Too young').closest('tr')).toBeTruthy()
+    expect(within(screen.getAllByRole('row')[3]!).getByText('Too old')).toBeTruthy()
+    expect(within(screen.getAllByRole('row')[4]!).getByText('No DoB')).toBeTruthy()
+  })
+
+  it('does not change the ranking', async () => {
+    await open(ageData(), { ageLimit: limit })
+    const order = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((r) => r.getAttribute('data-attempt'))
+    // by score: a 9, b 8, c 7, d 6, whatever their ages
+    expect(order()).toEqual(['quiz1.a', 'quiz1.b', 'quiz1.c', 'quiz1.d'])
+  })
+
+  it('the Age filter offers All / Out of range / In range / No DoB and filters', async () => {
+    await open(ageData(), { ageLimit: limit })
+    const age = screen.getByLabelText('Age') as HTMLSelectElement
+    expect(Array.from(age.options).map((o) => o.text)).toEqual([
+      'All',
+      'Out of range',
+      'In range',
+      'No DoB',
+    ])
+    fireEvent.change(age, { target: { value: 'out_of_range' } })
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+    expect(screen.queryByText(/Ali/)).toBeNull()
+    fireEvent.change(age, { target: { value: 'ok' } })
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+    expect(screen.getByText(/Ali/)).toBeTruthy()
+    fireEvent.change(age, { target: { value: 'no_dob' } })
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+    expect(screen.queryByText(/Ali/)).toBeNull()
+  })
+
+  it('has no Age filter, no ages and no badges when the quiz has no limit', async () => {
+    await open(ageData())
+    expect(screen.queryByLabelText('Age')).toBeNull()
+    expect(document.querySelector('.age-badge')).toBeNull()
+    // the date of birth is still shown
+    expect(screen.getByText('2016-06-01')).toBeTruthy()
+  })
+
+  it('a date alone (no ages) is not an active limit', async () => {
+    await open(ageData(), { ageLimit: { minAge: null, maxAge: null, asOf: '2027-01-01' } })
+    expect(screen.queryByLabelText('Age')).toBeNull()
+    expect(document.querySelector('.age-badge')).toBeNull()
+    expect(within(rowOf('Ali')).getByText('10')).toBeTruthy() // the age is still shown
+  })
+
+  it('finds an attempt by submission ID, however it is typed', async () => {
+    await open(ageData(), { ageLimit: limit })
+    const box = screen.getByLabelText('Find by submission ID')
+    fireEvent.input(box, { target: { value: ' wxyz 6789 ' } })
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+    expect(screen.getByText(/Bilal/)).toBeTruthy()
+    fireEvent.input(box, { target: { value: 'WXYZ' } })
+    expect(screen.getAllByRole('row')).toHaveLength(1) // only the header: nothing matches
+    fireEvent.input(box, { target: { value: '' } })
+    expect(screen.getAllByRole('row')).toHaveLength(5)
+  })
+
+  it('the drawer shows the submission ID and the date of birth', async () => {
+    vi.mocked(store.loadAttemptDetail).mockResolvedValue(
+      toAttemptDetail('quiz1.a', { language: 'en', questionIds: [], answers: {} }),
+    )
+    vi.mocked(store.loadBank).mockResolvedValue(new Map())
+    await open(ageData(), { ageLimit: limit })
+    fireEvent.click(within(rowOf('Ali')).getByRole('button', { name: 'Details' }))
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('Submission ID')).toBeTruthy()
+    expect(within(drawer).getByText('ABCD-2345')).toBeTruthy()
+    expect(within(drawer).getByText('Date of birth')).toBeTruthy()
+    expect(within(drawer).getByText(/2016-06-01/)).toBeTruthy()
   })
 })

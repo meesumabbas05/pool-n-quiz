@@ -33,6 +33,10 @@ export function resultsSheet(rows: ResultRow[], windowLabels: Record<string, str
       r.flags.join('; '),
       r.isRedo ? 'yes' : 'no',
       r.disqualifiedReason ?? '',
+      r.submissionId ?? '',
+      r.dob ?? '',
+      r.age === null ? '' : r.age,
+      r.ageCheck ?? '',
     ])
   }
   return grid

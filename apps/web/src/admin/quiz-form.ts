@@ -1,5 +1,5 @@
 // Pure helpers behind the quiz setup form (no Firebase, no DOM).
-import type { Category, QuizConfig } from '@quiz/shared'
+import type { AgeLimit, Category, QuizConfig } from '@quiz/shared'
 
 export type FieldError = { field: string; code: string }
 
@@ -68,10 +68,32 @@ const MESSAGES: Record<string, string> = {
   admin_not_found: 'That person is no longer an admin of this quiz.',
   not_owner: 'You do not have access to this quiz.',
   quiz_not_found: 'Quiz not found.',
+  age_invalid: 'Age must be a whole number from 1 to 100.',
+  age_range_invalid: 'The minimum age cannot be more than the maximum age.',
+  age_as_of_invalid: 'Enter a real date.',
+  age_as_of_required: 'Choose the date the age is measured on.',
 }
 
 export function messageFor(code: string): string {
   return MESSAGES[code] ?? `Error: ${code}`
+}
+
+/** The three age-limit fields as the form holds them: a missing limit is all empty. */
+export const emptyAgeLimit = (): AgeLimit => ({ minAge: null, maxAge: null, asOf: null })
+
+/**
+ * The limit to save: `null` when all three fields are empty (no limits), else the three values.
+ * An age box left empty (or not a number) is `null`; checking the values is left to the server.
+ */
+export function ageLimitToSave(limit: AgeLimit | null | undefined): AgeLimit | null {
+  if (!limit) return null
+  const age = (n: number | null) => (n === null || Number.isNaN(n) ? null : n)
+  const out: AgeLimit = {
+    minAge: age(limit.minAge),
+    maxAge: age(limit.maxAge),
+    asOf: limit.asOf === null || limit.asOf === '' ? null : limit.asOf,
+  }
+  return out.minAge === null && out.maxAge === null && out.asOf === null ? null : out
 }
 
 export const FIELD_LABELS: Record<string, string> = {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { ResultRow } from '@quiz/shared'
 import {
+  ageBadge,
   emptyFilterState,
+  hasActiveAgeLimit,
   pageRows,
   parsePenalty,
   parseShortlist,
@@ -30,6 +32,10 @@ const row = (over: Partial<ResultRow>): ResultRow => ({
   disqualifiedReason: null,
   score: 0,
   rank: 1,
+  submissionId: null,
+  dob: null,
+  age: null,
+  ageCheck: null,
   ...over,
 })
 
@@ -47,6 +53,8 @@ describe('toFilters', () => {
         disqualified: 'only',
         minTabSwitches: '3',
         minAwaySec: '10.5',
+        age: 'out_of_range',
+        submissionId: ' abcd 2345 ',
       }),
     ).toEqual({
       windowId: null,
@@ -56,6 +64,8 @@ describe('toFilters', () => {
       disqualified: 'only',
       minTabSwitches: 3,
       minAwaySec: 10.5,
+      ageCheck: 'out_of_range',
+      submissionId: ' abcd 2345 ',
     })
     expect(toFilters({ ...emptyFilterState(), window: 'w1' }).windowId).toBe('w1')
   })
@@ -139,5 +149,28 @@ describe('parsePenalty', () => {
     for (const t of ['', '-1', 'abc', '1001', '1e3']) {
       expect(parsePenalty(t)).toEqual({ ok: false })
     }
+  })
+})
+
+describe('age limit helpers (Stage I)', () => {
+  it('an age limit is active with an age and a date', () => {
+    expect(hasActiveAgeLimit(null)).toBe(false)
+    expect(hasActiveAgeLimit(undefined)).toBe(false)
+    expect(hasActiveAgeLimit({ minAge: null, maxAge: null, asOf: '2027-01-01' })).toBe(false)
+    expect(hasActiveAgeLimit({ minAge: 8, maxAge: null, asOf: null })).toBe(false)
+    expect(hasActiveAgeLimit({ minAge: 8, maxAge: null, asOf: '2027-01-01' })).toBe(true)
+    expect(hasActiveAgeLimit({ minAge: null, maxAge: 14, asOf: '2027-01-01' })).toBe(true)
+  })
+  it('badge text: only the three flags', () => {
+    expect(ageBadge('too_young')).toBe('Too young')
+    expect(ageBadge('too_old')).toBe('Too old')
+    expect(ageBadge('no_dob')).toBe('No DoB')
+    expect(ageBadge('ok')).toBeNull()
+    expect(ageBadge(null)).toBeNull()
+  })
+  it('the age and ID boxes are empty by default and map to the filters', () => {
+    expect(emptyFilterState()).toMatchObject({ age: '', submissionId: '' })
+    expect(toFilters({ ...emptyFilterState(), submissionId: '   ' }).submissionId).toBeUndefined()
+    expect(toFilters({ ...emptyFilterState(), age: 'no_dob' }).ageCheck).toBe('no_dob')
   })
 })

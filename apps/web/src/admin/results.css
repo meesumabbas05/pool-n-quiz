@@ -184,3 +184,22 @@
 .wide tr.ungraded td.acts {
   background: var(--gold-100);
 }
+
+/* Age check badge (Stage I): warm for too young / too old, neutral for a missing date of birth. */
+.age-badge {
+  display: inline-block;
+  margin-inline-start: 0.4rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--gold-100);
+  color: var(--teal-900);
+  border: 1px solid var(--gold-500);
+}
+.age-badge.no_dob {
+  background: var(--teal-50);
+  border-color: var(--teal-700);
+  color: var(--teal-800);
+}

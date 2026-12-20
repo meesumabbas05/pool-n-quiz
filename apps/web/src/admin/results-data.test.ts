@@ -118,6 +118,25 @@ describe('toCandidateRecord', () => {
   })
 })
 
+describe('dob and submissionId (Stage I)', () => {
+  it('are read from the attempt, else null', () => {
+    const r = toAttemptRecord('a', attemptDoc({ dob: '2012-05-06', submissionId: 'ABCD-2345' }))
+    expect(r).toMatchObject({ dob: '2012-05-06', submissionId: 'ABCD-2345' })
+    expect(toAttemptRecord('a', attemptDoc())).toMatchObject({ dob: null, submissionId: null })
+    expect(toAttemptRecord('a', attemptDoc({ dob: 5, submissionId: '' }))).toMatchObject({
+      dob: null,
+      submissionId: null,
+    })
+  })
+
+  it('reach the result inputs', () => {
+    const [i] = toResultInputs([
+      toAttemptRecord('a', attemptDoc({ dob: '2012-05-06', submissionId: 'ABCD-2345' })),
+    ])
+    expect(i).toMatchObject({ dob: '2012-05-06', submissionId: 'ABCD-2345' })
+  })
+})
+
 describe('toResultInputs', () => {
   it('keeps only finished attempts, with gradedAt null when ungraded', () => {
     const records = [

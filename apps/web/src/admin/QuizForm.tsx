@@ -3,7 +3,9 @@ import type { ComponentChildren } from 'preact'
 import { LIMITS, type Lang, type QuizConfig } from '@quiz/shared'
 import { toApiError } from './api-error.js'
 import {
+  ageLimitToSave,
   categorySum,
+  emptyAgeLimit,
   emptyNumberErrors,
   FIELD_LABELS,
   messageFor,
@@ -65,6 +67,8 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
   const [saved, setSaved] = useState(false)
 
   const patch = (p: Partial<QuizConfig>) => setConfig((c) => ({ ...c, ...p }))
+  const age = config.ageLimit ?? emptyAgeLimit()
+  const patchAge = (p: Partial<typeof age>) => patch({ ageLimit: { ...age, ...p } })
   const sum = categorySum(config.categories)
   const matches = sumMatches(config)
   const frozen = locked
@@ -93,7 +97,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
     setSaved(false)
     setSaving(true)
     try {
-      await onSave(config)
+      await onSave({ ...config, ageLimit: ageLimitToSave(config.ageLimit) })
       setSaved(true)
     } catch (err) {
       const api = toApiError(err)
@@ -388,6 +392,44 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
           </div>
         ))}
         {errs('display.tabWarningText')}
+      </fieldset>
+
+      <fieldset>
+        <legend>Age limits</legend>
+        <p class="note">
+          Candidates outside these ages can still take the quiz. Their results are flagged.
+        </p>
+        {field(
+          'Minimum age',
+          <NumberInput
+            label="Minimum age"
+            value={age.minAge ?? NaN}
+            step="1"
+            onChange={(n) => patchAge({ minAge: Number.isNaN(n) ? null : n })}
+          />,
+          'ageLimit.minAge',
+        )}
+        {field(
+          'Maximum age',
+          <NumberInput
+            label="Maximum age"
+            value={age.maxAge ?? NaN}
+            step="1"
+            onChange={(n) => patchAge({ maxAge: Number.isNaN(n) ? null : n })}
+          />,
+          'ageLimit.maxAge',
+        )}
+        {field(
+          'Age measured on',
+          <input
+            type="date"
+            aria-label="Age measured on"
+            value={age.asOf ?? ''}
+            onInput={(e) => patchAge({ asOf: e.currentTarget.value || null })}
+          />,
+          'ageLimit.asOf',
+        )}
+        {errs('ageLimit')}
       </fieldset>
 
       {banner && (

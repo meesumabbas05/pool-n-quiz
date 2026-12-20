@@ -5,6 +5,7 @@ import type { AttemptRecord } from './results-data.js'
 import { detailQuestions, type AttemptDetail, type BankQuestion } from './results-detail.js'
 import { resultsErrorMessage } from './results-messages.js'
 import { toApiError } from './api-error.js'
+import { ageBadge } from './results-view.js'
 import { loadAttemptDetail } from './results-store.js'
 
 const LETTERS = 'ABCDEF'
@@ -55,6 +56,16 @@ export function AttemptDrawer(props: {
       </p>
       <h2 dir="auto">{props.name}</h2>
       <dl>
+        <dt>Submission ID</dt>
+        <dd>{record.submissionId ?? ''}</dd>
+        <dt>Date of birth</dt>
+        <dd>
+          {record.dob ?? ''}
+          {props.row?.age != null && ` (age ${props.row.age})`}
+          {ageBadge(props.row?.ageCheck ?? null) && (
+            <span class={`age-badge ${props.row!.ageCheck}`}>{ageBadge(props.row!.ageCheck)}</span>
+          )}
+        </dd>
         <dt>Status</dt>
         <dd>{record.status}</dd>
         <dt>Language</dt>

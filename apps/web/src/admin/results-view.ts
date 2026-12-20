@@ -1,5 +1,12 @@
 // Filter controls, shortlist and window choices of the results page (Stage F, F4).
-import { shortlist, type Lang, type ResultFilters, type ResultRow } from '@quiz/shared'
+import {
+  shortlist,
+  type AgeCheck,
+  type AgeLimit,
+  type Lang,
+  type ResultFilters,
+  type ResultRow,
+} from '@quiz/shared'
 
 export type FilterState = {
   /** '' = any, '__none__' = attempts started without a window, else a window id. */
@@ -10,6 +17,29 @@ export type FilterState = {
   disqualified: 'exclude' | 'include' | 'only'
   minTabSwitches: string
   minAwaySec: string
+  /** Age check filter (only offered when the quiz has an active age limit). */
+  age: '' | 'out_of_range' | 'ok' | 'no_dob'
+  /** What the admin typed in "Find by submission ID". */
+  submissionId: string
+}
+
+/** True when the quiz checks ages (an age and the date it is measured on); only then is the Age filter offered. */
+export function hasActiveAgeLimit(limit: AgeLimit | null | undefined): boolean {
+  return !!limit && limit.asOf !== null && (limit.minAge !== null || limit.maxAge !== null)
+}
+
+/** The badge text for an age check; nothing for `ok` or no active limit. */
+export function ageBadge(check: AgeCheck | null): string | null {
+  switch (check) {
+    case 'too_young':
+      return 'Too young'
+    case 'too_old':
+      return 'Too old'
+    case 'no_dob':
+      return 'No DoB'
+    default:
+      return null
+  }
 }
 
 export const NO_WINDOW = '__none__'
@@ -22,6 +52,8 @@ export const emptyFilterState = (): FilterState => ({
   disqualified: 'exclude',
   minTabSwitches: '',
   minAwaySec: '',
+  age: '',
+  submissionId: '',
 })
 
 function nonNegative(text: string): number | undefined {
@@ -40,6 +72,10 @@ export function toFilters(s: FilterState): ResultFilters {
   if (sw !== undefined) f.minTabSwitches = sw
   const away = nonNegative(s.minAwaySec)
   if (away !== undefined) f.minAwaySec = away
+  if (s.age !== '') f.ageCheck = s.age
+  // Typed text is passed on as is: shared's filter normalises it, and text that is not a
+  // submission ID matches nothing.
+  if (s.submissionId.trim() !== '') f.submissionId = s.submissionId
   return f
 }
 

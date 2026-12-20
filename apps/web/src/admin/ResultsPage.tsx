@@ -6,6 +6,7 @@ import {
   filterResults,
   groupByPhone,
   resultsCsv,
+  type AgeLimit,
   type Lang,
   type ResultRow,
 } from '@quiz/shared'
@@ -47,7 +48,9 @@ import { exportFileName, resultsXlsx } from './results-export.js'
 import { resultsErrorMessage } from './results-messages.js'
 import { loadAttemptStatus, loadBank, loadResultsData, type ResultsData } from './results-store.js'
 import {
+  ageBadge,
   emptyFilterState,
+  hasActiveAgeLimit,
   pageRows,
   parsePenalty,
   parseShortlist,
@@ -219,11 +222,18 @@ export function ResultsPage({ quizId }: { quizId: string }) {
     [windows],
   )
 
+  const ageLimit = quiz && quiz !== 'missing' ? (quiz.config.ageLimit ?? null) : null
+  const ageActive = hasActiveAgeLimit(ageLimit)
   const rows = useMemo(
-    () => (data && settings ? computeRows(data, settings) : []),
-    [data, settings],
+    () => (data && settings ? computeRows(data, settings, ageLimit) : []),
+    [data, settings, ageLimit],
   )
-  const view = useMemo(() => filterResults(rows, toFilters(filters)), [rows, filters])
+  // The Age filter only exists while the quiz has an active limit; a leftover choice is ignored.
+  const shownFilters = ageActive ? filters : { ...filters, age: '' as const }
+  const view = useMemo(
+    () => filterResults(rows, toFilters(shownFilters)),
+    [rows, filters, ageActive],
+  )
   const shortlistParsed = parseShortlist(topN, cutoff)
   const paged = pageRows(view, page, PAGE_SIZE)
   const groups = useMemo(() => (samePhone ? groupByPhone(view) : []), [samePhone, view])
@@ -324,7 +334,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
       )
       return
     }
-    const fresh = filterResults(computeRows(loaded, settings), toFilters(filters))
+    const fresh = filterResults(computeRows(loaded, settings, ageLimit), toFilters(shownFilters))
     // Export what is on screen: in the same phone view that is only the grouped rows.
     const shown = samePhone ? groupByPhone(fresh).flatMap((g) => g.rows) : fresh
     const out = scope === 'shortlist' && opts ? shortlistRows(fresh, opts) : shown
@@ -511,6 +521,39 @@ export function ResultsPage({ quizId }: { quizId: string }) {
             ))}
           </select>
         </label>
+        <label>
+          Find by submission ID{' '}
+          <input
+            aria-label="Find by submission ID"
+            size={12}
+            placeholder="ABCD-2345"
+            autoComplete="off"
+            spellcheck={false}
+            value={filters.submissionId}
+            onInput={(e) =>
+              setFilter({ submissionId: (e.currentTarget as HTMLInputElement).value })
+            }
+          />
+        </label>
+        {ageActive && (
+          <label>
+            Age{' '}
+            <select
+              aria-label="Age"
+              value={filters.age}
+              onChange={(e) =>
+                setFilter({
+                  age: (e.currentTarget as HTMLSelectElement).value as FilterState['age'],
+                })
+              }
+            >
+              <option value="">All</option>
+              <option value="out_of_range">Out of range</option>
+              <option value="ok">In range</option>
+              <option value="no_dob">No DoB</option>
+            </select>
+          </label>
+        )}
         <label>
           Language{' '}
           <select
@@ -940,11 +983,13 @@ export function ResultsPage({ quizId }: { quizId: string }) {
 function computeRows(
   data: ResultsData,
   settings: Parameters<typeof buildResultRows>[0]['settings'],
+  ageLimit: AgeLimit | null,
 ) {
   return buildResultRows({
     attempts: toResultInputs(data.records),
     candidates: toCandidateInputs(data.candidates),
     settings,
+    ageLimit,
   })
 }
 
@@ -978,6 +1023,9 @@ function ResultTable(props: {
             <th class="num">Rank</th>
             <th>Name</th>
             <th class="ph">Phone</th>
+            <th class="ph">Submission ID</th>
+            <th class="ph">DoB</th>
+            <th class="num">Age</th>
             <th>Lang</th>
             <th>Window</th>
             <th class="num">Score</th>
@@ -1020,6 +1068,14 @@ function ResultTable(props: {
                   {r.fatherName && <small>{r.fatherName}</small>}
                 </td>
                 <td class="ph">{r.phoneNorm}</td>
+                <td class="ph">{r.submissionId ?? ''}</td>
+                <td class="ph">{r.dob ?? ''}</td>
+                <td class="num">
+                  {r.age ?? ''}
+                  {ageBadge(r.ageCheck) && (
+                    <span class={`age-badge ${r.ageCheck}`}>{ageBadge(r.ageCheck)}</span>
+                  )}
+                </td>
                 <td>{r.language}</td>
                 <td>{r.windowId === null ? '' : (props.windowLabels[r.windowId] ?? r.windowId)}</td>
                 <td class="num">{r.score}</td>

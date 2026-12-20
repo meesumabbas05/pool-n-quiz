@@ -51,6 +51,10 @@ export type AttemptRecord = {
   voidedAt: number | null
   /** When a pending attempt was approved or rejected. */
   decidedAt: number | null
+  /** Date of birth typed at the start (YYYY-MM-DD); null for attempts from before Stage I. */
+  dob: string | null
+  /** XXXX-XXXX; null for attempts from before Stage I. */
+  submissionId: string | null
 }
 
 export function toAttemptRecord(attemptId: string, d: Obj): AttemptRecord {
@@ -80,6 +84,9 @@ export function toAttemptRecord(attemptId: string, d: Obj): AttemptRecord {
     rejectedPending: d.rejectedPending === true,
     voidedAt: ms(d.voidedAt),
     decidedAt: ms(d.decidedAt),
+    dob: typeof d.dob === 'string' && d.dob !== '' ? d.dob : null,
+    submissionId:
+      typeof d.submissionId === 'string' && d.submissionId !== '' ? d.submissionId : null,
   }
 }
 
@@ -127,6 +134,8 @@ export function toResultInputs(records: AttemptRecord[]): ResultAttemptInput[] {
     isRedo: a.isRedo,
     attemptDisqualifiedReason: a.attemptDisqualifiedReason,
     gradedAt: a.gradedAt,
+    dob: a.dob,
+    submissionId: a.submissionId,
   }))
 }
 

@@ -1,4 +1,4 @@
-import type { QuizConfig } from '@quiz/shared'
+import type { AgeLimit, QuizConfig } from '@quiz/shared'
 
 /** A quizzes/{id} document as the admin screens use it. */
 export type QuizRow = {
@@ -36,6 +36,8 @@ export function toQuizRow(id: string, data: Record<string, unknown>): QuizRow {
       ...(data.display as QuizConfig['display']),
       tabWarningText: (data.display as QuizConfig['display'])?.tabWarningText ?? {},
     },
+    // A quiz from before Stage I has no field at all; it is kept as it is.
+    ...(data.ageLimit === undefined ? {} : { ageLimit: ageLimitOf(data.ageLimit) }),
   }
   return {
     id,
@@ -46,6 +48,18 @@ export function toQuizRow(id: string, data: Record<string, unknown>): QuizRow {
     ownerUid: typeof data.ownerUid === 'string' ? data.ownerUid : '',
     ownerEmail: typeof data.ownerEmail === 'string' ? data.ownerEmail : '',
     admins: adminsOf(data),
+  }
+}
+
+/** The stored age limit; a quiz from before Stage I has none (null). */
+function ageLimitOf(v: unknown): AgeLimit | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
+  const o = v as Record<string, unknown>
+  const age = (x: unknown) => (typeof x === 'number' ? x : null)
+  return {
+    minAge: age(o.minAge),
+    maxAge: age(o.maxAge),
+    asOf: typeof o.asOf === 'string' ? o.asOf : null,
   }
 }
 

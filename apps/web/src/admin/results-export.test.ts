@@ -22,6 +22,10 @@ const row = (over: Partial<ResultRow> = {}): ResultRow => ({
   disqualifiedReason: null,
   score: 6.5,
   rank: 4,
+  submissionId: 'ABCD-2345',
+  dob: '2015-03-04',
+  age: 11,
+  ageCheck: 'ok',
   ...over,
 })
 
@@ -46,6 +50,10 @@ describe('resultsSheet', () => {
       'bank_reused; not_graded',
       'yes',
       '',
+      'ABCD-2345',
+      '2015-03-04',
+      11,
+      'ok',
     ])
   })
   it('leaves rank and window empty when null and falls back to the window id', () => {
@@ -57,6 +65,11 @@ describe('resultsSheet', () => {
     expect(s[1]![5]).toBe('')
     expect(s[1]![14]).toBe('no')
     expect(s[1]![15]).toBe('cheat')
+    const none = resultsSheet(
+      [row({ submissionId: null, dob: null, age: null, ageCheck: null })],
+      {},
+    )
+    expect(none[1]!.slice(16)).toEqual(['', '', '', ''])
     expect(resultsSheet([row({ windowId: 'zz' })], {})[1]![5]).toBe('zz')
   })
   it('does not put a formula-guard apostrophe on text', () => {

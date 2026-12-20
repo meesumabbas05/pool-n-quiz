@@ -32,6 +32,21 @@ describe('toQuizRow', () => {
   })
 })
 
+describe('toQuizRow age limit (Stage I)', () => {
+  it('keeps a stored limit, a stored null, and leaves an old quiz without the field', () => {
+    const limit = { minAge: 8, maxAge: 14, asOf: '2027-01-01' }
+    expect(toQuizRow('q', { ...defaultConfig(), ageLimit: limit }).config.ageLimit).toEqual(limit)
+    expect(toQuizRow('q', { ...defaultConfig(), ageLimit: null }).config.ageLimit).toBeNull()
+    expect('ageLimit' in toQuizRow('q', { ...defaultConfig() }).config).toBe(false)
+  })
+
+  it('tolerates a damaged value', () => {
+    const cfg = toQuizRow('q', { ...defaultConfig(), ageLimit: { minAge: '8', asOf: 5 } }).config
+    expect(cfg.ageLimit).toEqual({ minAge: null, maxAge: null, asOf: null })
+    expect(toQuizRow('q', { ...defaultConfig(), ageLimit: 'x' }).config.ageLimit).toBeNull()
+  })
+})
+
 describe('toQuizRow co-admins', () => {
   it('reads owner email and the co-admins in order, tolerating missing fields', () => {
     const row = toQuizRow('q1', {

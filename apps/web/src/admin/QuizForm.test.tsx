@@ -230,3 +230,93 @@ describe('QuizForm new validation codes', () => {
     expect(document.querySelector('[data-field="negativeMarking.penalty"]')).toBeTruthy()
   })
 })
+
+describe('QuizForm age limits (Stage I)', () => {
+  const limit = { minAge: 8, maxAge: 14, asOf: '2027-01-01' }
+  const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+
+  it('has an Age limits section with the hint and three fields, empty by default', () => {
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={vi.fn()} />)
+    expect(screen.getByText('Age limits')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Candidates outside these ages can still take the quiz. Their results are flagged.',
+      ),
+    ).toBeTruthy()
+    expect(input('Minimum age').value).toBe('')
+    expect(input('Maximum age').value).toBe('')
+    expect(input('Age measured on').value).toBe('')
+    expect(input('Age measured on').type).toBe('date')
+  })
+
+  it('shows the stored limit', () => {
+    render(
+      <QuizForm
+        mode="edit"
+        initial={filled({ ageLimit: limit })}
+        locked={false}
+        onSave={vi.fn()}
+      />,
+    )
+    expect(input('Minimum age').value).toBe('8')
+    expect(input('Maximum age').value).toBe('14')
+    expect(input('Age measured on').value).toBe('2027-01-01')
+  })
+
+  it('saving with all three fields empty sends ageLimit: null', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.click(save())
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0]![0].ageLimit).toBeNull()
+  })
+
+  it('sends the typed limit', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.input(input('Minimum age'), { target: { value: '8' } })
+    fireEvent.input(input('Maximum age'), { target: { value: '14' } })
+    fireEvent.input(input('Age measured on'), { target: { value: '2027-01-01' } })
+    fireEvent.click(save())
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0]![0].ageLimit).toEqual(limit)
+  })
+
+  it('clearing a box sends null for it', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(
+      <QuizForm mode="edit" initial={filled({ ageLimit: limit })} locked={false} onSave={onSave} />,
+    )
+    fireEvent.input(input('Maximum age'), { target: { value: '' } })
+    fireEvent.click(save())
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0]![0].ageLimit).toEqual({ ...limit, maxAge: null })
+  })
+
+  it('stays editable when the quiz is locked', () => {
+    render(
+      <QuizForm mode="edit" initial={filled({ ageLimit: limit })} locked={true} onSave={vi.fn()} />,
+    )
+    for (const l of ['Minimum age', 'Maximum age', 'Age measured on']) {
+      expect(input(l).readOnly).toBe(false)
+      expect(input(l).disabled).toBe(false)
+    }
+  })
+
+  it('shows each server age error next to the right field', async () => {
+    const onSave = vi.fn().mockRejectedValue(
+      new ApiError('validation_failed', [
+        { field: 'ageLimit.minAge', code: 'age_invalid' },
+        { field: 'ageLimit', code: 'age_range_invalid' },
+        { field: 'ageLimit.asOf', code: 'age_as_of_required' },
+      ]),
+    )
+    render(<QuizForm mode="create" initial={filled()} locked={false} onSave={onSave} />)
+    fireEvent.click(save())
+    await screen.findByText(messageFor('age_range_invalid'))
+    const at = (field: string) => document.querySelector(`[data-field="${field}"]`)!.textContent
+    expect(at('ageLimit.minAge')).toBe(messageFor('age_invalid'))
+    expect(at('ageLimit')).toBe(messageFor('age_range_invalid'))
+    expect(at('ageLimit.asOf')).toBe(messageFor('age_as_of_required'))
+  })
+})
