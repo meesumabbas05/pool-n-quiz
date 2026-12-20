@@ -219,6 +219,23 @@ export function createFlow(deps: FlowDeps): Flow {
   }
 
   /**
+   * The server said the attempt is over (`deadline_passed` / `attempt_finished`) without naming an ID.
+   * When none is known yet, ask `getCurrentQuestion` once to learn it, then finish either way.
+   */
+  async function goDoneLearningId(c: Credentials | null) {
+    if (c && state.submissionId === null) {
+      try {
+        const cur = await api.getCurrentQuestion(c)
+        if (disposed || creds !== c) return
+        return goDone(idOf(cur))
+      } catch {
+        if (disposed || creds !== c) return
+      }
+    }
+    goDone()
+  }
+
+  /**
    * The stored attempt is void. A rejected pending one (`rejectedPending`, Stage D §D9) shows the
    * pending_rejected screen; any other void attempt uses up the attempt (§D11) and shows
    * attempt_voided. Neither offers a restart.
@@ -248,9 +265,9 @@ export function createFlow(deps: FlowDeps): Flow {
     trackedFor = c.attemptId
     queue = createTabEventQueue({
       send: (e) => api.logTabEvent({ ...c, ...e }),
-      onAutoSubmitted: goDone,
+      onAutoSubmitted: (id) => goDone(id),
       onFatal: (code) => {
-        if (code === 'attempt_finished' || code === 'deadline_passed') goDone()
+        if (FINISHED_CODES.has(code)) void goDoneLearningId(c)
       },
     })
     const q = queue
@@ -372,7 +389,7 @@ export function createFlow(deps: FlowDeps): Flow {
 
   /** The date of birth as 'YYYY-MM-DD' when all three selects hold a real date (the form checks it first). */
   function dobPayload(): { dob?: string } {
-    const r = dobFromParts(state.identity, Date.now())
+    const r = dobFromParts(state.identity, clock.now())
     return r.ok ? { dob: r.dob } : {}
   }
 
@@ -475,7 +492,7 @@ export function createFlow(deps: FlowDeps): Flow {
         if (clock.now() >= graceEnd) return set({ saving: false, reconnecting: false })
         return saveLoop(req, gen, n + 1)
       }
-      if (FINISHED_CODES.has(code)) return goDone()
+      if (FINISHED_CODES.has(code)) return goDoneLearningId(creds)
       if (code === 'not_current_question') return resync()
       return set({ saving: false, reconnecting: false, saveError: code })
     }
@@ -519,7 +536,7 @@ export function createFlow(deps: FlowDeps): Flow {
         if (gen !== saveGen) return
         return submitLoop(c, gen, n + 1)
       }
-      if (FINISHED_CODES.has(code)) return goDone()
+      if (FINISHED_CODES.has(code)) return goDoneLearningId(c)
       return set({ submitting: false, reconnecting: false, saveError: code })
     }
     if (gen === saveGen) goDone(result.submissionId)
@@ -576,7 +593,7 @@ export function createFlow(deps: FlowDeps): Flow {
       // Stage I: a date of birth that is partly chosen, does not exist or is in the future is refused
       // here with the server's codes; nothing chosen at all is left to the server (dob_required).
       const { dobDay, dobMonth, dobYear } = state.identity
-      const dob = dobFromParts(state.identity, Date.now())
+      const dob = dobFromParts(state.identity, clock.now())
       if (!dob.ok && (dobDay !== '' || dobMonth !== '' || dobYear !== '')) {
         fieldErrors.dob = dob.code
       }

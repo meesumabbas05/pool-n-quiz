@@ -130,6 +130,15 @@ describe('tab event queue', () => {
     expect(q.size()).toBe(0)
   })
 
+  it('passes the submission ID of an auto-submit on', async () => {
+    const onAuto = vi.fn()
+    const send = vi.fn(async () => ({ autoSubmitted: true, submissionId: 'ABCD-2345' }))
+    const q = createTabEventQueue({ send, onAutoSubmitted: onAuto, onFatal: () => {} })
+    q.push(ev(1))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onAuto).toHaveBeenCalledWith('ABCD-2345')
+  })
+
   it('reports autoSubmitted and stops sending', async () => {
     const onAuto = vi.fn()
     const send = vi.fn(async () => ({ autoSubmitted: true }))

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../admin/api-error.js'
+import { createServerClock, type ServerClock } from './clock.js'
 import { createFlow, type Flow } from './flow.js'
 import { createAttemptStore } from './store.js'
 import type { CandidateApi, Credentials, Progress, QuizPublic } from './types.js'
@@ -1210,6 +1211,173 @@ describe('date of birth and submission ID (Stage I)', () => {
     await flow.submitIdentity()
     expect(flow.state()).toMatchObject({ screen: 'pending', submissionId: ID })
     expect(JSON.parse(storage.m.get('quiz-attempt:maths')!).submissionId).toBe(ID)
+  })
+
+  it('an auto-submit through tab events shows the ID from that answer', async () => {
+    const { flow } = withId({
+      logTabEvent: vi.fn(async () => ({
+        tabSwitchCount: 3,
+        autoSubmitted: true,
+        submissionId: 'WXYZ-6789',
+      })),
+    })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    flow.tabLeave()
+    flow.tabBack()
+    await flush()
+    expect(flow.state()).toMatchObject({ screen: 'done', submissionId: 'WXYZ-6789' })
+  })
+
+  it('an auto-submit answer with a null ID keeps the one from the start', async () => {
+    const { flow } = withId({
+      logTabEvent: vi.fn(async () => ({
+        tabSwitchCount: 3,
+        autoSubmitted: true,
+        submissionId: null,
+      })),
+    })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    flow.tabLeave()
+    flow.tabBack()
+    await flush()
+    expect(flow.state()).toMatchObject({ screen: 'done', submissionId: ID })
+  })
+
+  describe.each(['deadline_passed', 'attempt_finished'])('%s with no ID known', (code) => {
+    const learnable = () => vi.fn(async () => ({ status: 'submitted' as const, submissionId: ID }))
+
+    it('on a save: asks getCurrentQuestion once and shows the ID', async () => {
+      const getCurrentQuestion = learnable()
+      const { flow } = setup({
+        getCurrentQuestion,
+        saveAnswer: vi.fn(async () => {
+          throw err(code)
+        }),
+      })
+      await flow.init()
+      fill(flow)
+      await flow.submitIdentity()
+      expect(flow.state().submissionId).toBeNull()
+      await flow.next()
+      expect(getCurrentQuestion).toHaveBeenCalledTimes(1)
+      expect(flow.state()).toMatchObject({ screen: 'done', submissionId: ID })
+    })
+
+    it('on a submit: asks getCurrentQuestion once and shows the ID', async () => {
+      const getCurrentQuestion = learnable()
+      const { flow } = setup({
+        getCurrentQuestion,
+        submitAttempt: vi.fn(async () => {
+          throw err(code)
+        }),
+      })
+      await flow.init()
+      fill(flow)
+      await flow.submitIdentity()
+      await flow.submit()
+      expect(getCurrentQuestion).toHaveBeenCalledTimes(1)
+      expect(flow.state()).toMatchObject({ screen: 'done', submissionId: ID })
+    })
+
+    it('on a tab event: asks getCurrentQuestion once and shows the ID', async () => {
+      const getCurrentQuestion = learnable()
+      const { flow } = setup({
+        getCurrentQuestion,
+        logTabEvent: vi.fn(async () => {
+          throw err(code)
+        }),
+      })
+      await flow.init()
+      fill(flow)
+      await flow.submitIdentity()
+      flow.tabLeave()
+      flow.tabBack()
+      await flush()
+      expect(flow.state()).toMatchObject({ screen: 'done', submissionId: ID })
+    })
+
+    it('when it cannot be learned the done screen shows without an ID', async () => {
+      const { flow } = setup({
+        getCurrentQuestion: vi.fn(async () => {
+          throw err('unavailable')
+        }),
+        submitAttempt: vi.fn(async () => {
+          throw err(code)
+        }),
+      })
+      await flow.init()
+      fill(flow)
+      await flow.submitIdentity()
+      await flow.submit()
+      expect(flow.state()).toMatchObject({ screen: 'done', submissionId: null })
+    })
+
+    it('when the ID is already known there is no extra call', async () => {
+      const getCurrentQuestion = learnable()
+      const { flow } = withId({
+        getCurrentQuestion,
+        submitAttempt: vi.fn(async () => {
+          throw err(code)
+        }),
+      })
+      await flow.init()
+      fill(flow)
+      await flow.submitIdentity()
+      await flow.submit()
+      expect(getCurrentQuestion).not.toHaveBeenCalled()
+      expect(flow.state()).toMatchObject({ screen: 'done', submissionId: ID })
+    })
+  })
+
+  describe('the date checks use the server-synced clock, not the device clock', () => {
+    // device: 2023-11-15 in Karachi; the server clock is one day ahead: 2023-11-16
+    const ahead = () => {
+      const clock = createServerClock()
+      clock.sync(NOW + 86_400_000)
+      return clock
+    }
+    const make = (clock: ServerClock) => {
+      const api: CandidateApi = {
+        getQuizPublic: vi.fn(async () => info()),
+        startAttempt: vi.fn(async () => ({ status: 'started' as const, ...creds, ...progress(0) })),
+        getCurrentQuestion: vi.fn(),
+        saveAnswer: vi.fn(),
+        submitAttempt: vi.fn(),
+        logTabEvent: vi.fn(),
+      }
+      const flow = createFlow({
+        slug: 'maths',
+        api,
+        store: createAttemptStore('maths', memoryStorage()),
+        random: () => 0,
+        clock,
+      })
+      return { flow, api }
+    }
+
+    it("a DoB of the server's today is accepted though the device date is a day behind", async () => {
+      const { flow, api } = make(ahead())
+      await flow.init()
+      flow.setIdentity({ name: 'Ali', fatherName: 'Ahmed', phone: '0300 1234567' })
+      flow.setIdentity({ dobDay: '16', dobMonth: '11', dobYear: '2023' })
+      await flow.submitIdentity()
+      expect(flow.state().fieldErrors.dob).toBeUndefined()
+      expect(api.startAttempt).toHaveBeenCalledWith(expect.objectContaining({ dob: '2023-11-16' }))
+    })
+
+    it("a DoB after the server's today is refused", async () => {
+      const { flow, api } = make(ahead())
+      await flow.init()
+      flow.setIdentity({ name: 'Ali', fatherName: 'Ahmed', phone: '0300 1234567' })
+      flow.setIdentity({ dobDay: '17', dobMonth: '11', dobYear: '2023' })
+      await flow.submitIdentity()
+      expect(flow.state().fieldErrors).toEqual({ dob: 'dob_in_future' })
+      expect(api.startAttempt).not.toHaveBeenCalled()
+    })
   })
 
   it('a new candidate starts without the previous ID', async () => {

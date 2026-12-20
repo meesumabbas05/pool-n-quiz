@@ -205,7 +205,7 @@ function DobField({ flow, s, lang }: P) {
   const code = s.fieldErrors.dob
   const errKey = code ? (`err.${code}` as Key) : null
   const message = code ? (errKey && errKey in en ? t(lang, errKey) : t(lang, 'err.invalid')) : null
-  const years = dobYears(Date.now())
+  const years = dobYears(flow.clock.now())
   const pick = (
     name: 'dobDay' | 'dobMonth' | 'dobYear',
     label: Key,
@@ -481,15 +481,12 @@ export function DoneScreen({ flow, s, lang }: { flow: Flow; s: FlowState; lang: 
       <h1>{t(lang, 'done.title')}</h1>
       <p>{t(lang, 'done.body')}</p>
       {s.submissionId && (
-        <div class="cq-sid">
-          <span class="lbl">{t(lang, 'done.submissionId')}</span>
+        <div class="cq-sid" role="group" aria-labelledby="cq-sid-lbl">
+          <span class="lbl" id="cq-sid-lbl">
+            {t(lang, 'done.submissionId')}
+          </span>
           {/* an ID is Latin letters and digits whatever the page language: always left to right */}
-          <strong
-            class="cq-sid-code"
-            dir="ltr"
-            lang="en"
-            aria-label={s.submissionId.split('').join(' ')}
-          >
+          <strong class="cq-sid-code" dir="ltr" lang="en">
             {s.submissionId}
           </strong>
           <span class="hint">{t(lang, 'done.keepId')}</span>

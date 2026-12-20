@@ -102,5 +102,5 @@ export interface CandidateApi {
   ): Promise<{ status: 'submitted' | 'timed_out' } & Partial<WithSubmissionId>>
   logTabEvent(
     req: Credentials & { leftAt: number; returnedAt: number },
-  ): Promise<{ tabSwitchCount: number; autoSubmitted: boolean }>
+  ): Promise<{ tabSwitchCount: number; autoSubmitted: boolean; submissionId?: string | null }>
 }

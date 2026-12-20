@@ -343,6 +343,12 @@ describe('QuizView', () => {
       expect(id.getAttribute('dir')).toBe('ltr')
       expect(screen.getByText(en['done.submissionId'])).toBeTruthy()
       expect(screen.getByText(en['done.keepId'])).toBeTruthy()
+      // the ID is read as it is written: no aria-label on it, the visible label names the group
+      expect(id.hasAttribute('aria-label')).toBe(false)
+      const group = id.closest('[role="group"]')!
+      expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe(
+        en['done.submissionId'],
+      )
     })
 
     it('without an ID the label and the ID are not shown', async () => {

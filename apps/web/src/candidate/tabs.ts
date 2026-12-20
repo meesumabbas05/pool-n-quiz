@@ -60,8 +60,9 @@ export type TabEventQueue = {
  * bad, so the events are moot).
  */
 export function createTabEventQueue(opts: {
-  send: (e: TabEvent) => Promise<{ autoSubmitted: boolean }>
-  onAutoSubmitted: () => void
+  send: (e: TabEvent) => Promise<{ autoSubmitted: boolean; submissionId?: string | null }>
+  /** The attempt was auto-submitted; `submissionId` is the one the server reported (null: an old attempt). */
+  onAutoSubmitted: (submissionId?: string | null) => void
   onFatal: (code: string) => void
 }): TabEventQueue {
   const queue: TabEvent[] = []
@@ -89,7 +90,7 @@ export function createTabEventQueue(opts: {
       if (res.autoSubmitted) {
         stopped = true
         queue.length = 0
-        opts.onAutoSubmitted()
+        opts.onAutoSubmitted(res.submissionId)
         return
       }
       void pump()
