@@ -20,7 +20,13 @@
     "test:f": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-f/functions\"",
     "test:f:run": "vitest run tests/stage-f/functions",
     "test:g:unit": "vitest run tests/stage-g/unit",
-    "test:g": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-g/load\""
+    "test:g": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-g/load\"",
+    "test:h": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-h/functions\"",
+    "test:h:run": "vitest run tests/stage-h/functions",
+    "test:h:rules": "firebase emulators:exec --only firestore --project demo-quiz \"vitest run tests/stage-h/rules\"",
+    "test:i:unit": "vitest run tests/stage-i/unit",
+    "test:i": "cd .. && VITE_FIREBASE_API_KEY=acceptance VITE_FIREBASE_AUTH_DOMAIN=demo-quiz.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-quiz VITE_FIREBASE_APP_ID=acceptance pnpm build && firebase emulators:exec --only auth,firestore,functions --project demo-quiz \"cd acceptance && pnpm exec vitest run tests/stage-i/functions\"",
+    "test:i:run": "vitest run tests/stage-i/functions"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",

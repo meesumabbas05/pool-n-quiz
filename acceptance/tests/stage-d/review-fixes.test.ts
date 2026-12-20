@@ -1,7 +1,7 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { describe, expect, it } from 'vitest';
 import { adminDb, expectCallError, expectOk } from '../harness/emulators';
-import { attemptsCol, cand, errorCodes, freshQuizQ, identity, start, startOk, tok } from './helpers';
+import { attemptsCol, cand, errorCodes, freshQuizQ, identity, SID, start, startOk, tok } from './helpers';
 
 // Added after the Stage D review (contract commit 560f724).
 describe('D8 review fixes', () => {
@@ -62,11 +62,11 @@ describe('D8 review fixes', () => {
       const q = await freshQuizQ();
       const id = identity();
       const a = await startOk(q.slug, id);
-      expect(expectOk(await cand('submitAttempt', tok(a)))).toEqual({ status: 'submitted' });
+      expect(expectOk(await cand('submitAttempt', tok(a)))).toEqual({ status: 'submitted', submissionId: SID });
       const key = (await attemptsCol(q.quizId).doc(a.attemptId).get()).data()!.candidateKey;
       await adminDb().doc(`quizzes/${q.quizId}/candidates/${key}`).set({ extraAttemptsGranted: FieldValue.increment(1) }, { merge: true });
       const b = await startOk(q.slug, id);
-      expect(expectOk(await cand('submitAttempt', tok(b)))).toEqual({ status: 'submitted' });
+      expect(expectOk(await cand('submitAttempt', tok(b)))).toEqual({ status: 'submitted', submissionId: SID });
       const target = voided === 'first' ? a : b;
       await attemptsCol(q.quizId).doc(target.attemptId).update({ status: 'void', voidReason: 'cheating', voidedAt: Timestamp.now() });
       expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'already_attempted');

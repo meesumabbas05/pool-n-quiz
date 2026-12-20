@@ -4,6 +4,8 @@ import { loadExpireOverdueAttempts } from './expire-helper';
 import {
   attemptDoc,
   cand,
+  DOB,
+  SID,
   freshQuizQ,
   identity,
   setDeadline,
@@ -24,7 +26,7 @@ describe('D6 time-outs', () => {
     const grace = await startOk(q.slug, identity()); // deadline now - 5 s (inside the 10 s grace)
     const live = await startOk(q.slug, identity()); // untouched
     const done = await startOk(q.slug, identity()); // submitted, deadline moved to the past
-    expect(expectOk(await cand('submitAttempt', tok(done)))).toEqual({ status: 'submitted' });
+    expect(expectOk(await cand('submitAttempt', tok(done)))).toEqual({ status: 'submitted', submissionId: SID });
     await setDeadline(q.quizId, over.attemptId, now - 60_000);
     await setDeadline(q.quizId, grace.attemptId, now - 5_000);
     await setDeadline(q.quizId, done.attemptId, now - 60_000);
@@ -35,8 +37,8 @@ describe('D6 time-outs', () => {
       overrides: { rules: { newNameOnSamePhone: 'approval', autoNamesPerPhone: 3, defaultCountryCode: '92' } },
     });
     const phone = '0345 9998877';
-    await startOk(ap.slug, { name: 'First', fatherName: 'Father', phone });
-    const pend = expectOk(await start(ap.slug, { name: 'Second', fatherName: 'Father', phone }));
+    await startOk(ap.slug, { name: 'First', fatherName: 'Father', phone, dob: DOB });
+    const pend = expectOk(await start(ap.slug, { name: 'Second', fatherName: 'Father', phone, dob: DOB }));
     expect(pend.status).toBe('pending');
 
     // `now` is honoured: two minutes ago nothing was overdue.
@@ -74,7 +76,7 @@ describe('D6 time-outs', () => {
     expect(att.status).toBe('timed_out');
     expect(toMs(att.submittedAt)).toBe(deadline);
     expect(att.timeTakenSec).toBe(60);
-    expect(expectOk(await cand('submitAttempt', tok(r)))).toEqual({ status: 'timed_out' });
+    expect(expectOk(await cand('submitAttempt', tok(r)))).toEqual({ status: 'timed_out', submissionId: SID });
 
     // An expired in_progress attempt does not block the identity as "in progress elsewhere":
     // it is timed out first and then counts as the finished attempt.
@@ -87,7 +89,7 @@ describe('D6 time-outs', () => {
     // submitAttempt past the grace -> timed_out instead of submitted
     const r3 = await startOk(q.slug, identity());
     await setDeadline(q.quizId, r3.attemptId, Date.now() - 20_000);
-    expect(expectOk(await cand('submitAttempt', tok(r3)))).toEqual({ status: 'timed_out' });
+    expect(expectOk(await cand('submitAttempt', tok(r3)))).toEqual({ status: 'timed_out', submissionId: SID });
     const a3 = await attemptDoc(q.quizId, r3.attemptId);
     expect(a3.status).toBe('timed_out');
     expect(a3.timeTakenSec).toBe(60);

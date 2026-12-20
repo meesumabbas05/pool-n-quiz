@@ -195,7 +195,20 @@ export function phoneNormOf(local: string): string {
   return '92' + local.replace(/\D/g, '').replace(/^0/, '');
 }
 
-export type Identity = { name: string; fatherName: string; phone: string; backupPhone?: string; email?: string };
+export type Identity = { name: string; fatherName: string; phone: string; backupPhone?: string; email?: string; dob?: string };
+
+/** A valid date of birth (Stage I §I3: `dob` is required on every start from typed identity). */
+export const DOB = '2010-05-15';
+
+/** Submission ID format (Stage I §I4): `XXXX-XXXX` from SUBMISSION_ID_ALPHABET (no 0, 1, I, L, O). */
+export const SUBMISSION_ID_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/;
+/** Asymmetric matcher for a submissionId in a candidate response (Stage I §I4). */
+export const SID = expect.stringMatching(SUBMISSION_ID_RE);
+/** A copy of a candidate response without `submissionId` (where Stage I leaves its presence open). */
+export function withoutSid<T extends Record<string, any>>(r: T): Omit<T, 'submissionId'> {
+  const { submissionId: _sid, ...rest } = r;
+  return rest;
+}
 
 let nameSeq = 0;
 /** ASCII-only identity so normalisation is unambiguous: nameNorm = lowercase letters/digits. */
@@ -204,7 +217,7 @@ export function identity(over: Partial<Identity> = {}): Identity {
   // letters only: names must be English letters (§D10), so the sequence is spelled a, b, ..., z, ba, bb, ...
   let n = nameSeq, word = '';
   do { word = String.fromCharCode(97 + (n % 26)) + word; n = Math.floor(n / 26); } while (n > 0);
-  return { name: `Candidate ${word}`, fatherName: 'Father', phone: uniquePhone(), ...over };
+  return { name: `Candidate ${word}`, fatherName: 'Father', phone: uniquePhone(), dob: DOB, ...over };
 }
 
 /** Expected candidate key for ASCII identities: sha256 hex of `${phoneNorm}|${nameNorm}|${fatherNorm}`. */
@@ -226,8 +239,9 @@ export type StartResult =
       questionCount: number;
       questionIndex: number;
       question: QuestionView;
+      submissionId: string | null;
     }
-  | { status: 'pending'; attemptId: string; attemptToken: string };
+  | { status: 'pending'; attemptId: string; attemptToken: string; submissionId: string | null };
 
 export function start(slug: string, id: Identity, extra: Record<string, unknown> = {}) {
   return cand<StartResult>('startAttempt', { slug, language: 'en', ...id, ...extra });

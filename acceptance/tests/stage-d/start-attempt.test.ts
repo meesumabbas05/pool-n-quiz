@@ -4,6 +4,8 @@ import { adminDb, callFn, expectCallError, expectOk, sleep, type CallResult } fr
 import {
   attemptDoc,
   cand,
+  DOB,
+  SID,
   attemptsCol,
   displayedOptions,
   errorCodes,
@@ -77,7 +79,7 @@ describe('D3 startAttempt', () => {
   it('D3.2 attempt, candidate and phone docs; token stored only as hash; quiz locked', async () => {
     const q = await freshQuizQ();
     expect((await adminDb().doc(`quizzes/${q.quizId}`).get()).data()!.lockedAt).toBeNull();
-    const id = { name: 'Ali', fatherName: 'Khan', phone: PHONE };
+    const id = { name: 'Ali', fatherName: 'Khan', phone: PHONE, dob: DOB };
     const r = await startOk(q.slug, id);
     const att = await attemptDoc(q.quizId, r.attemptId);
     expect(att.status).toBe('in_progress');
@@ -174,15 +176,15 @@ describe('D3 startAttempt', () => {
 
   it('D3.5 same identity formatted differently without token -> attempt_in_progress_elsewhere', async () => {
     const q = await freshQuizQ();
-    await startOk(q.slug, { name: 'Ali', fatherName: 'Khan', phone: PHONE });
+    await startOk(q.slug, { name: 'Ali', fatherName: 'Khan', phone: PHONE, dob: DOB });
     expectCallError(
-      await start(q.slug, { name: 'ALI', fatherName: ' KHAN ', phone: '+92 300-1234567' }),
+      await start(q.slug, { name: 'ALI', fatherName: ' KHAN ', phone: '+92 300-1234567', dob: DOB }),
       'FAILED_PRECONDITION',
       'attempt_in_progress_elsewhere',
     );
     // A wrong token is ignored (no error) and still ends in the same refusal.
     expectCallError(
-      await start(q.slug, { name: 'Ali', fatherName: 'Khan', phone: PHONE }, { attemptId: 'nope', attemptToken: 'bad' }),
+      await start(q.slug, { name: 'Ali', fatherName: 'Khan', phone: PHONE, dob: DOB }, { attemptId: 'nope', attemptToken: 'bad' }),
       'FAILED_PRECONDITION',
       'attempt_in_progress_elsewhere',
     );
@@ -234,10 +236,11 @@ describe('D3 startAttempt', () => {
       expectCallError(res, 'INVALID_ARGUMENT', 'validation_failed');
       expect(errorCodes(res), JSON.stringify(over)).toEqual([code]);
     }
+    // Stage I §I3: no dob -> dob_required in the same list
     const all = await start(q.slug, { name: '', fatherName: '...', phone: 'abc', backupPhone: 'xyz', email: 'bad' });
     expectCallError(all, 'INVALID_ARGUMENT', 'validation_failed');
     expect([...errorCodes(all)].sort()).toEqual(
-      ['backup_phone_invalid', 'email_invalid', 'father_name_required', 'name_required', 'phone_invalid'].sort(),
+      ['backup_phone_invalid', 'dob_required', 'email_invalid', 'father_name_required', 'name_required', 'phone_invalid'].sort(),
     );
     // valid optional fields are accepted
     const ok = await startOk(q.slug, identity({ backupPhone: '0321 7654321', email: 'ali@example.com' }));
@@ -249,7 +252,7 @@ describe('D3 startAttempt', () => {
     const q = await freshQuizQ();
     const id = identity();
     const r1 = await startOk(q.slug, id);
-    expect(await submit(tok(r1))).toEqual({ status: 'submitted' });
+    expect(await submit(tok(r1))).toEqual({ status: 'submitted', submissionId: SID });
     expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'already_attempted');
     const att1 = await attemptDoc(q.quizId, r1.attemptId);
     await adminDb().doc(`quizzes/${q.quizId}/candidates/${att1.candidateKey}`).update({ extraAttemptsGranted: 1 });
@@ -261,7 +264,7 @@ describe('D3 startAttempt', () => {
     expect(att2.candidateKey).toBe(att1.candidateKey);
     const overlap = (att2.questionIds as string[]).filter((x) => att1.questionIds.includes(x));
     expect(overlap).toEqual([]);
-    expect(await submit(tok(r2))).toEqual({ status: 'submitted' });
+    expect(await submit(tok(r2))).toEqual({ status: 'submitted', submissionId: SID });
     expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'already_attempted');
   });
 
@@ -270,10 +273,10 @@ describe('D3 startAttempt', () => {
     const phone = '0345 1112233';
     const phoneNorm = phoneNormOf(phone);
     for (const n of ['Aa', 'Bb', 'Cc']) {
-      const r = await startOk(q.slug, { name: n, fatherName: 'Father', phone });
+      const r = await startOk(q.slug, { name: n, fatherName: 'Father', phone, dob: DOB });
       expect(r.status).toBe('started');
     }
-    const fourth = { name: 'Dd', fatherName: 'Father', phone };
+    const fourth = { name: 'Dd', fatherName: 'Father', phone, dob: DOB };
     const p = expectOk(await start(q.slug, fourth));
     expect(p.status).toBe('pending');
     expect(typeof p.attemptId).toBe('string');
@@ -316,8 +319,8 @@ describe('D3 startAttempt', () => {
       overrides: { rules: { newNameOnSamePhone: 'approval', autoNamesPerPhone: 3, defaultCountryCode: '92' } },
     });
     const phone = '0345 2223344';
-    expect((await startOk(q.slug, { name: 'First', fatherName: 'Father', phone })).status).toBe('started');
-    const p = expectOk(await start(q.slug, { name: 'Second', fatherName: 'Father', phone }));
+    expect((await startOk(q.slug, { name: 'First', fatherName: 'Father', phone, dob: DOB })).status).toBe('started');
+    const p = expectOk(await start(q.slug, { name: 'Second', fatherName: 'Father', phone, dob: DOB }));
     expect(p.status).toBe('pending');
     expect((await attemptDoc(q.quizId, p.attemptId)).status).toBe('pending');
   });
@@ -326,14 +329,14 @@ describe('D3 startAttempt', () => {
     const q = await freshQuizQ({ bank: { gk: { active: 4 }, sci: { active: 6 } } });
     const phone = '0345 3334455';
     const pn = phoneNormOf(phone);
-    const r1 = await startOk(q.slug, { name: 'One', fatherName: 'Father', phone });
+    const r1 = await startOk(q.slug, { name: 'One', fatherName: 'Father', phone, dob: DOB });
     const a1 = await attemptDoc(q.quizId, r1.attemptId);
     expect(a1.flags ?? []).not.toContain('bank_reused');
     const gk1 = (a1.questionIds as string[]).filter((x) => x.startsWith('gk-'));
     const unseenGk = ['gk-1', 'gk-2', 'gk-3', 'gk-4'].filter((x) => !gk1.includes(x));
     expect(unseenGk).toHaveLength(1);
 
-    const r2 = await startOk(q.slug, { name: 'Two', fatherName: 'Father', phone });
+    const r2 = await startOk(q.slug, { name: 'Two', fatherName: 'Father', phone, dob: DOB });
     const a2 = await attemptDoc(q.quizId, r2.attemptId);
     const gk2 = (a2.questionIds as string[]).filter((x) => x.startsWith('gk-'));
     const sci2 = (a2.questionIds as string[]).filter((x) => x.startsWith('sci-'));

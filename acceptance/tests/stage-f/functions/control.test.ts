@@ -4,6 +4,9 @@ import { adminDb, auditLogs, callFn, expectCallError, expectOk, type CallResult 
 import {
   attemptDoc,
   cand,
+  DOB,
+  SID,
+  withoutSid,
   freshQuizQ,
   identity,
   newOwner,
@@ -27,7 +30,7 @@ function expectReasonRequired(res: CallResult) {
 }
 
 async function pendingOn(q: QuizSetup, phone: string, name: string) {
-  const p = expectOk(await start(q.slug, { name, fatherName: 'Father', phone }));
+  const p = expectOk(await start(q.slug, { name, fatherName: 'Father', phone, dob: DOB }));
   expect(p.status).toBe('pending');
   return p as { status: 'pending'; attemptId: string; attemptToken: string };
 }
@@ -36,7 +39,7 @@ describe('F2 admin control', () => {
   it('F2.1 decidePending approve -> approved and the candidate starts with the token; reject -> void; non-pending -> not_pending', async () => {
     const q = await freshQuizQ({ overrides: approvalRules });
     const phone = '0345 5556677';
-    const first = await startOk(q.slug, { name: 'First', fatherName: 'Father', phone });
+    const first = await startOk(q.slug, { name: 'First', fatherName: 'Father', phone, dob: DOB });
     const p2 = await pendingOn(q, phone, 'Second');
     const p3 = await pendingOn(q, phone, 'Third');
     const p4 = await pendingOn(q, phone, 'Fourth');
@@ -50,7 +53,7 @@ describe('F2 admin control', () => {
     expect(d2.decidedBy).toBe(q.owner.uid);
     expect(d2.decidedAt).toBeInstanceOf(Timestamp);
     expect(Math.abs(toMs(d2.decidedAt)! - t0)).toBeLessThan(30_000);
-    const s = await startOk(q.slug, { name: 'Second', fatherName: 'Father', phone }, tok(p2));
+    const s = await startOk(q.slug, { name: 'Second', fatherName: 'Father', phone, dob: DOB }, tok(p2));
     expect(s.status).toBe('started');
     expect(s.attemptId).toBe(p2.attemptId);
     expect((await attemptDoc(q.quizId, p2.attemptId)).status).toBe('in_progress');
@@ -63,7 +66,7 @@ describe('F2 admin control', () => {
     expect(d3.voidReason).toBe('duplicate person');
     expect(d3.decisionNote).toBe('duplicate person');
     expect(d3.decidedBy).toBe(q.owner.uid);
-    expect(expectOk(await cand('getCurrentQuestion', tok(p3)))).toEqual({ status: 'void', rejectedPending: true });
+    expect(withoutSid(expectOk(await cand('getCurrentQuestion', tok(p3))))).toEqual({ status: 'void', rejectedPending: true });
 
     expect(expectOk(await admin(q, 'decidePending', { attemptId: p4.attemptId, decision: 'reject' }))).toEqual({
       status: 'void',
@@ -82,7 +85,7 @@ describe('F2 admin control', () => {
     const q = await freshQuizQ();
     const id = identity();
     const r1 = await startOk(q.slug, id);
-    expect(expectOk(await cand('submitAttempt', tok(r1)))).toEqual({ status: 'submitted' });
+    expect(expectOk(await cand('submitAttempt', tok(r1)))).toEqual({ status: 'submitted', submissionId: SID });
     expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'already_attempted');
     const key = (await attemptDoc(q.quizId, r1.attemptId)).candidateKey as string;
 
@@ -116,7 +119,7 @@ describe('F2 admin control', () => {
     const d1 = await attemptDoc(q.quizId, r1.attemptId);
     expect(d1.status).toBe('void');
     expect(d1.voidReason).toBe('stuck on old phone');
-    expect(expectOk(await cand('getCurrentQuestion', tok(r1)))).toEqual({ status: 'void', rejectedPending: false });
+    expect(withoutSid(expectOk(await cand('getCurrentQuestion', tok(r1))))).toEqual({ status: 'void', rejectedPending: false });
 
     // §F6 / §D11: voiding alone does not free the candidate
     expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'attempt_voided');
@@ -130,14 +133,14 @@ describe('F2 admin control', () => {
     expect((await attemptDoc(q.quizId, r2.attemptId)).isRedo).toBe(true);
 
     // exactly one more: after it, the candidate is done
-    expect(expectOk(await cand('submitAttempt', tok(r2)))).toEqual({ status: 'submitted' });
+    expect(expectOk(await cand('submitAttempt', tok(r2)))).toEqual({ status: 'submitted', submissionId: SID });
     expectCallError(await start(q.slug, id), 'FAILED_PRECONDITION', 'already_attempted');
   });
 
   it('F2.4 setDisqualified on attempts and candidates, undo, unknown targets, audit', async () => {
     const q = await freshQuizQ();
     const r = await startOk(q.slug, identity());
-    expect(expectOk(await cand('submitAttempt', tok(r)))).toEqual({ status: 'submitted' });
+    expect(expectOk(await cand('submitAttempt', tok(r)))).toEqual({ status: 'submitted', submissionId: SID });
     const key = (await attemptDoc(q.quizId, r.attemptId)).candidateKey as string;
     const candDoc = async () => (await adminDb().doc(`quizzes/${q.quizId}/candidates/${key}`).get()).data()!;
 
@@ -191,7 +194,7 @@ describe('F2 admin control', () => {
   it('F2.5 every F2 function is owner-only', async () => {
     const q = await freshQuizQ({ overrides: approvalRules });
     const phone = '0345 7778899';
-    const r = await startOk(q.slug, { name: 'One', fatherName: 'Father', phone });
+    const r = await startOk(q.slug, { name: 'One', fatherName: 'Father', phone, dob: DOB });
     const p = await pendingOn(q, phone, 'Two');
     const key = (await attemptDoc(q.quizId, r.attemptId)).candidateKey;
     const other = await newOwner('other');
@@ -214,7 +217,7 @@ describe('F5 review amendments', () => {
   it('F5.1 voidAttempt on a pending attempt -> not_voidable; the name still needs approval', async () => {
     const q = await freshQuizQ({ overrides: approvalRules });
     const phone = identity().phone;
-    await startOk(q.slug, { name: 'First', fatherName: 'Father', phone });
+    await startOk(q.slug, { name: 'First', fatherName: 'Father', phone, dob: DOB });
     const p = await pendingOn(q, phone, 'Second');
     expectCallError(await admin(q, 'voidAttempt', { attemptId: p.attemptId, reason: 'suspicious' }), 'FAILED_PRECONDITION', 'not_voidable');
     expect((await attemptDoc(q.quizId, p.attemptId)).status).toBe('pending');

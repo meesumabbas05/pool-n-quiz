@@ -3,6 +3,7 @@ import { callFn, expectCallError, expectOk } from '../harness/emulators';
 import {
   attemptDoc,
   cand,
+  SID,
   displayedOptions,
   expectNoForbiddenKeys,
   freshQuizQ,
@@ -88,7 +89,7 @@ describe('D4 taking the quiz', () => {
     expect(expectOk(await saveAnswer(t, 4, 0))).toEqual({ status: 'last_answered' });
     // retry of the last answer returns the same response
     expect(expectOk(await saveAnswer(t, 4, 0))).toEqual({ status: 'last_answered' });
-    expect(expectOk(await cand('submitAttempt', t))).toEqual({ status: 'submitted' });
+    expect(expectOk(await cand('submitAttempt', t))).toEqual({ status: 'submitted', submissionId: SID });
     const att = await attemptDoc(q.quizId, r.attemptId);
     expect(att.status).toBe('submitted');
     expect(Object.keys(att.answers)).toHaveLength(5);
@@ -100,7 +101,7 @@ describe('D4 taking the quiz', () => {
     expect(att.timeTakenSec).toBeGreaterThanOrEqual(0);
     expect(att.timeTakenSec).toBeLessThanOrEqual(60);
     expect(att.timeTakenSec).toBe(Math.min(60, Math.ceil((submittedAt - startedAt) / 1000)));
-    expect(expectOk(await cand('submitAttempt', t))).toEqual({ status: 'submitted' });
+    expect(expectOk(await cand('submitAttempt', t))).toEqual({ status: 'submitted', submissionId: SID });
     expect(toMs((await attemptDoc(q.quizId, r.attemptId)).submittedAt)).toBe(submittedAt);
   });
 
@@ -147,7 +148,7 @@ describe('D4 taking the quiz', () => {
   it('D4.7 after finishing: saveAnswer -> attempt_finished; getCurrentQuestion -> { status } only', async () => {
     const { r, t } = await started();
     expectOk(await saveAnswer(t, 0, 0));
-    expect(expectOk(await cand('submitAttempt', t))).toEqual({ status: 'submitted' });
+    expect(expectOk(await cand('submitAttempt', t))).toEqual({ status: 'submitted', submissionId: SID });
     expectCallError(await saveAnswer(t, 1, 0), 'FAILED_PRECONDITION', 'attempt_finished');
     const g = expectOk(await cand('getCurrentQuestion', t));
     expect(g.status).toBe('submitted');
@@ -216,6 +217,7 @@ describe('D4 taking the quiz', () => {
     expect(expectOk(await cand('logTabEvent', { ...ta, leftAt: 3000, returnedAt: 3500 }))).toEqual({
       tabSwitchCount: 2,
       autoSubmitted: true,
+      submissionId: SID, // Stage I4: a response that reports the attempt finished carries the ID
     });
     const aa = await attemptDoc(auto.quizId, ra.attemptId);
     expect(aa.status).toBe('submitted');

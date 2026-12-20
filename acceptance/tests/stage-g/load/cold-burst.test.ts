@@ -38,6 +38,7 @@ describe('G7.3 cold burst', () => {
           name: `Burst${word(i)}`,
           fatherName: `Father${word(i)}`,
           phone: `030071${String(100000 + i).slice(1)}`,
+          dob: '2010-05-15', // Stage I §I3: dob is required
         }),
       ),
     );
@@ -64,7 +65,7 @@ describe('G7.3 cold burst', () => {
     const language = ((await call('getQuizPublic', { slug })).body.result.languages as string[])[0];
     if (!getApps().length) initializeApp({ projectId: 'demo-quiz' });
     const db = getFirestore();
-    const who = { slug, language, name: 'Racer', fatherName: 'Fatherof', phone: '03009876543' };
+    const who = { slug, language, name: 'Racer', fatherName: 'Fatherof', phone: '03009876543', dob: '2010-05-15' };
 
     const first = await call('startAttempt', who);
     expect(first.body.result?.status, JSON.stringify(first.body)).toBe('started');

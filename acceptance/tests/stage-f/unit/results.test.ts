@@ -40,6 +40,8 @@ function att(
     flags: [],
     isRedo: false,
     attemptDisqualifiedReason: null,
+    dob: null, // Stage I §I5
+    submissionId: null, // Stage I §I5
     ...over,
   };
   a.attemptDisqualified = a.attemptDisqualifiedReason !== null;
@@ -74,6 +76,10 @@ function row(id: string, over: Partial<Row> = {}): Row {
     disqualifiedReason: null,
     score: 4.75,
     rank: 1,
+    submissionId: null, // Stage I §I5
+    dob: null,
+    age: null,
+    ageCheck: null,
     ...over,
   } as Row;
 }
@@ -132,6 +138,11 @@ describe('F3.1 buildResultRows', () => {
       disqualifiedReason: null,
       score: 5,
       rank: 2,
+      // Stage I §I5: no dob, no submission ID, no age limit
+      submissionId: null,
+      dob: null,
+      age: null,
+      ageCheck: null,
     });
     expect(rows[0]!.status).toBe('timed_out');
     expect(rows[0]!.name).toBe('Bilal');
@@ -264,6 +275,8 @@ describe('F3.5 RESULT_COLUMNS and resultsCsv', () => {
   const COLS = [
     'rank', 'name', 'father_name', 'phone', 'language', 'window', 'score', 'correct', 'wrong', 'unanswered',
     'time_taken_sec', 'tab_switches', 'tab_away_sec', 'flags', 'redo', 'disqualified_reason',
+    // Stage I §I5: appended at the end
+    'submission_id', 'dob', 'age', 'age_check',
   ];
 
   it('F3.5 RESULT_COLUMNS exact', () => {
