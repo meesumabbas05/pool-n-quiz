@@ -112,3 +112,8 @@ Format: stage · file:line · issue · reviewer suggestion
 - R-G-L7 · rules-matrix guard · nothing asserts every known rules path has at least one matrix row (the matrix is complete today).
 - Owner note (Stage G): lockedAt is now set milliseconds after the first attempt commits; an updateQuiz in that gap could still change scoring fields. Accepted as harmless in practice.
 - Owner note (Stage G): the 1,000-candidate load run, backup IAM, restore and rollback can only be verified on a real staging project.
+
+## Stage H (co-admins)
+
+- **R-H-L1 Stale-lock takeover race.** `withQuizLock` in `functions/src/co-admins.ts` deletes a lock older than 60 s without checking it is still the same lock. If two callers find the same stale lock at once, one can delete the other's fresh lock, and two co-admin changes on one quiz could then overlap. A stale lock only exists after a crashed call, and the transactions underneath still keep the data consistent. Fix: delete in a transaction that re-checks `at`.
+- **R-H-L2 Invites to unverified accounts reset their password.** Adding an email whose account exists but is not verified sets a random password and signs that account out (H7 take-back). The invitee then sets a password from the email link. This is intended, but the owner should know.

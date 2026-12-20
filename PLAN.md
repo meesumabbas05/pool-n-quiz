@@ -87,6 +87,7 @@ These override the requirements doc where they differ.
 8. **No git remote yet.** Commit locally; ask the owner before creating a GitHub repo or pushing.
 9. **Names and details are typed in English only** (owner, 2026-12-18). No Urdu-script folding is added to name matching; R-A15 is closed.
 10. **Co-admins per quiz** (owner, 2026-12-18; contract [stage-h-co-admins.md](docs/contracts/stage-h-co-admins.md)). The creator can add other admins to a quiz by email, as an addition and never instead of themselves, and can remove them. Only the creator manages co-admins. Co-admins can do everything except archive and managing admins. An invite creates the account and Firebase emails a set-your-password link; public sign-up is then turned off.
+11. **Date of birth, age limits, submission ID** (owner, 2026-12-20; contract [stage-i-dob-age-submission-id.md](docs/contracts/stage-i-dob-age-submission-id.md)). Every candidate enters a DoB (required, recorded, not part of identity). A quiz can set a min and max age measured on a chosen date. Candidates outside the range still take the quiz; their results are flagged and filterable. Each attempt gets a short submission ID shown on the finish page and searchable by admins.
 
 ## Design notes and gaps found in the doc
 1. **Timeline.** 12 Rajab 1448 falls around 21–22 Dec 2026, i.e. days away. If that's the real deadline, phase 1 must be cut further; suggested must-haves: M0–M6, gradeQuiz, a basic results table, export. Filters, same-phone view, audit log and load testing next.
