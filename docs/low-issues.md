@@ -117,3 +117,10 @@ Format: stage · file:line · issue · reviewer suggestion
 
 - **R-H-L1 Stale-lock takeover race.** `withQuizLock` in `functions/src/co-admins.ts` deletes a lock older than 60 s without checking it is still the same lock. If two callers find the same stale lock at once, one can delete the other's fresh lock, and two co-admin changes on one quiz could then overlap. A stale lock only exists after a crashed call, and the transactions underneath still keep the data consistent. Fix: delete in a transaction that re-checks `at`.
 - **R-H-L2 Invites to unverified accounts reset their password.** Adding an email whose account exists but is not verified sets a random password and signs that account out (H7 take-back). The invitee then sets a password from the email link. This is intended, but the owner should know.
+
+## Stage I (DoB, age limits, submission ID)
+
+- **R-I-L1 Negative age shown.** If "Age measured on" is earlier than a candidate's DoB, the age column shows 0 or a negative number (table, drawer, CSV). It only happens with a mis-set date; it could be shown blank.
+- **R-I-L2 Stale admin tab clears the age limit.** A quiz settings tab opened before the Stage I deploy saves without `ageLimit`, which is stored as "no limit". Reload admin tabs after deploying.
+- **R-I-L3 Extra validation message.** A non-number minimum age with no "measured on" date also shows "date required". Harmless.
+- **R-I-L4 Wording check.** The Roman Urdu month names and the Urdu "Submission ID" label were written by the builder; a native speaker should read them with the other Urdu strings.
