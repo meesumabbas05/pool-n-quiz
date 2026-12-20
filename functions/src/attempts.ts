@@ -187,7 +187,7 @@ export const submitAttempt = onCall(candidateRuntimeOptions(), async (request) =
 type TabOutcome =
   | { kind: 'finished' }
   | { kind: 'error'; error: HttpsError }
-  | { kind: 'logged'; count: number; auto: boolean }
+  | { kind: 'logged'; count: number; auto: boolean; submissionId: string | null }
 
 export const logTabEvent = onCall(candidateRuntimeOptions(), async (request) => {
   const data = dataObject(request)
@@ -244,10 +244,20 @@ export const logTabEvent = onCall(candidateRuntimeOptions(), async (request) => 
           }
         : {}),
     })
-    return { kind: 'logged', count: state.tabSwitchCount, auto }
+    return {
+      kind: 'logged',
+      count: state.tabSwitchCount,
+      auto,
+      submissionId: submissionIdOf(a),
+    }
   })
 
   if (outcome.kind === 'finished') throw attemptFinished()
   if (outcome.kind === 'error') throw outcome.error
-  return { tabSwitchCount: outcome.count, autoSubmitted: outcome.auto }
+  return {
+    tabSwitchCount: outcome.count,
+    autoSubmitted: outcome.auto,
+    // I4: a response that reports the attempt finished carries its ID (null for old attempts)
+    ...(outcome.auto ? { submissionId: outcome.submissionId } : {}),
+  }
 })

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Timestamp } from 'firebase-admin/firestore'
+import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { call, clearFirestore, db } from './helpers.js'
 import {
@@ -497,7 +497,11 @@ describe('logTabEvent (D4, FR-31, FR-32)', () => {
     const first = await call('logTabEvent', { ...creds(s), leftAt: 1000, returnedAt: 2000 })
     expect(first.result).toEqual({ tabSwitchCount: 1, autoSubmitted: false })
     const second = await call('logTabEvent', { ...creds(s), leftAt: 3000, returnedAt: 4000 })
-    expect(second.result).toEqual({ tabSwitchCount: 2, autoSubmitted: true })
+    expect(second.result).toEqual({
+      tabSwitchCount: 2,
+      autoSubmitted: true,
+      submissionId: s.submissionId,
+    })
     const a = (await attemptDoc(q.quizId, s.attemptId))!
     expect(a.status).toBe('submitted')
     expect(a.flags).toContain('auto_submitted_switches')
@@ -505,6 +509,17 @@ describe('logTabEvent (D4, FR-31, FR-32)', () => {
     expect(a.timeTakenSec).toBeGreaterThanOrEqual(0)
     const third = await call('logTabEvent', { ...creds(s), leftAt: 1, returnedAt: 2 })
     expect(third.error?.details).toEqual({ code: 'attempt_finished' })
+  })
+
+  it('an auto-submit of an attempt from before Stage I reports submissionId null', async () => {
+    const { q, s } = await begin({
+      config: { display: { shuffleOptions: true, autoSubmitAfterSwitches: 1, tabWarningText: {} } },
+    })
+    await db()
+      .doc(`quizzes/${q.quizId}/attempts/${s.attemptId}`)
+      .update({ submissionId: FieldValue.delete() })
+    const r = await call('logTabEvent', { ...creds(s), leftAt: 1000, returnedAt: 2000 })
+    expect(r.result).toEqual({ tabSwitchCount: 1, autoSubmitted: true, submissionId: null })
   })
 
   it('does not auto-submit when the setting is 0', async () => {
