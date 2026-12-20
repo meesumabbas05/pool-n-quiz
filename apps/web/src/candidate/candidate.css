@@ -350,6 +350,41 @@
 .cq[dir='rtl'] .cq-field input.ltr {
   text-align: right;
 }
+.cq-field.cq-dob {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.cq-dob legend.lbl {
+  padding: 0;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+  color: var(--teal-800);
+}
+.cq-dob-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.cq-dob select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.5rem 0.4rem;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid #9fb3ae;
+  border-radius: 12px;
+  text-overflow: ellipsis;
+}
+.cq-dob select:focus-visible {
+  border-color: var(--teal-500);
+}
+.cq-dob select[aria-invalid='true'] {
+  border-color: var(--danger);
+}
 .cq-err {
   color: var(--danger);
   margin: 0.25rem 0 0;
@@ -505,4 +540,34 @@
 }
 .cq-opts > li {
   min-width: 0;
+}
+
+/* Submission ID on the finish page: large, easy to copy, always left to right. */
+.cq-sid {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  background: var(--gold-100);
+  border-radius: 12px;
+  text-align: center;
+}
+.cq-sid .lbl {
+  display: block;
+  font-weight: 600;
+  color: var(--teal-800);
+}
+.cq-sid-code {
+  display: block;
+  margin: 0.25rem 0;
+  font-family: var(--font-ui);
+  font-size: 2rem;
+  letter-spacing: 0.12em;
+  color: var(--teal-900);
+  user-select: all;
+  -webkit-user-select: all;
+  overflow-wrap: anywhere;
+}
+.cq-sid .hint {
+  display: block;
+  color: var(--muted);
+  font-size: 0.95rem;
 }

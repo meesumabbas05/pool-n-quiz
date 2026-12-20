@@ -251,4 +251,112 @@ describe('QuizView', () => {
       delete (navigator as unknown as Record<string, unknown>).wakeLock
     }
   })
+
+  describe('date of birth and submission ID (Stage I)', () => {
+    const choose = (name: string, value: string) =>
+      fireEvent.change(document.querySelector(`select[name="${name}"]`)!, { target: { value } })
+
+    it('shows Day, Month and Year selects: 1-31, month names, 101 years newest first', async () => {
+      mount(info())
+      await screen.findByText('Your details')
+      const day = document.querySelector('select[name="dobDay"]') as HTMLSelectElement
+      const month = document.querySelector('select[name="dobMonth"]') as HTMLSelectElement
+      const year = document.querySelector('select[name="dobYear"]') as HTMLSelectElement
+      expect(screen.getByText('Date of birth')).toBeTruthy()
+      expect(day.options).toHaveLength(32) // placeholder + 31
+      expect(day.options[31]!.textContent).toBe('31')
+      expect(
+        Array.from(month.options)
+          .slice(1, 3)
+          .map((o) => o.textContent),
+      ).toEqual(['January', 'February'])
+      expect(year.options).toHaveLength(102)
+      expect(Number(year.options[1]!.value)).toBeGreaterThan(Number(year.options[2]!.value))
+      expect(Number(year.options[1]!.value)).toBe(new Date().getFullYear())
+    })
+
+    it('month names follow the chosen language and the form is rtl in Urdu', async () => {
+      const { root } = mount(info({ languages: ['ur'] }))
+      await screen.findByText(ur['identity.title'])
+      const month = document.querySelector('select[name="dobMonth"]') as HTMLSelectElement
+      expect(month.options[1]!.textContent).toBe(ur['month.1'])
+      expect(screen.getByText(ur['field.dob'])).toBeTruthy()
+      expect(root().getAttribute('dir')).toBe('rtl')
+    })
+
+    it('sends dob as YYYY-MM-DD', async () => {
+      const startAttempt = vi.fn(async () => started)
+      mount(info(), { startAttempt })
+      await screen.findByText('Your details')
+      choose('dobDay', '6')
+      choose('dobMonth', '5')
+      choose('dobYear', '2012')
+      fireEvent.click(screen.getByText('Start quiz'))
+      await screen.findByText('What is 2+2?')
+      expect(startAttempt).toHaveBeenCalledWith(expect.objectContaining({ dob: '2012-05-06' }))
+    })
+
+    it('catches 31 April on the client, with the message next to the date', async () => {
+      const startAttempt = vi.fn()
+      mount(info(), { startAttempt })
+      await screen.findByText('Your details')
+      choose('dobDay', '31')
+      choose('dobMonth', '4')
+      choose('dobYear', '2012')
+      fireEvent.click(screen.getByText('Start quiz'))
+      await screen.findByText(en['err.dob_invalid'])
+      expect(startAttempt).not.toHaveBeenCalled()
+    })
+
+    it('shows a server dob_required message', async () => {
+      mount(info(), {
+        startAttempt: vi.fn(async () => {
+          throw new ApiError('validation_failed', [{ field: 'dob', code: 'dob_required' }])
+        }),
+      })
+      await screen.findByText('Your details')
+      fireEvent.click(screen.getByText('Start quiz'))
+      await screen.findByText(en['err.dob_required'])
+    })
+
+    it('never mentions age limits', async () => {
+      mount(info())
+      await screen.findByText('Your details')
+      expect(document.body.textContent).not.toMatch(/age limit|too young|too old/i)
+    })
+
+    it('the done screen shows the submission ID large, left to right, with its label', async () => {
+      mount(info({ questionsPerAttempt: 2 }), {
+        startAttempt: vi.fn(async () => ({ ...started, submissionId: 'ABCD-2345' })),
+        saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
+        submitAttempt: vi.fn(async () => ({
+          status: 'submitted' as const,
+          submissionId: 'ABCD-2345',
+        })),
+      })
+      await screen.findByText('Your details')
+      fireEvent.click(screen.getByText('Start quiz'))
+      await screen.findByText('What is 2+2?')
+      fireEvent.click(screen.getByText('Next'))
+      fireEvent.click(await screen.findByText('Submit'))
+      const id = await screen.findByText('ABCD-2345')
+      expect(id.getAttribute('dir')).toBe('ltr')
+      expect(screen.getByText(en['done.submissionId'])).toBeTruthy()
+      expect(screen.getByText(en['done.keepId'])).toBeTruthy()
+    })
+
+    it('without an ID the label and the ID are not shown', async () => {
+      mount(info({ questionsPerAttempt: 2 }), {
+        saveAnswer: vi.fn(async () => ({ status: 'last_answered' as const })),
+        submitAttempt: vi.fn(async () => ({ status: 'submitted' as const, submissionId: null })),
+      })
+      await screen.findByText('Your details')
+      fireEvent.click(screen.getByText('Start quiz'))
+      await screen.findByText('What is 2+2?')
+      fireEvent.click(screen.getByText('Next'))
+      fireEvent.click(await screen.findByText('Submit'))
+      await screen.findByText('Submitted')
+      expect(screen.queryByText(en['done.submissionId'])).toBeNull()
+    })
+  })
 })

@@ -1,8 +1,9 @@
 import { isEnglishName } from '@quiz/shared'
 import { toApiError } from '../admin/api-error.js'
+import { dobFromParts } from './dob.js'
 import { createServerClock, type ServerClock } from './clock.js'
 import { MAX_RATE_LIMIT_RETRIES, isRetryableSave, rateLimitDelay, retryDelay } from './retry.js'
-import type { AttemptStore } from './store.js'
+import type { AttemptStore, StoredAttempt } from './store.js'
 import {
   createTabEventQueue,
   createTabTracker,
@@ -55,6 +56,8 @@ export type FlowState = {
   saveError: string | null
   tabWarning: boolean
   errorCode: string | null
+  /** XXXX-XXXX shown on the finish page; null when unknown (an attempt from before Stage I). */
+  submissionId: string | null
 }
 
 export type Flow = {
@@ -106,6 +109,10 @@ const SAVE_GRACE_MS = 7000
 const NETWORK_CODES = new Set(['unavailable', 'deadline-exceeded', 'internal'])
 const FINISHED_CODES = new Set(['deadline_passed', 'attempt_finished'])
 
+/** The submission ID in a getCurrentQuestion answer, when it carries one. */
+const idOf = (cur: object): string | null =>
+  'submissionId' in cur && typeof cur.submissionId === 'string' ? cur.submissionId : null
+
 const initialState = (): FlowState => ({
   screen: 'loading',
   info: null,
@@ -124,6 +131,7 @@ const initialState = (): FlowState => ({
   saveError: null,
   tabWarning: false,
   errorCode: null,
+  submissionId: null,
 })
 
 /**
@@ -192,9 +200,13 @@ export function createFlow(deps: FlowDeps): Flow {
     trackedFor = null
   }
 
-  function goDone() {
+  /** The attempt is over. `submissionId` (from the server's answer) wins over the one remembered. */
+  function goDone(submissionId?: string | null) {
     stopRunning()
+    const id = submissionId ?? state.submissionId
+    if (id && creds) store.saveAttempt({ ...creds, submissionId: id })
     set({
+      submissionId: id ?? null,
       screen: 'done',
       question: null,
       saving: false,
@@ -305,7 +317,8 @@ export function createFlow(deps: FlowDeps): Flow {
 
   function handleStartResult(res: StartResult) {
     const c = { attemptId: res.attemptId, attemptToken: res.attemptToken }
-    store.saveAttempt(c)
+    store.saveAttempt(res.submissionId ? { ...c, submissionId: res.submissionId } : c)
+    set({ submissionId: res.submissionId ?? null })
     if (state.lang) store.saveLang(state.lang)
     if (res.status === 'pending') {
       creds = c
@@ -353,7 +366,14 @@ export function createFlow(deps: FlowDeps): Flow {
       phone: trim(id.phone),
       ...(trim(id.backupPhone) ? { backupPhone: trim(id.backupPhone) } : {}),
       ...(trim(id.email) ? { email: trim(id.email) } : {}),
+      ...dobPayload(),
     }
+  }
+
+  /** The date of birth as 'YYYY-MM-DD' when all three selects hold a real date (the form checks it first). */
+  function dobPayload(): { dob?: string } {
+    const r = dobFromParts(state.identity, Date.now())
+    return r.ok ? { dob: r.dob } : {}
   }
 
   async function startNow() {
@@ -372,11 +392,11 @@ export function createFlow(deps: FlowDeps): Flow {
     }
   }
 
-  async function resume(c: Credentials) {
+  async function resume(c: StoredAttempt) {
     const info = state.info!
     const stored = store.loadLang()
     const lang = stored && info.languages.includes(stored) ? stored : (info.languages[0] ?? null)
-    set({ lang })
+    set({ lang, submissionId: c.submissionId ?? null })
     try {
       const cur = await api.getCurrentQuestion(c)
       if (cur.status === 'in_progress') return applyProgress(c, cur)
@@ -386,7 +406,7 @@ export function createFlow(deps: FlowDeps): Flow {
         tokenStart = true
         return startNow()
       }
-      goDone() // submitted, timed_out
+      goDone(idOf(cur)) // submitted, timed_out
     } catch (err) {
       if (codeOf(err) === 'bad_token') {
         store.clearAttempt()
@@ -422,7 +442,7 @@ export function createFlow(deps: FlowDeps): Flow {
       const cur = await api.getCurrentQuestion(creds)
       if (cur.status === 'in_progress') applyProgress(creds, cur)
       else if (cur.status === 'void') handleVoid(cur.rejectedPending)
-      else if (cur.status === 'submitted' || cur.status === 'timed_out') goDone()
+      else if (cur.status === 'submitted' || cur.status === 'timed_out') goDone(idOf(cur))
       else set({ saving: false, saveError: 'generic' })
     } catch (err) {
       set({ saving: false, reconnecting: false, saveError: codeOf(err) })
@@ -487,8 +507,9 @@ export function createFlow(deps: FlowDeps): Flow {
   }
 
   async function submitLoop(c: Credentials, gen: number, n: number): Promise<void> {
+    let result: Awaited<ReturnType<typeof api.submitAttempt>>
     try {
-      await api.submitAttempt(c)
+      result = await api.submitAttempt(c)
     } catch (err) {
       if (gen !== saveGen) return
       const code = codeOf(err)
@@ -501,7 +522,7 @@ export function createFlow(deps: FlowDeps): Flow {
       if (FINISHED_CODES.has(code)) return goDone()
       return set({ submitting: false, reconnecting: false, saveError: code })
     }
-    if (gen === saveGen) goDone()
+    if (gen === saveGen) goDone(result.submissionId)
   }
 
   async function submit() {
@@ -541,7 +562,7 @@ export function createFlow(deps: FlowDeps): Flow {
     },
     setIdentity(patch) {
       const fieldErrors = { ...state.fieldErrors }
-      for (const k of Object.keys(patch)) delete fieldErrors[k]
+      for (const k of Object.keys(patch)) delete fieldErrors[k.startsWith('dob') ? 'dob' : k]
       set({ identity: { ...state.identity, ...patch }, fieldErrors })
     },
     async submitIdentity() {
@@ -552,6 +573,13 @@ export function createFlow(deps: FlowDeps): Flow {
       const fn = state.identity.fatherName.trim()
       if (nm !== '' && !isEnglishName(nm)) fieldErrors.name = 'name_not_english'
       if (fn !== '' && !isEnglishName(fn)) fieldErrors.fatherName = 'father_name_not_english'
+      // Stage I: a date of birth that is partly chosen, does not exist or is in the future is refused
+      // here with the server's codes; nothing chosen at all is left to the server (dob_required).
+      const { dobDay, dobMonth, dobYear } = state.identity
+      const dob = dobFromParts(state.identity, Date.now())
+      if (!dob.ok && (dobDay !== '' || dobMonth !== '' || dobYear !== '')) {
+        fieldErrors.dob = dob.code
+      }
       if (Object.keys(fieldErrors).length > 0) {
         set({ fieldErrors })
         return

@@ -28,6 +28,22 @@ describe('attempt store (E3)', () => {
     expect(store.loadAttempt()).toBeNull()
   })
 
+  it('keeps the submission ID with the attempt when there is one', () => {
+    const s = memory()
+    const store = createAttemptStore('maths', s)
+    store.saveAttempt({ attemptId: 'a.b', attemptToken: 'tok', submissionId: 'ABCD-2345' })
+    expect(store.loadAttempt()).toEqual({
+      attemptId: 'a.b',
+      attemptToken: 'tok',
+      submissionId: 'ABCD-2345',
+    })
+    s.m.set(
+      'quiz-attempt:maths',
+      JSON.stringify({ attemptId: 'a', attemptToken: 'b', submissionId: 5 }),
+    )
+    expect(store.loadAttempt()).toEqual({ attemptId: 'a', attemptToken: 'b' })
+  })
+
   it('ignores damaged values', () => {
     const s = memory()
     s.m.set('quiz-attempt:q', '{nope')

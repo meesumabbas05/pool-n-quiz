@@ -71,8 +71,9 @@ function setup(over: Partial<CandidateApi> = {}, quiz: QuizPublic = info()) {
   return { flow, api, storage }
 }
 
+const DOB = { dobDay: '6', dobMonth: '5', dobYear: '2012' }
 const fill = (flow: Flow) =>
-  flow.setIdentity({ name: 'Ali', fatherName: 'Ahmed', phone: '0300 1234567' })
+  flow.setIdentity({ name: 'Ali', fatherName: 'Ahmed', phone: '0300 1234567', ...DOB })
 const flush = () => vi.advanceTimersByTimeAsync(0)
 
 /** Starts a one-language quiz and answers nothing yet: the question screen at index 0. */
@@ -142,7 +143,13 @@ describe('identity and starting (E2 3, 7)', () => {
   it('sends the identity and language, stores the attempt, shows question 1', async () => {
     const { flow, api, storage } = setup()
     await flow.init()
-    flow.setIdentity({ name: ' Ali ', fatherName: 'Ahmed', phone: '0300', email: '' })
+    flow.setIdentity({
+      name: ' Ali ',
+      fatherName: 'Ahmed',
+      phone: '0300',
+      email: '',
+      ...DOB,
+    })
     await flow.submitIdentity()
     expect(api.startAttempt).toHaveBeenCalledWith({
       slug: 'maths',
@@ -150,6 +157,7 @@ describe('identity and starting (E2 3, 7)', () => {
       name: 'Ali',
       fatherName: 'Ahmed',
       phone: '0300',
+      dob: '2012-05-06',
     })
     expect(JSON.parse(storage.m.get('quiz-attempt:maths')!)).toEqual(creds)
     expect(flow.state()).toMatchObject({
@@ -168,6 +176,7 @@ describe('identity and starting (E2 3, 7)', () => {
       phone: '1',
       backupPhone: '2',
       email: 'a@b.co',
+      ...DOB,
     })
     await flow.submitIdentity()
     expect(vi.mocked(api.startAttempt).mock.calls[0]![0]).toMatchObject({
@@ -200,7 +209,7 @@ describe('identity and starting (E2 3, 7)', () => {
   it('non-English names are refused before startAttempt, per field, and empty ones go to the server', async () => {
     const { flow, api } = setup()
     await flow.init()
-    flow.setIdentity({ name: 'علی', fatherName: 'Ahmed2', phone: '0300 1234567' })
+    flow.setIdentity({ name: 'علی', fatherName: 'Ahmed2', phone: '0300 1234567', ...DOB })
     await flow.submitIdentity()
     expect(api.startAttempt).not.toHaveBeenCalled()
     expect(flow.state()).toMatchObject({
@@ -1090,5 +1099,126 @@ describe('pending check failures', () => {
     expect(flow.state()).toMatchObject({ screen: 'pending', checking: false })
     await flow.checkPending()
     expect(flow.state()).toMatchObject({ screen: 'pending', checking: false })
+  })
+})
+
+describe('date of birth and submission ID (Stage I)', () => {
+  const ID = 'ABCD-2345'
+  const withId = (over: Partial<CandidateApi> = {}) =>
+    setup({
+      startAttempt: vi.fn(async () => ({
+        status: 'started' as const,
+        ...creds,
+        ...progress(0),
+        submissionId: ID,
+      })),
+      ...over,
+    })
+
+  it('an incomplete, impossible or future date is refused before startAttempt', async () => {
+    const { flow, api } = setup()
+    await flow.init()
+    flow.setIdentity({ name: 'Ali', fatherName: 'Ahmed', phone: '0300 1234567' })
+    flow.setIdentity({ dobDay: '6', dobMonth: '5' })
+    await flow.submitIdentity()
+    expect(flow.state().fieldErrors).toEqual({ dob: 'dob_required' })
+    flow.setIdentity({ dobDay: '31', dobMonth: '4', dobYear: '2012' })
+    expect(flow.state().fieldErrors.dob).toBeUndefined() // editing clears the error
+    await flow.submitIdentity()
+    expect(flow.state().fieldErrors).toEqual({ dob: 'dob_invalid' })
+    flow.setIdentity({ dobDay: '1', dobMonth: '1', dobYear: '2024' })
+    await flow.submitIdentity()
+    expect(flow.state().fieldErrors).toEqual({ dob: 'dob_in_future' })
+    expect(api.startAttempt).not.toHaveBeenCalled()
+  })
+
+  it('a server dob error lands next to the date', async () => {
+    const { flow } = setup({
+      startAttempt: vi.fn(async () => {
+        throw err('validation_failed', [{ field: 'dob', code: 'dob_required' }])
+      }),
+    })
+    await flow.init()
+    await flow.submitIdentity()
+    expect(flow.state().fieldErrors).toEqual({ dob: 'dob_required' })
+  })
+
+  it('keeps the submission ID from the start response and shows it when done', async () => {
+    const { flow, storage, api } = withId()
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state().submissionId).toBe(ID)
+    expect(JSON.parse(storage.m.get('quiz-attempt:maths')!)).toEqual({ ...creds, submissionId: ID })
+    flow.dispose()
+    expect(api.startAttempt).toHaveBeenCalledTimes(1)
+  })
+
+  it('submit: the ID in the submit answer wins and is shown on the done screen', async () => {
+    const { flow } = withId({
+      submitAttempt: vi.fn(async () => ({
+        status: 'submitted' as const,
+        submissionId: 'WXYZ-6789',
+      })),
+    })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    await flow.submit()
+    expect(flow.state()).toMatchObject({ screen: 'done', submissionId: 'WXYZ-6789' })
+  })
+
+  it('submit with no ID in the answer keeps the one from the start', async () => {
+    const { flow } = withId()
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    await flow.submit()
+    expect(flow.state()).toMatchObject({ screen: 'done', submissionId: ID })
+  })
+
+  it('reload on a finished attempt: the ID comes from the answer, else from the store', async () => {
+    const fromServer = setup({
+      getCurrentQuestion: vi.fn(async () => ({ status: 'submitted' as const, submissionId: ID })),
+    })
+    fromServer.storage.m.set('quiz-attempt:maths', JSON.stringify(creds))
+    await fromServer.flow.init()
+    expect(fromServer.flow.state()).toMatchObject({ screen: 'done', submissionId: ID })
+
+    const fromStore = setup({
+      getCurrentQuestion: vi.fn(async () => ({ status: 'timed_out' as const })),
+    })
+    fromStore.storage.m.set('quiz-attempt:maths', JSON.stringify({ ...creds, submissionId: ID }))
+    await fromStore.flow.init()
+    expect(fromStore.flow.state()).toMatchObject({ screen: 'done', submissionId: ID })
+  })
+
+  it('an old attempt without any ID has none to show', async () => {
+    const { flow } = setup({
+      getCurrentQuestion: vi.fn(async () => ({ status: 'submitted' as const, submissionId: null })),
+    })
+    await flow.init()
+    expect(flow.state().submissionId).toBeNull()
+  })
+
+  it('a pending attempt remembers its ID too', async () => {
+    const { flow, storage } = setup({
+      startAttempt: vi.fn(async () => ({ status: 'pending' as const, ...creds, submissionId: ID })),
+    })
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    expect(flow.state()).toMatchObject({ screen: 'pending', submissionId: ID })
+    expect(JSON.parse(storage.m.get('quiz-attempt:maths')!).submissionId).toBe(ID)
+  })
+
+  it('a new candidate starts without the previous ID', async () => {
+    const { flow } = withId()
+    await flow.init()
+    fill(flow)
+    await flow.submitIdentity()
+    await flow.submit()
+    flow.newCandidate()
+    expect(flow.state().submissionId).toBeNull()
   })
 })

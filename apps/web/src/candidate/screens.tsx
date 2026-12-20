@@ -1,6 +1,8 @@
 import { textAttrs } from '../script.js'
+import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { formatRemaining } from './clock.js'
+import { dobYears } from './dob.js'
 import type { Flow, FlowState } from './flow.js'
 import { en } from './i18n/en.js'
 import { LANGUAGE_NAMES, dirOf, t, type Key } from './i18n/index.js'
@@ -195,6 +197,68 @@ const FIELDS: {
   { key: 'email', label: 'field.email', required: false, type: 'email', ltr: true, auto: 'email' },
 ]
 
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1)
+const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
+
+/** Date of birth: Day, Month (names in the page language) and Year selects, one error line below. */
+function DobField({ flow, s, lang }: P) {
+  const code = s.fieldErrors.dob
+  const errKey = code ? (`err.${code}` as Key) : null
+  const message = code ? (errKey && errKey in en ? t(lang, errKey) : t(lang, 'err.invalid')) : null
+  const years = dobYears(Date.now())
+  const pick = (
+    name: 'dobDay' | 'dobMonth' | 'dobYear',
+    label: Key,
+    options: { value: number; text: string }[],
+  ) => (
+    <select
+      name={name}
+      aria-label={t(lang, label)}
+      value={s.identity[name]}
+      autoComplete={
+        name === 'dobDay' ? 'bday-day' : name === 'dobMonth' ? 'bday-month' : 'bday-year'
+      }
+      aria-invalid={code ? 'true' : undefined}
+      aria-describedby={code ? 'err-dob' : undefined}
+      onChange={(e) => flow.setIdentity({ [name]: (e.currentTarget as HTMLSelectElement).value })}
+    >
+      <option value="">{t(lang, label)}</option>
+      {options.map((o) => (
+        <option key={o.value} value={String(o.value)}>
+          {o.text}
+        </option>
+      ))}
+    </select>
+  )
+  return (
+    <fieldset class="cq-field cq-dob">
+      <legend class="lbl">{t(lang, 'field.dob')}</legend>
+      <div class="cq-dob-row">
+        {pick(
+          'dobDay',
+          'field.day',
+          DAYS.map((n) => ({ value: n, text: String(n) })),
+        )}
+        {pick(
+          'dobMonth',
+          'field.month',
+          MONTHS.map((n) => ({ value: n, text: t(lang, `month.${n}` as Key) })),
+        )}
+        {pick(
+          'dobYear',
+          'field.year',
+          years.map((n) => ({ value: n, text: String(n) })),
+        )}
+      </div>
+      {message && (
+        <p class="cq-err" id="err-dob" role="alert">
+          {message}
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
 export function IdentityScreen({ flow, s, lang }: P) {
   const info = s.info!
   return (
@@ -221,33 +285,36 @@ export function IdentityScreen({ flow, s, lang }: P) {
                 : t(lang, 'err.invalid')
               : null
             return (
-              <label class="cq-field" key={f.key}>
-                <span class="lbl">
-                  {t(lang, f.label)}
-                  {!f.required && <span class="opt"> ({t(lang, 'optional')})</span>}
-                </span>
-                <input
-                  name={f.key}
-                  type={f.type}
-                  inputMode={f.type === 'tel' ? 'tel' : undefined}
-                  autoComplete={f.auto}
-                  class={f.ltr ? 'ltr' : undefined}
-                  dir={f.ltr || f.english ? 'ltr' : undefined}
-                  lang={f.english ? 'en' : undefined}
-                  value={s.identity[f.key]}
-                  required={f.required}
-                  aria-invalid={code ? 'true' : undefined}
-                  aria-describedby={code ? `err-${f.key}` : undefined}
-                  onInput={(e) =>
-                    flow.setIdentity({ [f.key]: (e.currentTarget as HTMLInputElement).value })
-                  }
-                />
-                {message && (
-                  <p class="cq-err" id={`err-${f.key}`} role="alert">
-                    {message}
-                  </p>
-                )}
-              </label>
+              <Fragment key={f.key}>
+                <label class="cq-field">
+                  <span class="lbl">
+                    {t(lang, f.label)}
+                    {!f.required && <span class="opt"> ({t(lang, 'optional')})</span>}
+                  </span>
+                  <input
+                    name={f.key}
+                    type={f.type}
+                    inputMode={f.type === 'tel' ? 'tel' : undefined}
+                    autoComplete={f.auto}
+                    class={f.ltr ? 'ltr' : undefined}
+                    dir={f.ltr || f.english ? 'ltr' : undefined}
+                    lang={f.english ? 'en' : undefined}
+                    value={s.identity[f.key]}
+                    required={f.required}
+                    aria-invalid={code ? 'true' : undefined}
+                    aria-describedby={code ? `err-${f.key}` : undefined}
+                    onInput={(e) =>
+                      flow.setIdentity({ [f.key]: (e.currentTarget as HTMLInputElement).value })
+                    }
+                  />
+                  {message && (
+                    <p class="cq-err" id={`err-${f.key}`} role="alert">
+                      {message}
+                    </p>
+                  )}
+                </label>
+                {f.key === 'fatherName' && <DobField flow={flow} s={s} lang={lang} />}
+              </Fragment>
             )
           })}
           <button class="cq-btn" type="submit" disabled={s.starting}>
@@ -413,6 +480,21 @@ export function DoneScreen({ flow, s, lang }: { flow: Flow; s: FlowState; lang: 
     >
       <h1>{t(lang, 'done.title')}</h1>
       <p>{t(lang, 'done.body')}</p>
+      {s.submissionId && (
+        <div class="cq-sid">
+          <span class="lbl">{t(lang, 'done.submissionId')}</span>
+          {/* an ID is Latin letters and digits whatever the page language: always left to right */}
+          <strong
+            class="cq-sid-code"
+            dir="ltr"
+            lang="en"
+            aria-label={s.submissionId.split('').join(' ')}
+          >
+            {s.submissionId}
+          </strong>
+          <span class="hint">{t(lang, 'done.keepId')}</span>
+        </div>
+      )}
       <button class="cq-btn alt" type="button" onClick={() => flow.newCandidate()}>
         {t(lang, 'done.newCandidate')}
       </button>

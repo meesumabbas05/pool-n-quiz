@@ -46,6 +46,20 @@ describe('candidate dictionaries (E6)', () => {
     )
   })
 
+  it('have the date of birth, month and submission ID labels in every language', () => {
+    for (const d of [en, ro, ur]) {
+      for (const k of ['field.dob', 'field.day', 'field.month', 'field.year'] as const) {
+        expect(d[k]).toBeTruthy()
+      }
+      for (const k of ['err.dob_required', 'err.dob_invalid', 'err.dob_in_future'] as const) {
+        expect(d[k]).toBeTruthy()
+      }
+      for (const k of ['done.submissionId', 'done.keepId'] as const) expect(d[k]).toBeTruthy()
+      const months = Array.from({ length: 12 }, (_, i) => d[`month.${i + 1}` as keyof typeof d])
+      expect(new Set(months).size).toBe(12)
+    }
+  })
+
   it('t() fills placeholders', () => {
     expect(t('en', 'progress', { n: 2, total: 5 })).toBe('2 / 5')
   })
