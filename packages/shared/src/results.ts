@@ -1,5 +1,6 @@
 // Result rows, filtering, grouping and CSV export for the results page (Stage F, F3).
 import { quote } from './csv.js'
+import { ageCheck, ageOn, normalizeSubmissionId, type AgeCheck, type AgeLimit } from './dob.js'
 import {
   computeScore,
   rankAttempts,
@@ -31,6 +32,12 @@ export type ResultRow = {
   score: number
   /** null when disqualified. */
   rank: number | null
+  submissionId: string | null
+  dob: string | null
+  /** Age on the quiz's "as of" date; null when the DoB or the date is unknown. */
+  age: number | null
+  /** null when the quiz has no active age limit. Never affects flags or rank. */
+  ageCheck: AgeCheck | null
 }
 
 export type ResultAttemptInput = AttemptSummary & {
@@ -43,6 +50,8 @@ export type ResultAttemptInput = AttemptSummary & {
   attemptDisqualifiedReason: string | null
   /** Epoch ms of the last grading, null when not graded yet (F5.2). */
   gradedAt: number | null
+  dob: string | null
+  submissionId: string | null
 }
 
 export type ResultCandidateInput = {
@@ -63,8 +72,10 @@ export function buildResultRows(input: {
   attempts: ResultAttemptInput[]
   candidates: Record<string, ResultCandidateInput>
   settings: ScoreSettings
+  ageLimit?: AgeLimit | null
 }): ResultRow[] {
   const { candidates, settings } = input
+  const ageLimit = input.ageLimit ?? null
   const summaries = input.attempts.map((a) => ({
     ...a,
     attemptDisqualified: a.attemptDisqualified || a.attemptDisqualifiedReason !== null,
@@ -85,6 +96,7 @@ export function buildResultRows(input: {
   const toRow = (s: AttemptSummary, rank: number | null): ResultRow => {
     const a = byAttempt.get(s.attemptId)!
     const c = candidates[a.candidateKey]
+    const dob = a.dob ?? null
     return {
       attemptId: a.attemptId,
       candidateKey: a.candidateKey,
@@ -105,6 +117,10 @@ export function buildResultRows(input: {
       disqualifiedReason: a.attemptDisqualifiedReason ?? c?.disqualifiedReason ?? null,
       score: computeScore(a, settings),
       rank,
+      submissionId: a.submissionId ?? null,
+      dob,
+      age: dob !== null && ageLimit?.asOf ? ageOn(dob, ageLimit.asOf) : null,
+      ageCheck: ageCheck(dob, ageLimit),
     }
   }
 
@@ -134,11 +150,17 @@ export type ResultFilters = {
   disqualified?: 'exclude' | 'include' | 'only'
   minTabSwitches?: number
   minAwaySec?: number
+  /** out_of_range = too_young or too_old; rows without an active limit match no value. */
+  ageCheck?: 'out_of_range' | 'ok' | 'no_dob'
+  /** Normalised with normalizeSubmissionId; input that does not normalise matches nothing. */
+  submissionId?: string
 }
 
 /** Rows for which every given filter holds. Order is kept and ranks are not recomputed. */
 export function filterResults(rows: ResultRow[], filters: ResultFilters): ResultRow[] {
   const dq = filters.disqualified ?? 'exclude'
+  const submissionKey =
+    filters.submissionId === undefined ? null : normalizeSubmissionId(filters.submissionId)
   return rows.filter((r) => {
     // An ungraded row also has no rank, but it is not a disqualification.
     const isDq =
@@ -153,6 +175,20 @@ export function filterResults(rows: ResultRow[], filters: ResultFilters): Result
       return false
     }
     if (filters.minAwaySec !== undefined && r.tabAwayMs / 1000 < filters.minAwaySec) return false
+    if (filters.ageCheck !== undefined) {
+      const c = r.ageCheck
+      if (c === null) return false
+      if (
+        filters.ageCheck === 'out_of_range'
+          ? c !== 'too_young' && c !== 'too_old'
+          : c !== filters.ageCheck
+      ) {
+        return false
+      }
+    }
+    if (filters.submissionId !== undefined) {
+      if (submissionKey === null || r.submissionId !== submissionKey) return false
+    }
     return true
   })
 }
@@ -189,6 +225,10 @@ export const RESULT_COLUMNS = [
   'flags',
   'redo',
   'disqualified_reason',
+  'submission_id',
+  'dob',
+  'age',
+  'age_check',
 ] as const
 
 /** Text that a spreadsheet would read as a formula (also tab / CR, per OWASP) gets a leading `'`. */
@@ -227,6 +267,10 @@ export function resultsCsv(rows: ResultRow[], windowLabels: Record<string, strin
       safeText(r.flags.join('; ')),
       r.isRedo ? 'yes' : 'no',
       safeText(r.disqualifiedReason ?? ''),
+      safeText(r.submissionId ?? ''),
+      safeText(r.dob ?? ''),
+      r.age === null ? '' : String(r.age),
+      r.ageCheck ?? '',
     ]
     lines.push(cells.map(quote).join(','))
   }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { AgeLimit } from './dob.js'
 import {
   RESULT_COLUMNS,
   buildResultRows,
@@ -27,6 +28,8 @@ const att = (o: Partial<In> & { attemptId: string; candidateKey: string }): In =
   isRedo: false,
   attemptDisqualifiedReason: null,
   gradedAt: 5000,
+  dob: null,
+  submissionId: null,
   ...o,
 })
 const cand = (name: string, phoneNorm = '923001111111', dq: string | null = null) => ({
@@ -267,6 +270,10 @@ const row = (o: Partial<ResultRow> & { attemptId: string }): ResultRow => ({
   disqualifiedReason: null,
   score: 1,
   rank: 1,
+  submissionId: null,
+  dob: null,
+  age: null,
+  ageCheck: null,
   ...o,
 })
 
@@ -369,6 +376,10 @@ describe('resultsCsv', () => {
       'flags',
       'redo',
       'disqualified_reason',
+      'submission_id',
+      'dob',
+      'age',
+      'age_check',
     ])
   })
 
@@ -405,10 +416,10 @@ describe('resultsCsv', () => {
     expect(csv.startsWith(BOM + header + '\r\n')).toBe(true)
     const lines = csv.slice(1).split('\r\n')
     expect(lines[1]).toBe(
-      '1,علی,خان,923001111111,ur,Hall A,7.5,8,1,1,300,2,13,bank_reused; auto_submitted_switches,yes,',
+      '1,علی,خان,923001111111,ur,Hall A,7.5,8,1,1,300,2,13,bank_reused; auto_submitted_switches,yes,,,,,',
     )
-    expect(lines[2]).toBe(',N,F,923001111111,ur,,3,1,0,0,10,0,0,,no,cheated')
-    expect(lines[3]).toBe('2,N,F,923001111111,ur,w9,1,1,0,0,10,0,0,,no,')
+    expect(lines[2]).toBe(',N,F,923001111111,ur,,3,1,0,0,10,0,0,,no,cheated,,,,')
+    expect(lines[3]).toBe('2,N,F,923001111111,ur,w9,1,1,0,0,10,0,0,,no,,,,,')
     expect(lines).toHaveLength(4)
   })
 
@@ -432,7 +443,7 @@ describe('resultsCsv', () => {
       {},
     )
     const lines = csv.slice(1).split('\r\n')
-    expect(lines[1]).toBe("1,'=SUM(A1),'+1,923001111111,ur,,-1.5,1,0,0,10,0,0,,no,'@x")
+    expect(lines[1]).toBe("1,'=SUM(A1),'+1,923001111111,ur,,-1.5,1,0,0,10,0,0,,no,'@x,,,,")
     expect(lines[2]!.split(',')[1]).toBe("'-2")
   })
 
@@ -442,11 +453,117 @@ describe('resultsCsv', () => {
       {},
     )
     expect(csv.slice(1).split('\r\n')[1]).toBe(
-      ',N,F,923001111111,ur,,1,1,0,0,10,0,0,bank_reused; not_graded,no,',
+      ',N,F,923001111111,ur,,1,1,0,0,10,0,0,bank_reused; not_graded,no,,,,,',
     )
   })
 
   it('writes just the header for no rows', () => {
     expect(resultsCsv([], {})).toBe(BOM + header)
+  })
+})
+
+describe('Stage I: dob, age and submission ID in results', () => {
+  const limit = { minAge: 8, maxAge: 14, asOf: '2027-01-01' }
+  const build = (ageLimit?: AgeLimit | null) =>
+    buildResultRows({
+      attempts: [
+        att({
+          attemptId: 'a1',
+          candidateKey: 'k1',
+          correctCount: 5,
+          dob: '2019-01-01',
+          submissionId: 'ABCD-2345',
+        }),
+        att({ attemptId: 'a2', candidateKey: 'k2', correctCount: 9, dob: '2019-01-02' }),
+        att({ attemptId: 'a3', candidateKey: 'k3', correctCount: 3, dob: '2000-01-01' }),
+        att({ attemptId: 'a4', candidateKey: 'k4', correctCount: 1, dob: null }),
+        att({ attemptId: 'a5', candidateKey: 'k5', correctCount: 2, dob: '2015-06-06' }),
+      ],
+      candidates: {
+        k1: cand('One'),
+        k2: cand('Two'),
+        k3: cand('Three'),
+        k4: cand('Four'),
+        k5: cand('Five'),
+      },
+      settings,
+      ageLimit,
+    })
+  const by = (rows: ResultRow[], k: string) => rows.find((r) => r.candidateKey === k)!
+
+  it('adds dob, age, ageCheck and submissionId without changing rank or flags', () => {
+    const rows = build(limit)
+    expect(by(rows, 'k1')).toMatchObject({
+      dob: '2019-01-01',
+      age: 8,
+      ageCheck: 'ok',
+      submissionId: 'ABCD-2345',
+    })
+    expect(by(rows, 'k2')).toMatchObject({ age: 7, ageCheck: 'too_young', submissionId: null })
+    expect(by(rows, 'k3')).toMatchObject({ age: 27, ageCheck: 'too_old' })
+    expect(by(rows, 'k4')).toMatchObject({ dob: null, age: null, ageCheck: 'no_dob' })
+    expect(rows.map((r) => r.candidateKey)).toEqual(build(null).map((r) => r.candidateKey))
+    expect(rows.map((r) => r.rank)).toEqual(build(null).map((r) => r.rank))
+    expect(rows.every((r) => r.flags.length === 0)).toBe(true)
+  })
+
+  it('without a limit the age is null and the check is null', () => {
+    for (const rows of [build(), build(null), build({ minAge: null, maxAge: null, asOf: null })]) {
+      expect(rows.every((r) => r.age === null && r.ageCheck === null)).toBe(true)
+    }
+  })
+
+  it('asOf with no ages still shows the age but checks nothing', () => {
+    const rows = build({ minAge: null, maxAge: null, asOf: '2027-01-01' })
+    expect(by(rows, 'k1')).toMatchObject({ age: 8, ageCheck: null })
+  })
+
+  it('filters by ageCheck', () => {
+    const rows = build(limit)
+    const ids = (f: Parameters<typeof filterResults>[1]) =>
+      filterResults(rows, f)
+        .map((r) => r.candidateKey)
+        .sort()
+    expect(ids({ ageCheck: 'out_of_range' })).toEqual(['k2', 'k3'])
+    expect(ids({ ageCheck: 'ok' })).toEqual(['k1', 'k5'])
+    expect(ids({ ageCheck: 'no_dob' })).toEqual(['k4'])
+    expect(ids({})).toHaveLength(5)
+    const none = build(null)
+    expect(filterResults(none, { ageCheck: 'ok' })).toEqual([])
+    expect(filterResults(none, { ageCheck: 'out_of_range' })).toEqual([])
+    expect(filterResults(none, { ageCheck: 'no_dob' })).toEqual([])
+  })
+
+  it('filters by submissionId, normalising the input', () => {
+    const rows = build(limit)
+    for (const q of ['ABCD-2345', 'abcd2345', ' abcd 2345 ']) {
+      expect(filterResults(rows, { submissionId: q }).map((r) => r.candidateKey)).toEqual(['k1'])
+    }
+    expect(filterResults(rows, { submissionId: 'ABCD' })).toEqual([])
+    expect(filterResults(rows, { submissionId: '' })).toEqual([])
+    expect(filterResults(rows, { submissionId: 'ZZZZ-ZZZZ' })).toEqual([])
+  })
+
+  it('writes the new CSV cells and protects text', () => {
+    const csv = resultsCsv(
+      [
+        row({
+          attemptId: 'a',
+          submissionId: 'ABCD-2345',
+          dob: '2019-01-01',
+          age: 8,
+          ageCheck: 'ok',
+        }),
+        row({ attemptId: 'b', submissionId: '=ABCD', dob: null, age: null, ageCheck: null }),
+        row({ attemptId: 'c', ageCheck: 'too_young', age: 7, dob: '2019-01-02' }),
+        row({ attemptId: 'd', ageCheck: 'no_dob' }),
+      ],
+      {},
+    )
+    const lines = csv.slice(1).split('\r\n')
+    expect(lines[1]!.endsWith(',ABCD-2345,2019-01-01,8,ok')).toBe(true)
+    expect(lines[2]!.endsWith(",'=ABCD,,,")).toBe(true)
+    expect(lines[3]!.endsWith(',,2019-01-02,7,too_young')).toBe(true)
+    expect(lines[4]!.endsWith(',,,,no_dob')).toBe(true)
   })
 })
