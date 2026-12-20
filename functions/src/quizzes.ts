@@ -15,6 +15,12 @@ function callerEmail(request: { auth?: { token: { email?: string } } }): string 
 
 const NO_MANUAL_STATE = { state: null, until: null, setAt: null }
 
+function omitAgeLimit(config: QuizConfig): Omit<QuizConfig, 'ageLimit'> {
+  const rest = { ...config }
+  delete rest.ageLimit
+  return rest
+}
+
 function validated(config: QuizConfig): QuizConfig {
   const v = validateQuizConfig(config)
   if (!v.ok) throw validationFailed(v.errors)
@@ -38,6 +44,8 @@ async function reserveAndCreate(
   tx.create(slugRef, { quizId: quizRef.id })
   tx.create(quizRef, {
     ...config,
+    // Stage I: no limit is stored as null, never as a missing field (Firestore refuses undefined).
+    ageLimit: config.ageLimit ?? null,
     ownerUid: uid,
     ownerEmail,
     adminUids: [],
@@ -57,8 +65,10 @@ async function reserveAndCreate(
 export const createQuiz = onCall(async (request) => {
   const uid = requireAuth(request)
   const config = validated(pickConfig(dataObject(request).config))
+  // The audit entry shows the config as given: a missing ageLimit stays missing there.
+  const audited = config.ageLimit === undefined ? omitAgeLimit(config) : config
   const quizId = await db().runTransaction((tx) =>
-    reserveAndCreate(tx, uid, callerEmail(request), config, 'quiz_created', config),
+    reserveAndCreate(tx, uid, callerEmail(request), config, 'quiz_created', audited),
   )
   return { quizId }
 })
@@ -82,7 +92,11 @@ export const updateQuiz = onCall(async (request) => {
         throw fail('failed-precondition', 'locked_fields', 'These fields are locked', { fields })
       }
     }
-    tx.update(ref, { ...next, updatedAt: FieldValue.serverTimestamp() })
+    tx.update(ref, {
+      ...next,
+      ageLimit: next.ageLimit ?? null,
+      updatedAt: FieldValue.serverTimestamp(),
+    })
     const diff = changedFields(before, next)
     auditInTx(tx, {
       quizId,

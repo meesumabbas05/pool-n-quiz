@@ -62,3 +62,31 @@ describe('changedFields', () => {
     expect(changedFields(base, structuredClone(base))).toEqual({ before: {}, after: {} })
   })
 })
+
+describe('ageLimit (Stage I)', () => {
+  it('pickConfig keeps a missing ageLimit missing and null null', () => {
+    expect(pickConfig(base).ageLimit).toBeUndefined()
+    expect(pickConfig({ ...base, ageLimit: null }).ageLimit).toBeNull()
+  })
+  it('pickConfig cuts an object to its keys and fills missing ones with null', () => {
+    expect(
+      pickConfig({ ...base, ageLimit: { minAge: 8, asOf: '2027-01-01', junk: 1 } }).ageLimit,
+    ).toEqual({ minAge: 8, maxAge: null, asOf: '2027-01-01' })
+  })
+  it('pickConfig leaves a wrong type for validation', () => {
+    const picked = pickConfig({ ...base, ageLimit: 'x' })
+    expect(picked.ageLimit).toBe('x')
+    expect(validateQuizConfig(picked)).toEqual({
+      ok: false,
+      errors: [{ field: 'ageLimit', code: 'type_invalid' }],
+    })
+  })
+  it('changedFields treats a missing ageLimit as null', () => {
+    expect(changedFields(base, { ...base, ageLimit: null })).toEqual({ before: {}, after: {} })
+    const limit = { minAge: 8, maxAge: 14, asOf: '2027-01-01' }
+    expect(changedFields(base, { ...base, ageLimit: limit })).toEqual({
+      before: { ageLimit: null },
+      after: { ageLimit: limit },
+    })
+  })
+})

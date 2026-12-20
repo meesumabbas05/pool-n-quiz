@@ -14,6 +14,7 @@ export const CONFIG_KEYS = [
   'negativeMarking',
   'rules',
   'display',
+  'ageLimit',
 ] as const
 
 /**
@@ -42,6 +43,20 @@ export function pickConfig(raw: unknown): QuizConfig {
       }
     : r.display
 
+  // Stage I: missing stays missing and null stays null (create / update store both as null);
+  // a plain object is cut to its three keys (a missing key is null, as Firestore refuses
+  // undefined); anything else is left for validateQuizConfig to reject.
+  const ageLimit =
+    r.ageLimit === undefined || r.ageLimit === null
+      ? r.ageLimit
+      : isObj(r.ageLimit)
+        ? {
+            minAge: r.ageLimit.minAge ?? null,
+            maxAge: r.ageLimit.maxAge ?? null,
+            asOf: r.ageLimit.asOf ?? null,
+          }
+        : r.ageLimit
+
   return {
     title: r.title,
     slug: r.slug,
@@ -57,6 +72,7 @@ export function pickConfig(raw: unknown): QuizConfig {
       'defaultCountryCode',
     ] as const),
     display,
+    ageLimit,
   } as QuizConfig
 }
 
@@ -68,9 +84,12 @@ export function changedFields(
   const b: Record<string, unknown> = {}
   const a: Record<string, unknown> = {}
   for (const k of CONFIG_KEYS) {
-    if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) {
-      b[k] = before[k]
-      a[k] = after[k]
+    // A quiz from before Stage I has no ageLimit: that is the same as null.
+    const x = k === 'ageLimit' ? (before[k] ?? null) : before[k]
+    const y = k === 'ageLimit' ? (after[k] ?? null) : after[k]
+    if (JSON.stringify(x) !== JSON.stringify(y)) {
+      b[k] = x
+      a[k] = y
     }
   }
   return { before: b, after: a }
