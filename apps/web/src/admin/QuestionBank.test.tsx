@@ -17,12 +17,18 @@ const state = vi.hoisted(() => ({
 vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, ...p: string[]) => p.join('/'),
   collection: (_db: unknown, path: string) => path,
-  getDoc: async () => ({
-    exists: () => state.quiz !== null,
-    id: 'quiz1',
-    data: () => state.quiz,
-  }),
   onSnapshot: (path: string, next: (s: Snap) => void) => {
+    if (path === 'quizzes/quiz1') {
+      // the quiz document itself (useQuizRow): delivered like a snapshot
+      queueMicrotask(() =>
+        next({
+          exists: () => state.quiz !== null,
+          id: 'quiz1',
+          data: () => state.quiz,
+        } as never),
+      )
+      return () => undefined
+    }
     state.listeners[path.split('/').pop()!] = next
     return () => undefined
   },

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
-import { doc, getDoc } from 'firebase/firestore'
+import { doc, onSnapshot } from 'firebase/firestore'
 import { firestore } from './firebase.js'
 import { toQuizRow, type QuizRow } from './quiz-doc.js'
 
@@ -9,7 +9,7 @@ export type QuizLoad = QuizRow | 'missing' | 'error' | null
 export const PERMISSION_RETRY_MS = 1500
 
 /**
- * Reads the quiz document. "missing" only when the document does not exist, or when a second read
+ * Watches the quiz document (onSnapshot). "missing" only when the document does not exist, or when a second read
  * (after a short wait, so a session refresh can finish) is still permission-denied. Any other
  * failure is "error": the page shows it with a Retry button instead of a wrong "not found".
  */
@@ -22,24 +22,36 @@ export function useQuizRow(quizId: string): { quiz: QuizLoad; retry: () => void 
   }, [])
 
   useEffect(() => {
-    let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
-    const read = (again: boolean) => {
-      getDoc(doc(firestore, 'quizzes', quizId))
-        .then((s) => live && setQuiz(s.exists() ? toQuizRow(s.id, s.data()) : 'missing'))
-        .catch((err: unknown) => {
+    let off: (() => void) | undefined
+    let live = true
+    // onSnapshot waits for the connection (a slow network is not an error) and recovers by itself.
+    const subscribe = (again: boolean) => {
+      off = onSnapshot(
+        doc(firestore, 'quizzes', quizId),
+        (s) => {
+          if (!live) return
+          try {
+            setQuiz(s.exists() ? toQuizRow(s.id, s.data()!) : 'missing')
+          } catch {
+            setQuiz('error')
+          }
+        },
+        (err: unknown) => {
           if (!live) return
           const code = (err as { code?: string } | null)?.code
           if (code === 'permission-denied' || code === 'firestore/permission-denied') {
-            if (again) timer = setTimeout(() => read(false), PERMISSION_RETRY_MS)
+            if (again) timer = setTimeout(() => subscribe(false), PERMISSION_RETRY_MS)
             else setQuiz('missing')
           } else setQuiz('error')
-        })
+        },
+      )
     }
-    read(true)
+    subscribe(true)
     return () => {
       live = false
       if (timer) clearTimeout(timer)
+      off?.()
     }
   }, [quizId, attempt])
 

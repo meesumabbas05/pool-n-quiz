@@ -3,8 +3,20 @@ import { fireEvent, render, screen } from '@testing-library/preact'
 import { defaultConfig } from './quiz-form.js'
 
 vi.mock('./firebase.js', () => ({ firestore: {} }))
-const getDoc = vi.hoisted(() => vi.fn())
-vi.mock('firebase/firestore', () => ({ doc: () => 'ref', getDoc }))
+type Next = (s: unknown) => void
+type Fail = (e: unknown) => void
+const sub = vi.hoisted(() => ({
+  calls: [] as { next: Next; fail: Fail; off: ReturnType<typeof vi.fn> }[],
+}))
+vi.mock('firebase/firestore', () => ({
+  doc: () => 'ref',
+  onSnapshot: (_ref: unknown, next: Next, fail: Fail) => {
+    const off = vi.fn()
+    sub.calls.push({ next, fail, off })
+    return off
+  },
+}))
+const last = () => sub.calls[sub.calls.length - 1]!
 
 const { PERMISSION_RETRY_MS, QuizLoadError, QuizNotFound, useQuizRow } =
   await import('./use-quiz-row.js')
@@ -31,38 +43,59 @@ const snap = (exists: boolean) => ({
 })
 
 beforeEach(() => {
-  getDoc.mockReset()
+  sub.calls.length = 0
   vi.useFakeTimers({ shouldAdvanceTime: true })
 })
 afterEach(() => vi.useRealTimers())
 
-describe('useQuizRow (Review J-H1)', () => {
+describe('useQuizRow (Review J-H1, J-H1b)', () => {
   it('a document that does not exist shows "not found"', async () => {
-    getDoc.mockResolvedValue(snap(false))
     render(<Harness />)
+    last().next(snap(false))
     expect(await screen.findByText(/Quiz not found/)).toBeTruthy()
   })
 
-  it('a non-permission error shows a Retry button, not "not found", and Retry reads again', async () => {
-    getDoc.mockRejectedValueOnce({ code: 'unavailable' }).mockResolvedValueOnce(snap(true))
+  it('a snapshot that arrives late (slow connection) still renders the quiz', async () => {
     render(<Harness />)
-    expect(await screen.findByText(/Could not load the quiz/)).toBeTruthy()
-    expect(screen.queryByText(/Quiz not found/)).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(screen.getByText('Loading…')).toBeTruthy()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(screen.getByText('Loading…')).toBeTruthy()
+    last().next(snap(true))
     expect(await screen.findByText('Loaded Audition')).toBeTruthy()
   })
 
-  it('a permission-denied read is retried once (token refresh race) and then recovers', async () => {
-    getDoc.mockRejectedValueOnce({ code: 'permission-denied' }).mockResolvedValueOnce(snap(true))
+  it('a non-permission error shows a Retry button, not "not found", and Retry subscribes again', async () => {
     render(<Harness />)
+    last().fail({ code: 'unavailable' })
+    expect(await screen.findByText(/Could not load the quiz/)).toBeTruthy()
+    expect(screen.queryByText(/Quiz not found/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    last().next(snap(true))
+    expect(await screen.findByText('Loaded Audition')).toBeTruthy()
+  })
+
+  it('a permission-denied error re-subscribes once after a pause and then recovers', async () => {
+    render(<Harness />)
+    last().fail({ code: 'permission-denied' })
+    expect(sub.calls.length).toBe(1)
     await vi.advanceTimersByTimeAsync(PERMISSION_RETRY_MS + 50)
+    expect(sub.calls.length).toBe(2)
+    last().next(snap(true))
     expect(await screen.findByText('Loaded Audition')).toBeTruthy()
   })
 
   it('permission-denied twice means "not found"', async () => {
-    getDoc.mockRejectedValue({ code: 'permission-denied' })
     render(<Harness />)
+    last().fail({ code: 'permission-denied' })
     await vi.advanceTimersByTimeAsync(PERMISSION_RETRY_MS + 50)
+    last().fail({ code: 'permission-denied' })
     expect(await screen.findByText(/Quiz not found/)).toBeTruthy()
+  })
+
+  it('unsubscribes when the page unmounts', () => {
+    const { unmount } = render(<Harness />)
+    const { off } = last()
+    unmount()
+    expect(off).toHaveBeenCalled()
   })
 })
