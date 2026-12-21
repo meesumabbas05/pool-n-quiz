@@ -353,15 +353,19 @@ describe('QuizView', () => {
       await screen.findByText('What is 2+2?')
       fireEvent.click(screen.getByText('Next Question'))
       fireEvent.click(await screen.findByText('Submit'))
-      const id = await screen.findByLabelText('ABCD-2345')
+      const id = (await screen.findByText('ABCD-', { exact: false })).closest(
+        '.cq-sid-code',
+      ) as HTMLElement
       expect(id.getAttribute('dir')).toBe('ltr')
       // two nowrap halves, hyphen kept at the end of the first, so it can only break there
       const parts = Array.from(id.querySelectorAll('.cq-sid-part'))
       expect(parts.map((p) => p.textContent)).toEqual(['ABCD-', '2345'])
       expect(screen.getByText(en['done.submissionId'])).toBeTruthy()
       expect(screen.getByText(en['done.keepId'])).toBeTruthy()
-      // read as one code: the accessible label is the full ID
-      expect(id.getAttribute('aria-label')).toBe('ABCD-2345')
+      // read as plain text, not an image: no role and no aria-label; the visible text is the full ID
+      expect(id.hasAttribute('role')).toBe(false)
+      expect(id.hasAttribute('aria-label')).toBe(false)
+      expect(id.textContent).toBe('ABCD-2345')
       const group = id.closest('[role="group"]')!
       expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe(
         en['done.submissionId'],

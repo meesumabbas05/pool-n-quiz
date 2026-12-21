@@ -611,8 +611,9 @@
   display: block;
   margin: 0.25rem 0;
   font-family: var(--font-ui);
-  font-size: min(2rem, max(8.5vw, min(1.25rem, 18vw)));
-  font-size: min(2rem, max(11cqi, min(1.25rem, 20cqi)));
+  /* vw fallback; container units where supported */
+  --sid-fs: min(2rem, max(8.5vw, min(1.25rem, 18vw)));
+  font-size: var(--sid-fs);
   letter-spacing: 0.05em;
   white-space: normal;
   overflow-wrap: normal;
@@ -622,8 +623,12 @@
 }
 /* beats the Latin-on-Urdu-page scaling rule above, which would otherwise shrink the ID */
 .cq[lang='ur'] .cq-sid-code[lang='en'] {
-  font-size: min(2rem, max(8.5vw, min(1.25rem, 18vw)));
-  font-size: min(2rem, max(11cqi, min(1.25rem, 20cqi)));
+  font-size: var(--sid-fs);
+}
+@supports (width: 1cqi) {
+  .cq-sid-code {
+    --sid-fs: min(2rem, max(11cqi, min(1.25rem, 20cqi)));
+  }
 }
 .cq-sid-part {
   white-space: nowrap;
