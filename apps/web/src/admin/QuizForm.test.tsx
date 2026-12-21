@@ -131,6 +131,22 @@ describe('QuizForm locked quizzes', () => {
     expect((screen.getByLabelText('Title') as HTMLInputElement).readOnly).toBe(false)
   })
 
+  it('marks each locked field with a lock note, and none while unlocked (A9)', () => {
+    const { container, rerender } = render(
+      <QuizForm mode="edit" initial={filled()} locked={true} onSave={vi.fn()} />,
+    )
+    // duration, questions, country code, marks, slug + the categories fieldset
+    expect(container.querySelectorAll('.lock-note').length).toBe(6)
+    rerender(<QuizForm mode="edit" initial={filled()} locked={false} onSave={vi.fn()} />)
+    expect(container.querySelectorAll('.lock-note').length).toBe(1) // the slug never changes
+  })
+
+  it('title and category inputs follow the script of their text (A8)', () => {
+    render(<QuizForm mode="edit" initial={filled()} locked={false} onSave={vi.fn()} />)
+    expect(screen.getByLabelText('Title').getAttribute('dir')).toBe('auto')
+    expect(screen.getByLabelText('Name for category 1').getAttribute('dir')).toBe('auto')
+  })
+
   it('keeps the country code editable while unlocked', () => {
     render(<QuizForm mode="edit" initial={filled()} locked={false} onSave={vi.fn()} />)
     expect((screen.getByLabelText('Default country code') as HTMLInputElement).readOnly).toBe(false)

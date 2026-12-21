@@ -86,7 +86,7 @@ async function open(d = data(), extra: Record<string, unknown> = {}) {
   const snap = extra ? { ...quizSnap, data: () => ({ ...quizSnap.data(), ...extra }) } : quizSnap
   await act(() => state.listeners['quizzes/quiz1']!(snap as never))
   await act(() => state.listeners['quizzes/quiz1/windows']!({ docs: [] } as never))
-  await screen.findByRole('heading', { name: /Results: Audition/ })
+  await screen.findByRole('heading', { name: /^Results$/ })
 }
 const rowOf = (name: string) => screen.getByText(new RegExp(name)).closest('tr')!
 
@@ -113,6 +113,29 @@ describe('ResultsPage', () => {
     expect(within(rows[0]!).getByText(/Ali/)).toBeTruthy()
     expect(within(rows[0]!).getAllByText('9').length).toBeGreaterThan(0)
     expect(within(rows[1]!).getByText(/Bilal/)).toBeTruthy()
+  })
+
+  it('table rows: names and window labels are clamped with the full text in title; table is its own scroll box (A1)', async () => {
+    await open()
+    await screen.findByText('Graded 2 attempts.')
+    const table = document.querySelector('table.results') as HTMLElement
+    expect(table.closest('.tbl-wrap')).toBeTruthy()
+    const nm = table.querySelector('td.nm .n') as HTMLElement
+    expect(nm.className).toContain('clamp2')
+    expect(nm.getAttribute('title')).toBe(nm.textContent)
+    expect(table.querySelector('td.acts')?.querySelectorAll(':scope > button').length).toBe(1)
+  })
+
+  it('shows a plain message when no row matches the filters (A11)', async () => {
+    await open(data([]))
+    expect(await screen.findByText('No results match these filters.')).toBeTruthy()
+  })
+
+  it('shows a quiet subtitle with the quiz title under the page heading (A4)', async () => {
+    await open()
+    const sub = document.querySelector('.subtitle') as HTMLElement
+    expect(sub.textContent).toBe('Audition')
+    expect(sub.getAttribute('title')).toBe('Audition')
   })
 
   it('shows the grading error but still shows what could be read', async () => {

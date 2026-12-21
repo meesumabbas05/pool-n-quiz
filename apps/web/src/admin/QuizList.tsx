@@ -92,10 +92,10 @@ export function QuizList({ uid, verified }: { uid: string; verified: boolean }) 
         <ul class="quiz-list">
           {rows.map((r) => (
             <li key={r.id}>
+              <strong class="title clamp2" title={r.config.title} {...textAttrs(r.config.title)}>
+                {r.config.title}
+              </strong>
               <div class="row">
-                <strong class="title" {...textAttrs(r.config.title)}>
-                  {r.config.title}
-                </strong>{' '}
                 <code>/q/{r.config.slug}</code>
                 {r.ownerUid !== uid && (
                   <span class="badge shared">

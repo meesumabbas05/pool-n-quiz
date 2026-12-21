@@ -44,7 +44,7 @@ async function open(manual: Record<string, unknown> | null = null, windows: Snap
   render(<QuizLink quizId="quiz1" />)
   await push('quizzes/quiz1', quizDoc(manual))
   await push('quizzes/quiz1/windows', { docs: windows })
-  await screen.findByRole('heading', { name: /Audition/ })
+  await screen.findByRole('heading', { name: 'Link and opening times' })
 }
 const win = (id: string, label: string, start: number, end: number) => ({
   id,

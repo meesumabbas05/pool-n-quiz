@@ -1,3 +1,4 @@
+import { PageHeading } from './PageHeading.js'
 import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { collection, doc, onSnapshot } from 'firebase/firestore'
@@ -78,9 +79,7 @@ export function QuizLink({ quizId }: { quizId: string }) {
   }
   return (
     <section>
-      <h1>
-        Link and opening times: <bdi {...textAttrs(quiz.title)}>{quiz.title}</bdi>
-      </h1>
+      <PageHeading name="Link and opening times" quizTitle={quiz.title} />
       <p>
         <a href={`/admin/quizzes/${quizId}/edit`} onClick={link}>
           Quiz settings
@@ -327,21 +326,33 @@ function Windows({ quizId, windows }: { quizId: string; windows: WindowRow[] }) 
       ) : (
         <ul>
           {windows.map((w) => (
-            <li key={w.id} data-window={w.id}>
-              <strong>{w.label || 'Window'}</strong>: {new Date(w.startAt).toLocaleString()} to{' '}
-              {new Date(w.endAt).toLocaleString()}{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setErrors([])
-                  setDraft(draftFromRow(w))
-                }}
-              >
-                Edit
-              </button>{' '}
-              <button type="button" onClick={() => remove(w)}>
-                Delete
-              </button>
+            <li key={w.id} data-window={w.id} class="row-split">
+              <span class="main">
+                <strong
+                  class="clamp2"
+                  title={w.label || 'Window'}
+                  {...textAttrs(w.label || 'Window')}
+                >
+                  {w.label || 'Window'}
+                </strong>
+                <span class="times">
+                  {new Date(w.startAt).toLocaleString()} to {new Date(w.endAt).toLocaleString()}
+                </span>
+              </span>
+              <span class="row-acts">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrors([])
+                    setDraft(draftFromRow(w))
+                  }}
+                >
+                  Edit
+                </button>{' '}
+                <button type="button" onClick={() => remove(w)}>
+                  Delete
+                </button>
+              </span>
             </li>
           ))}
         </ul>

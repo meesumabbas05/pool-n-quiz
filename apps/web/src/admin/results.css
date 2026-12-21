@@ -203,3 +203,96 @@
   border-color: var(--teal-700);
   color: var(--teal-800);
 }
+
+/* ---- UI polish (docs/ui-audit.md A1, A2) ---- */
+/* The results table scrolls inside its own box, never the page. */
+.wide .tbl-wrap {
+  max-width: 100%;
+}
+.wide table.results {
+  min-width: 84rem;
+}
+.wide table.results th,
+.wide table.results td {
+  white-space: nowrap;
+  vertical-align: top;
+}
+.wide table.results td.nm,
+.wide table.results td.win,
+.wide table.results td.flags,
+.wide table.results td.reason {
+  white-space: normal;
+}
+.wide table.results td.nm > *,
+.wide table.results td.win > *,
+.wide table.results td.flags > *,
+.wide table.results td.reason > * {
+  max-width: 14rem;
+}
+.wide table.results td.nm {
+  min-width: 11rem;
+}
+.wide table.results td.win {
+  min-width: 8rem;
+}
+.wide table.results td.win > * {
+  max-width: 10rem;
+}
+.wide table.results td.flags > * {
+  max-width: 10rem;
+}
+.wide table.results td.nm small {
+  margin-top: 0.1rem;
+}
+.wide table.results td.acts {
+  white-space: nowrap;
+}
+.wide table.results td.acts > button,
+.wide table.results td.acts > details {
+  flex: none;
+}
+.wide table.results .age-badge {
+  margin-inline-start: 0.4rem;
+}
+
+/* Filters: a grid of fields with the label above each (A2). */
+.wide .filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 0.25rem 1rem;
+  align-items: end;
+}
+.wide .filters > h2 {
+  grid-column: 1 / -1;
+}
+.wide .filters label {
+  display: block;
+  margin: 0.3rem 0;
+  min-width: 0;
+}
+.wide .filters label input:not([type='checkbox']),
+.wide .filters label select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.wide .filters label:has(> input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Name cells: the father's name clamps like the name; short cells in the queue tables stay on one line. */
+.wide td.nm small.clamp2 {
+  display: -webkit-box;
+}
+.wide .tbl-wrap table:not(.results) td:not([dir]) {
+  white-space: nowrap;
+}
+.wide .tbl-wrap table:not(.results) {
+  min-width: 42rem;
+}
+.wide .tbl-wrap table:not(.results) td[dir] {
+  min-width: 12rem;
+}

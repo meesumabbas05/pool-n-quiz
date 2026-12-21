@@ -28,6 +28,23 @@ const LANGS: { id: Lang; label: string }[] = [
   { id: 'ro', label: 'Roman Urdu' },
 ]
 
+const LOCKED = 'Locked: attempts have started'
+
+/** Small lock icon and reason next to a label whose field cannot be edited (docs/ui-audit.md A9). */
+function LockNote({ why = LOCKED }: { why?: string }) {
+  return (
+    <small class="lock-note" title={why}>
+      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
+        <path
+          fill="currentColor"
+          d="M8 1a3.5 3.5 0 0 0-3.5 3.5V6H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-.5V4.5A3.5 3.5 0 0 0 8 1Zm-2 3.5a2 2 0 1 1 4 0V6H6V4.5Z"
+        />
+      </svg>{' '}
+      Locked
+    </small>
+  )
+}
+
 /** Number text box that keeps what the user typed ("0.") while reporting the parsed value. */
 function NumberInput(props: {
   label: string
@@ -119,8 +136,14 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
     }
   }
 
-  const field = (label: string, input: ComponentChildren, errorField?: string) => (
-    <div class="field">
+  const field = (
+    label: string,
+    input: ComponentChildren,
+    errorField?: string,
+    lockedField?: string | false,
+  ) => (
+    <div class={lockedField ? 'field locked' : 'field'}>
+      {lockedField && <LockNote why={lockedField} />}
       <label>
         <span>{label}</span> {input}
       </label>
@@ -144,6 +167,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
           <input
             maxLength={LIMITS.title}
             value={config.title}
+            dir="auto"
             onInput={(e) => patch({ title: e.currentTarget.value })}
           />,
           'title',
@@ -156,6 +180,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
             onInput={(e) => patch({ slug: e.currentTarget.value })}
           />,
           'slug',
+          mode === 'edit' && 'Locked: the link never changes',
         )}
         {mode === 'edit' ? (
           <p class="note">The quiz link never changes after creation.</p>
@@ -171,6 +196,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
             onChange={(m) => patch({ durationSec: Math.round(m * 60) })}
           />,
           'durationSec',
+          frozen && LOCKED,
         )}
         {field(
           'Questions per candidate',
@@ -181,6 +207,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
             onChange={(n) => patch({ questionsPerAttempt: n })}
           />,
           'questionsPerAttempt',
+          frozen && LOCKED,
         )}
       </fieldset>
 
@@ -207,6 +234,11 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
 
       <fieldset>
         <legend>Categories</legend>
+        {frozen && (
+          <p class="note">
+            <LockNote />
+          </p>
+        )}
         {config.categories.map((c, i) => (
           <div class="category" key={c.id}>
             <input
@@ -214,6 +246,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
               placeholder="Category name"
               maxLength={LIMITS.categoryName}
               value={c.name}
+              dir="auto"
               readOnly={frozen}
               onInput={(e) => {
                 const name = e.currentTarget.value
@@ -307,6 +340,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
             }
           />,
           'rules.defaultCountryCode',
+          frozen && LOCKED,
         )}
         {field(
           'Marks per question',
@@ -317,6 +351,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
             onChange={(n) => patch({ marksPerQuestion: n })}
           />,
           'marksPerQuestion',
+          frozen && LOCKED,
         )}
         <div class="field">
           <label>

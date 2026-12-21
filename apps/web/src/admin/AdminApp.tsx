@@ -111,7 +111,9 @@ function Bar({ user }: { user?: User | null }) {
         </a>
         {user && (
           <div class="adm-who">
-            <span>{user.displayName ?? user.email}</span>
+            <span class="who-name" dir="auto" title={user.displayName ?? user.email ?? ''}>
+              {user.displayName ?? user.email}
+            </span>
             <button type="button" onClick={() => signOut(auth)}>
               Sign out
             </button>

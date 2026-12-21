@@ -558,6 +558,7 @@
 }
 .adm input[type='file'] {
   display: block;
+  max-width: 100%;
   margin-top: 0.3rem;
   font: inherit;
 }
@@ -627,4 +628,185 @@
 }
 .adm .quiz-admins .badge.warn {
   white-space: normal;
+}
+
+/* ---- UI polish (docs/ui-audit.md) ---- */
+
+/* Page and section headings: hierarchy from size and colour, not weight (A4, C3). */
+.adm h1 {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.adm h2,
+.adm h3,
+.adm legend {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.adm .subtitle {
+  margin: -0.6rem 0 1rem;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.4;
+  text-align: start;
+}
+.adm .subtitle[lang='ur'] {
+  line-height: 2.1;
+}
+
+/* Text clamps: the full text is always in the element's title attribute. */
+.adm .clamp1,
+.adm .clamp2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: start;
+  min-width: 0;
+}
+.adm .clamp1 {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.adm .clamp2 {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Top bar: a long name or email truncates, Sign out never moves (A5). */
+.adm .adm-who {
+  min-width: 0;
+}
+.adm .adm-who .who-name {
+  min-width: 0;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm .adm-who button {
+  flex: none;
+}
+@media (max-width: 36rem) {
+  .adm .adm-who {
+    flex: 1 1 100%;
+    margin-inline-start: 0;
+  }
+  .adm .adm-who .who-name {
+    flex: 1;
+    max-width: none;
+  }
+}
+
+/* Quiz list: the title has its own line, aligned by its own script (A8). */
+.adm .quiz-list .title {
+  display: -webkit-box;
+  margin-bottom: 0.3rem;
+}
+.adm .quiz-list .row code {
+  max-width: 100%;
+}
+
+/* Rows with text on the left and actions in a column on the right (A6, A7). */
+.adm-main ul > li.row-split {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem 0.9rem;
+}
+.row-split > .main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.row-split > .qid {
+  flex: none;
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 0.15rem;
+}
+.row-split > .row-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+}
+.row-split .times {
+  display: block;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media (max-width: 30rem) {
+  .adm-main ul > li.row-split {
+    flex-wrap: wrap;
+  }
+  .row-split > .row-acts {
+    flex-basis: 100%;
+  }
+}
+
+/* Status pills never wrap; tables in their own scroll box (A3). */
+.adm .badge {
+  white-space: nowrap;
+}
+.adm .tbl-wrap table.bank {
+  min-width: 28rem;
+}
+.adm table.bank td.cat {
+  max-width: 16rem;
+}
+
+/* Inputs (A9): the date input matches the others. */
+.adm input[type='date'] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 42px;
+  margin-top: 0.2rem;
+  padding: 0.45rem 0.7rem;
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 1.5px solid #9fb3ae;
+  border-radius: 10px;
+}
+.adm input[type='date']:focus-visible {
+  border-color: var(--teal-500);
+}
+.adm .field.locked {
+  position: relative;
+}
+.adm .field.locked > .lock-note {
+  position: absolute;
+  inset-block-start: 0.1rem;
+  inset-inline-end: 0;
+}
+.adm .lock-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.adm input[readonly] {
+  color: var(--muted);
+}
+
+/* Action groups (A10): one gold primary, outlined rest, one height, 8px gaps. */
+.adm .actions,
+.adm p:has(> button + button),
+.adm p:has(> button + a.btn) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.adm p:has(> button) > button,
+.adm .actions > button {
+  min-height: 40px;
+}
+.adm table.bank td.cat {
+  min-width: 9rem;
 }

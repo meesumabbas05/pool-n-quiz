@@ -63,7 +63,7 @@ beforeEach(() => {
 
 async function open() {
   render(<QuestionBank quizId="quiz1" />)
-  await screen.findByRole('heading', { name: /Questions: Audition/ })
+  await screen.findByRole('heading', { name: /^Questions$/ })
   state.listeners.questions!({
     docs: [question('A', 'fiqh'), question('B', 'fiqh', false), question('C', 'fiqh')],
   })
@@ -89,6 +89,24 @@ describe('QuestionBank', () => {
     expect(section).toBeTruthy()
     expect(document.querySelector('[data-question="B"]')?.textContent).toMatch(/Inactive/)
     expect(document.querySelector('[data-question="A"]')?.textContent).toMatch(/سوال A/)
+  })
+
+  it('question rows: id first, text clamped with the full text in title, actions in their own column (A6, A8)', async () => {
+    await open()
+    await screen.findByText(/Fiqh \(3\)/)
+    const row = document.querySelector('[data-question="A"]') as HTMLElement
+    expect(row.className).toContain('row-split')
+    expect(row.firstElementChild?.tagName).toBe('CODE')
+    const text = row.querySelector('.main') as HTMLElement
+    expect(text.getAttribute('title')).toBe('سوال A')
+    expect(text.getAttribute('dir')).toBe('rtl')
+    const acts = row.querySelector('.row-acts') as HTMLElement
+    expect(
+      within(acts)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Edit', 'Deactivate'])
+    expect(document.querySelector('summary')?.getAttribute('dir')).toBe('auto')
   })
 
   it('shows the bank-size panel with a warning when the bank is short', async () => {

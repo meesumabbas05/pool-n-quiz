@@ -1,3 +1,4 @@
+import { PageHeading } from './PageHeading.js'
 import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { collection, doc, getDoc, onSnapshot } from 'firebase/firestore'
@@ -93,9 +94,7 @@ export function QuestionBank({ quizId }: { quizId: string }) {
 
   return (
     <section>
-      <h1>
-        Questions: <bdi {...textAttrs(config.title)}>{config.title}</bdi>
-      </h1>
+      <PageHeading name="Questions" quizTitle={config.title} />
       <p>
         <a href={`/admin/quizzes/${quizId}/import`} onClick={link}>
           Import from CSV or Excel
@@ -143,24 +142,35 @@ export function QuestionBank({ quizId }: { quizId: string }) {
           const list = byCategory.get(c.id) ?? []
           return (
             <details key={c.id} open={list.length > 0 && list.length <= 50}>
-              <summary>
+              <summary dir="auto" title={c.name}>
                 {c.name} ({list.length})
               </summary>
+              {list.length === 0 && <p class="adm-empty">No questions in this category yet.</p>}
               <ul>
                 {list.map((q) => (
-                  <li key={q.id} data-question={q.id}>
-                    <code>{q.externalId}</code>{' '}
-                    <span {...textAttrs(q.text[firstLang] ?? '')}>{q.text[firstLang] ?? ''}</span>
-                    {!q.active && <span class="badge"> Inactive</span>}{' '}
-                    <button type="button" onClick={() => setEditing(draftFromRow(q, languages))}>
-                      Edit
-                    </button>{' '}
-                    <button
-                      type="button"
-                      onClick={() => run(() => setQuestionActive(quizId, q.id, !q.active))}
+                  <li key={q.id} data-question={q.id} class="row-split">
+                    <code class="qid" title={q.externalId}>
+                      {q.externalId}
+                    </code>
+                    <span
+                      class="main clamp2"
+                      title={q.text[firstLang] ?? ''}
+                      {...textAttrs(q.text[firstLang] ?? '')}
                     >
-                      {q.active ? 'Deactivate' : 'Activate'}
-                    </button>
+                      {q.text[firstLang] ?? ''}
+                    </span>
+                    <span class="row-acts">
+                      {!q.active && <span class="badge"> Inactive</span>}{' '}
+                      <button type="button" onClick={() => setEditing(draftFromRow(q, languages))}>
+                        Edit
+                      </button>{' '}
+                      <button
+                        type="button"
+                        onClick={() => run(() => setQuestionActive(quizId, q.id, !q.active))}
+                      >
+                        {q.active ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>

@@ -1,3 +1,4 @@
+import { PageHeading } from './PageHeading.js'
 import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks'
 import { collection, doc, onSnapshot } from 'firebase/firestore'
@@ -388,9 +389,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
 
   return (
     <section class="wide">
-      <h1>
-        Results: <bdi {...textAttrs(quiz.config.title)}>{quiz.config.title}</bdi>
-      </h1>
+      <PageHeading name="Results" quizTitle={quiz.config.title} />
       <p>
         <a href={`/admin/quizzes/${quizId}/edit`} onClick={link}>
           Quiz settings
@@ -409,8 +408,8 @@ export function ResultsPage({ quizId }: { quizId: string }) {
         </a>
       </p>
 
-      <p>
-        <button type="button" disabled={busy} onClick={() => void regrade()}>
+      <p class="actions">
+        <button type="button" class="primary" disabled={busy} onClick={() => void regrade()}>
           Re-grade
         </button>{' '}
         <span role="status">
@@ -709,8 +708,13 @@ export function ResultsPage({ quizId }: { quizId: string }) {
           The shortlist is taken from the ranked rows of the current filters. Every export grades
           the quiz again first.
         </p>
-        <p>
-          <button type="button" disabled={busy} onClick={() => void exportNow('csv', 'view')}>
+        <p class="actions">
+          <button
+            type="button"
+            class="primary"
+            disabled={busy}
+            onClick={() => void exportNow('csv', 'view')}
+          >
             {viewLabel} (CSV)
           </button>{' '}
           <button type="button" disabled={busy} onClick={() => void exportNow('xlsx', 'view')}>
@@ -734,7 +738,14 @@ export function ResultsPage({ quizId }: { quizId: string }) {
       </section>
 
       {data === null ? (
-        <p>{busy ? 'Loading…' : ''}</p>
+        <p class="adm-loading" role="status">
+          {busy && (
+            <>
+              <span class="adm-spin" aria-hidden="true" />
+              Loading…
+            </>
+          )}
+        </p>
       ) : searching && idMatches ? (
         <section aria-label="Submission ID search">
           <h2>Attempts with submission ID {normalizeSubmissionId(filters.submissionId)}</h2>
@@ -796,6 +807,11 @@ export function ResultsPage({ quizId }: { quizId: string }) {
         </section>
       ) : (
         <>
+          {paged.rows.length === 0 && (
+            <p class="adm-empty" data-empty="results">
+              No results match these filters.
+            </p>
+          )}
           <ResultTable
             rows={paged.rows}
             recordsById={recordsById}
@@ -896,6 +912,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
           another device. Void alone does not let the candidate start again: use Void + extra
           attempt to let them start once more.
         </p>
+        {active.length === 0 && <p class="adm-empty">Nobody is running or waiting to start.</p>}
         {active.length > 0 && (
           <div class="tbl-wrap">
             <table>
@@ -962,6 +979,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
           Candidates whose latest attempt was voided or rejected. They cannot start again until you
           grant an extra attempt.
         </p>
+        {voidedList.length === 0 && <p class="adm-empty">No voided or rejected attempts.</p>}
         {voidedList.length > 0 && (
           <div class="tbl-wrap">
             <table>
@@ -1068,7 +1086,7 @@ function ResultTable(props: {
   const { data } = props
   return (
     <div class="tbl-wrap">
-      <table class="small">
+      <table class="small results">
         <thead>
           <tr>
             <th class="num">Rank</th>
@@ -1115,8 +1133,14 @@ function ResultTable(props: {
               >
                 <td class="num">{r.rank ?? ''}</td>
                 <td dir="auto" class="nm">
-                  <span class="n">{r.name}</span>
-                  {r.fatherName && <small>{r.fatherName}</small>}
+                  <span class="n clamp2" title={r.name}>
+                    {r.name}
+                  </span>
+                  {r.fatherName && (
+                    <small class="clamp2" title={r.fatherName}>
+                      {r.fatherName}
+                    </small>
+                  )}
                 </td>
                 <td class="ph">{r.phoneNorm}</td>
                 <td class="ph">{r.submissionId ?? ''}</td>
@@ -1128,7 +1152,17 @@ function ResultTable(props: {
                   )}
                 </td>
                 <td>{r.language}</td>
-                <td>{r.windowId === null ? '' : (props.windowLabels[r.windowId] ?? r.windowId)}</td>
+                <td class="win">
+                  {r.windowId !== null && (
+                    <span
+                      class="clamp1"
+                      title={props.windowLabels[r.windowId] ?? r.windowId}
+                      {...textAttrs(props.windowLabels[r.windowId] ?? r.windowId)}
+                    >
+                      {props.windowLabels[r.windowId] ?? r.windowId}
+                    </span>
+                  )}
+                </td>
                 <td class="num">{r.score}</td>
                 <td class="num">
                   {r.correctCount} / {r.wrongCount} / {r.unansweredCount}
@@ -1136,9 +1170,17 @@ function ResultTable(props: {
                 <td class="num">{r.timeTakenSec}</td>
                 <td class="num">{r.tabSwitchCount}</td>
                 <td class="num">{Math.round(r.tabAwayMs / 1000)}</td>
-                <td>{r.flags.join('; ')}</td>
+                <td class="flags">
+                  <span class="clamp2" title={r.flags.join('; ')}>
+                    {r.flags.join('; ')}
+                  </span>
+                </td>
                 <td>{r.isRedo ? 'yes' : ''}</td>
-                <td dir="auto">{r.disqualifiedReason ?? ''}</td>
+                <td dir="auto" class="reason">
+                  <span class="clamp2" title={r.disqualifiedReason ?? ''}>
+                    {r.disqualifiedReason ?? ''}
+                  </span>
+                </td>
                 <td class="acts">
                   <button type="button" onClick={() => props.open(r.attemptId)}>
                     Details
