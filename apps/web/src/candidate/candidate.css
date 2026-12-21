@@ -8,6 +8,11 @@
   background-image: var(--pattern);
   background-size: 18px 18px;
   overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+}
+.cq > * {
+  min-width: 0;
 }
 .cq *,
 .cq *::before,
@@ -39,6 +44,12 @@
   outline: 3px solid var(--teal-500);
   outline-offset: 2px;
 }
+.cq h1,
+.cq h2,
+.cq h3 {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
 .cq h1 {
   font-size: 1.35rem;
   margin: 0.25rem 0 0.75rem;
@@ -62,7 +73,7 @@
   position: relative;
   text-align: center;
   color: #fff;
-  padding: 1.5rem 1.5rem 3rem;
+  padding: 1rem 1.25rem 2.5rem;
   background: radial-gradient(
     120% 90% at 50% 0%,
     var(--teal-500) 0%,
@@ -82,15 +93,29 @@
 .cq-hero img {
   display: block;
   margin: 0 auto;
-  width: 96px;
-  height: 96px;
+  width: 72px;
+  height: 72px;
   filter: drop-shadow(0 6px 16px #0006);
 }
 .cq .cq-hero h1 {
   color: #fff;
-  margin: 0.6rem 0 0;
-  font-size: 1.45rem;
-  letter-spacing: 0.3px;
+  /* shrink-wrapped so a short title stays centred under the logo, a long one wraps and starts at
+     its own edge (left for English, right for Urdu) */
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.5rem auto 0;
+  text-align: start;
+  font-size: 1.25rem;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+.cq[lang='ur'] .cq-hero h1[lang='en'],
+.cq .cq-hero h1[lang='en'] {
+  letter-spacing: 0.2px;
+}
+.cq .cq-hero h1[lang='ur'] {
+  letter-spacing: 0;
 }
 .cq-hero .sub {
   margin: 0.15rem 0 0;
@@ -119,6 +144,13 @@
   flex: 1;
   min-width: 0;
   font-weight: 600;
+  /* the bar never grows with the title: two lines at most, the full text is in the title attribute */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  text-align: start;
 }
 .cq-progress {
   height: 6px;
@@ -131,9 +163,19 @@
   transition: width 0.3s ease;
 }
 .cq-in {
+  box-sizing: border-box;
+  width: 100%;
   max-width: 36rem;
   margin: 0 auto;
   padding: 1rem 1rem 2rem;
+}
+/* Message screens (done, error, submit): the card sits in the middle of the space below the bar. */
+.cq-in.plain {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: 3rem;
 }
 .cq-card {
   background: #fff;
@@ -165,7 +207,7 @@
 }
 .cq-bar .cq-count {
   color: var(--gold-700);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.9rem;
   letter-spacing: 1px;
 }
@@ -378,6 +420,7 @@
   border: 1.5px solid #9fb3ae;
   border-radius: 12px;
   text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .cq-dob select:focus-visible {
   border-color: var(--teal-500);
@@ -518,12 +561,17 @@
 .cq h1[lang] {
   font-size: 1.35rem;
   line-height: 1.4;
+  font-weight: 600;
 }
 .cq h1[lang='ur'] {
   line-height: 2.1;
 }
 .cq .cq-hero h1[lang] {
-  font-size: 1.45rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.cq .cq-hero h1[lang='en'] {
+  line-height: 1.35;
 }
 .cq-top .t,
 .cq-opt,
@@ -537,6 +585,10 @@
 }
 .cq-clock {
   flex: none;
+  white-space: nowrap;
+}
+.cq-time {
+  white-space: nowrap;
 }
 .cq-opts > li {
   min-width: 0;
@@ -559,8 +611,9 @@
   display: block;
   margin: 0.25rem 0;
   font-family: var(--font-ui);
-  font-size: 2rem;
-  letter-spacing: 0.12em;
+  font-size: clamp(1.15rem, 8.5vw, 2rem);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
   color: var(--teal-900);
   user-select: all;
   -webkit-user-select: all;

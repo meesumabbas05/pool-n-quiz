@@ -152,6 +152,17 @@ describe('QuizView', () => {
     expect(screen.getByText('4').getAttribute('aria-checked')).toBe('true')
   })
 
+  it('quiz bar keeps the full title in a title attribute and tags it by script (docs/ui-audit.md C2, C6)', async () => {
+    const long = 'Annual qualifier '.repeat(10).trim()
+    const { root } = mount(info({ title: long }))
+    await screen.findByText('Your details')
+    fireEvent.click(screen.getByText('Start quiz'))
+    await screen.findByText('What is 2+2?')
+    const t = root().querySelector('.cq-top .t') as HTMLElement
+    expect(t.getAttribute('title')).toBe(long)
+    expect(t.getAttribute('dir')).toBe('ltr')
+  })
+
   it('shows the Reconnecting banner and disables Next while a save retries', async () => {
     const saveAnswer = vi.fn(async () => {
       throw new ApiError('unavailable')

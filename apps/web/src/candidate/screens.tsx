@@ -53,7 +53,7 @@ function Top({
             height={38}
             alt={lang ? t(lang, 'brand') : LOGO}
           />
-          <span class="t" {...textAttrs(title ?? '')}>
+          <span class="t" title={title} {...textAttrs(title ?? '')}>
             {title}
           </span>
           {children}
@@ -81,7 +81,7 @@ function Plain({
   return (
     <>
       <Top title={s.info?.title} />
-      <div class="cq-in">
+      <div class="cq-in plain">
         <div class="cq-card cq-state">
           {state}
           {children}
