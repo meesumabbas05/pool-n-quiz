@@ -73,6 +73,13 @@ beforeEach(() => {
 })
 
 describe('ImportWizard', () => {
+  it('page heading is "Import questions" with the quiz title as a clamped subtitle (Review J-M2)', () => {
+    render(<ImportWizard quiz={quiz()} loadExistingIds={async () => new Set()} />)
+    expect(screen.getByRole('heading', { name: 'Import questions' })).toBeTruthy()
+    const sub = document.querySelector('.subtitle') as HTMLElement
+    expect(sub.getAttribute('title')).toBe(sub.textContent)
+  })
+
   it('shows a readable message for a file that cannot be read', async () => {
     render(<ImportWizard quiz={quiz()} loadExistingIds={async () => new Set()} />)
     vi.mocked(readTable).mockRejectedValue(new FileReadError('not_utf8'))

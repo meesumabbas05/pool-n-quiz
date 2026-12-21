@@ -1,4 +1,3 @@
-import { textAttrs } from '../script.js'
 import { useMemo, useState } from 'preact/hooks'
 import { collection, getDocs } from 'firebase/firestore'
 import {
@@ -39,6 +38,7 @@ import { readTable, FileReadError, type Table } from './read-table.js'
 import { newCategoryId } from './quiz-form.js'
 import { type QuizRow } from './quiz-doc.js'
 import { QuizLoadError, QuizNotFound, useQuizRow } from './use-quiz-row.js'
+import { PageHeading } from './PageHeading.js'
 import { link } from '../router.js'
 
 type How = 'exact' | 'synonym' | 'manual'
@@ -269,9 +269,7 @@ export function ImportWizard({
 
   return (
     <section>
-      <h1>
-        Import questions: <bdi {...textAttrs(config.title)}>{config.title}</bdi>
-      </h1>
+      <PageHeading name="Import questions" quizTitle={config.title} />
       <ol aria-label="Steps">
         {STEP_NAMES.map((n, i) => (
           <li key={n} aria-current={step === i + 1 ? 'step' : undefined}>
