@@ -66,6 +66,9 @@ async function session(width, fn, { height = 900, mobile = width < 768 } = {}) {
     async go(url, wait = 2200) {
       await send('Page.navigate', { url: BASE + url })
       await sleep(wait)
+      // ZOOM=2 doubles the root font size (like 200 % text zoom) after every page load
+      if (process.env.ZOOM)
+        await ev(`document.documentElement.style.fontSize='${Number(process.env.ZOOM) * 100}%'`)
     },
     async shot(name) {
       const h = await ev(
@@ -202,6 +205,11 @@ async function admin(width) {
 
 const only = process.argv[5]
 const widths = { cand: [320, 360, 768, 1280], admin: [1280, 768, 390, 320] }
+if (process.env.WIDTHS) {
+  const w = process.env.WIDTHS.split(',').map(Number) // e.g. WIDTHS=320,360
+  widths.cand = w
+  widths.admin = w
+}
 if (!only || only === 'cand') {
   for (const w of widths.cand) {
     await session(w, async (b) => {

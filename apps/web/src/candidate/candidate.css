@@ -110,10 +110,6 @@
   font-weight: 600;
   letter-spacing: 0.2px;
 }
-.cq[lang='ur'] .cq-hero h1[lang='en'],
-.cq .cq-hero h1[lang='en'] {
-  letter-spacing: 0.2px;
-}
 .cq .cq-hero h1[lang='ur'] {
   letter-spacing: 0;
 }
@@ -601,6 +597,8 @@
   background: var(--gold-100);
   border-radius: 12px;
   text-align: center;
+  /* the ID's size follows the card's width, not the text size, so 200 % zoom cannot push it out */
+  container-type: inline-size;
 }
 .cq-sid .lbl {
   display: block;
@@ -611,16 +609,24 @@
   display: block;
   margin: 0.25rem 0;
   font-family: var(--font-ui);
-  font-size: clamp(1.15rem, 8.5vw, 2rem);
+  font-size: min(2rem, 8.5vw);
+  font-size: min(2rem, 16cqi);
   letter-spacing: 0.08em;
-  white-space: nowrap;
+  overflow-wrap: normal;
   color: var(--teal-900);
   user-select: all;
   -webkit-user-select: all;
-  overflow-wrap: anywhere;
 }
 .cq-sid .hint {
   display: block;
   color: var(--muted);
   font-size: 0.95rem;
+}
+
+/* In a card (submit screen) the clock may wrap its label under large text; the pill itself never wraps. */
+.cq-card .cq-clock {
+  flex-wrap: wrap;
+  white-space: normal;
+  max-width: 100%;
+  justify-content: center;
 }
