@@ -1,5 +1,5 @@
 import { createQuiz, updateQuiz } from './api.js'
-import { QuizLoadError, QuizNotFound, useQuizRow } from './use-quiz-row.js'
+import { QuizLoadError, QuizLoading, QuizNotFound, useQuizRow } from './use-quiz-row.js'
 import { defaultConfig } from './quiz-form.js'
 import { QuizForm } from './QuizForm.js'
 import { QuizAdminsCard } from './QuizAdmins.js'
@@ -28,13 +28,13 @@ export function NewQuiz() {
 }
 
 export function EditQuiz({ quizId, uid }: { quizId: string; uid: string }) {
-  const { quiz: row, retry } = useQuizRow(quizId)
+  const { quiz: row, retry, stalled } = useQuizRow(quizId)
 
   return (
     <section>
       <h1>Edit quiz</h1>
       {row === null ? (
-        <p>Loading…</p>
+        <QuizLoading stalled={stalled} onRetry={retry} />
       ) : row === 'missing' ? (
         <QuizNotFound />
       ) : row === 'error' ? (

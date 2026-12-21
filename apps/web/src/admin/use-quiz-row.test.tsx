@@ -18,12 +18,12 @@ vi.mock('firebase/firestore', () => ({
 }))
 const last = () => sub.calls[sub.calls.length - 1]!
 
-const { PERMISSION_RETRY_MS, QuizLoadError, QuizNotFound, useQuizRow } =
+const { PERMISSION_RETRY_MS, STALL_MS, QuizLoadError, QuizLoading, QuizNotFound, useQuizRow } =
   await import('./use-quiz-row.js')
 
-function Harness() {
-  const { quiz, retry } = useQuizRow('q1')
-  if (quiz === null) return <p>Loading…</p>
+function Harness({ id = 'q1' }: { id?: string }) {
+  const { quiz, retry, stalled } = useQuizRow(id)
+  if (quiz === null) return <QuizLoading stalled={stalled} onRetry={retry} />
   if (quiz === 'missing') return <QuizNotFound />
   if (quiz === 'error') return <QuizLoadError onRetry={retry} />
   return <p>Loaded {quiz.config.title}</p>
@@ -77,7 +77,7 @@ describe('useQuizRow (Review J-H1, J-H1b)', () => {
     render(<Harness />)
     expect(screen.getByText('Loading…')).toBeTruthy()
     await vi.advanceTimersByTimeAsync(30_000)
-    expect(screen.getByText('Loading…')).toBeTruthy()
+    expect(screen.getByText(/Still connecting/)).toBeTruthy()
     last().next(snap(true))
     expect(await screen.findByText('Loaded Audition')).toBeTruthy()
   })
@@ -108,6 +108,35 @@ describe('useQuizRow (Review J-H1, J-H1b)', () => {
     await vi.advanceTimersByTimeAsync(PERMISSION_RETRY_MS + 50)
     last().fail({ code: 'permission-denied' })
     expect(await screen.findByText(/Quiz not found/)).toBeTruthy()
+  })
+
+  it('resets to loading when quizId changes, so the old quiz is never shown for the new id (J-L1)', async () => {
+    const { rerender } = render(<Harness id="q1" />)
+    last().next(snap(true))
+    expect(await screen.findByText('Loaded Audition')).toBeTruthy()
+    const first = last()
+    rerender(<Harness id="q2" />)
+    expect(first.off).toHaveBeenCalled()
+    expect(await screen.findByText('Loading…')).toBeTruthy()
+    expect(screen.queryByText('Loaded Audition')).toBeNull()
+  })
+
+  it('a pending permission retry is cleared on unmount (J-L1)', async () => {
+    const { unmount } = render(<Harness />)
+    last().fail({ code: 'permission-denied' })
+    unmount()
+    await vi.advanceTimersByTimeAsync(PERMISSION_RETRY_MS + 50)
+    expect(sub.calls.length).toBe(1)
+  })
+
+  it('after a stall it says "Still connecting…" with a Retry that subscribes again (J-L2)', async () => {
+    render(<Harness />)
+    expect(screen.getByText('Loading…')).toBeTruthy()
+    await vi.advanceTimersByTimeAsync(STALL_MS + 100)
+    expect(screen.getByText(/Still connecting/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(sub.calls.length).toBe(2)
+    expect(await screen.findByText('Loading…')).toBeTruthy()
   })
 
   it('unsubscribes when the page unmounts', () => {

@@ -37,7 +37,7 @@ import { questionMessage } from './question-messages.js'
 import { readTable, FileReadError, type Table } from './read-table.js'
 import { newCategoryId } from './quiz-form.js'
 import { type QuizRow } from './quiz-doc.js'
-import { QuizLoadError, QuizNotFound, useQuizRow } from './use-quiz-row.js'
+import { QuizLoadError, QuizLoading, QuizNotFound, useQuizRow } from './use-quiz-row.js'
 import { PageHeading } from './PageHeading.js'
 import { link } from '../router.js'
 
@@ -49,8 +49,8 @@ const STEP_NAMES = ['Upload', 'Match columns', 'Match values', 'Preview', 'Valid
 
 /** Loads the quiz, then shows the wizard. */
 export function ImportPage({ quizId }: { quizId: string }) {
-  const { quiz, retry } = useQuizRow(quizId)
-  if (quiz === null) return <p>Loading…</p>
+  const { quiz, retry, stalled } = useQuizRow(quizId)
+  if (quiz === null) return <QuizLoading stalled={stalled} onRetry={retry} />
   if (quiz === 'missing') return <QuizNotFound />
   if (quiz === 'error') return <QuizLoadError onRetry={retry} />
   return (

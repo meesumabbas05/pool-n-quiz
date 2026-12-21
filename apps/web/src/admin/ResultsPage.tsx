@@ -1,7 +1,7 @@
 import { PageHeading } from './PageHeading.js'
 import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks'
-import { collection, doc, onSnapshot } from 'firebase/firestore'
+import { collection, onSnapshot } from 'firebase/firestore'
 import {
   buildResultRows,
   filterResults,
@@ -24,7 +24,8 @@ import {
 import { toApiError } from './api-error.js'
 import { firestore } from './firebase.js'
 import { toWindowRow } from './link-doc.js'
-import { toQuizRow, type QuizRow } from './quiz-doc.js'
+import { type QuizRow } from './quiz-doc.js'
+import { QuizLoadError, QuizLoading, useQuizRow } from './use-quiz-row.js'
 import { AttemptDrawer } from './AttemptDrawer.js'
 import { ConfirmDialog } from './ConfirmDialog.js'
 import {
@@ -80,7 +81,8 @@ const fullName = (name: string, father: string) => (father ? `${name} (${father}
 
 /** Results, ranking, shortlist, admin control and export for one quiz (FR-34 to FR-44). */
 export function ResultsPage({ quizId }: { quizId: string }) {
-  const [quiz, setQuiz] = useState<QuizRow | 'missing' | null>(null)
+  const { quiz: loaded, retry, stalled } = useQuizRow(quizId)
+  const quiz: QuizRow | 'missing' | null = loaded === 'error' ? null : loaded
   const [windows, setWindows] = useState<{ id: string; label: string }[]>([])
   const [data, setData] = useState<ResultsData | null>(null)
   const [grade, setGrade] = useState<GradeState>({ phase: 'idle' })
@@ -105,14 +107,6 @@ export function ResultsPage({ quizId }: { quizId: string }) {
   const bankRef = useRef<Promise<Map<string, BankQuestion>> | null>(null)
 
   useEffect(() => {
-    const offQuiz = onSnapshot(
-      doc(firestore, 'quizzes', quizId),
-      (s: { exists(): boolean; id: string; data(): Record<string, unknown> | undefined }) => {
-        const d = s.data()
-        setQuiz(s.exists() && d ? toQuizRow(quizId, d) : 'missing')
-      },
-      () => setQuiz('missing'),
-    )
     const offWindows = onSnapshot(
       collection(firestore, `quizzes/${quizId}/windows`),
       (snap: { docs: { id: string; data(): Record<string, unknown> }[] }) =>
@@ -126,7 +120,6 @@ export function ResultsPage({ quizId }: { quizId: string }) {
       () => setWindows([]),
     )
     return () => {
-      offQuiz()
       offWindows()
     }
   }, [quizId])
@@ -366,7 +359,8 @@ export function ResultsPage({ quizId }: { quizId: string }) {
     setMessage(`Exported ${out.length} rows to ${name}.`)
   }
 
-  if (quiz === null) return <p>Loading…</p>
+  if (loaded === 'error') return <QuizLoadError onRetry={retry} />
+  if (quiz === null) return <QuizLoading stalled={stalled} onRetry={retry} />
   if (quiz === 'missing') {
     return (
       <p role="alert" class="error">

@@ -24,8 +24,9 @@ const state = vi.hoisted(() => ({ listeners: {} as Record<string, (s: never) => 
 vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, ...p: string[]) => p.join('/'),
   collection: (_db: unknown, path: string) => path,
-  onSnapshot: (path: string, next: (s: never) => void) => {
-    state.listeners[path] = next
+  onSnapshot: (path: string, ...rest: unknown[]) => {
+    // (ref, next, error) for collections; (ref, { includeMetadataChanges }, next, error) for the quiz doc
+    state.listeners[path] = rest.find((r) => typeof r === 'function') as (s: never) => void
     return () => undefined
   },
 }))
@@ -64,6 +65,7 @@ function data(records = [att('a', { correctCount: 9 }), att('b', { correctCount:
 }
 
 const quizSnap = {
+  metadata: { fromCache: false },
   exists: () => true,
   id: 'quiz1',
   data: () => ({
@@ -124,6 +126,21 @@ describe('ResultsPage', () => {
     expect(nm.className).toContain('clamp2')
     expect(nm.getAttribute('title')).toBe(nm.textContent)
     expect(table.querySelector('td.acts')?.querySelectorAll(':scope > button').length).toBe(1)
+  })
+
+  it('a cached "does not exist" quiz snapshot keeps loading instead of "not found" (Review J-M5)', async () => {
+    vi.mocked(store.loadResultsData).mockResolvedValue(data())
+    render(<ResultsPage quizId="quiz1" />)
+    await act(() =>
+      state.listeners['quizzes/quiz1']!({
+        metadata: { fromCache: true },
+        exists: () => false,
+        id: 'quiz1',
+        data: () => undefined,
+      } as never),
+    )
+    expect(screen.queryByText(/Quiz not found/)).toBeNull()
+    expect(screen.getByText('Loading…')).toBeTruthy()
   })
 
   it('shows a plain message when no row matches the filters (A11)', async () => {

@@ -1,7 +1,8 @@
 import { PageHeading } from './PageHeading.js'
+import { QuizLoadError, QuizLoading, QuizNotFound, useQuizDoc } from './use-quiz-row.js'
 import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { collection, doc, onSnapshot } from 'firebase/firestore'
+import { collection, onSnapshot } from 'firebase/firestore'
 import { resolveOpenState, type QuizWindow } from '@quiz/shared'
 import { deleteWindow, saveWindow, setManualState } from './api.js'
 import { toApiError } from './api-error.js'
@@ -24,28 +25,21 @@ import type { FieldError } from './quiz-form.js'
 import { link } from '../router.js'
 
 type QuizInfo = { title: string; slug: string; manual: ReturnType<typeof manualOf> }
+const quizInfoOf = (_id: string, d: Record<string, unknown>): QuizInfo => ({
+  title: String(d.title ?? ''),
+  slug: String(d.slug ?? ''),
+  manual: manualOf(d),
+})
 
 /** Fixed link, QR code, open state, windows and the manual switch for one quiz (FR-8 to FR-11). */
 export function QuizLink({ quizId }: { quizId: string }) {
-  const [quiz, setQuiz] = useState<QuizInfo | 'missing' | null>(null)
+  const { quiz, retry, stalled } = useQuizDoc<QuizInfo>(quizId, quizInfoOf)
   const [windows, setWindows] = useState<WindowRow[]>([])
   // Only here to re-render on a timer: the clock itself is read at render time, so a switch
   // set a moment ago is never judged against the time the page was opened.
   const [, setTick] = useState(0)
 
   useEffect(() => {
-    const offQuiz = onSnapshot(
-      doc(firestore, 'quizzes', quizId),
-      (s: { exists(): boolean; data(): Record<string, unknown> | undefined }) => {
-        const d = s.data()
-        setQuiz(
-          s.exists() && d
-            ? { title: String(d.title ?? ''), slug: String(d.slug ?? ''), manual: manualOf(d) }
-            : 'missing',
-        )
-      },
-      () => setQuiz('missing'),
-    )
     const offWindows = onSnapshot(
       collection(firestore, `quizzes/${quizId}/windows`),
       (snap: { docs: { id: string; data(): Record<string, unknown> }[] }) =>
@@ -58,7 +52,6 @@ export function QuizLink({ quizId }: { quizId: string }) {
       () => setWindows([]),
     )
     return () => {
-      offQuiz()
       offWindows()
     }
   }, [quizId])
@@ -69,14 +62,9 @@ export function QuizLink({ quizId }: { quizId: string }) {
     return () => clearInterval(t)
   }, [])
 
-  if (quiz === null) return <p>Loading…</p>
-  if (quiz === 'missing') {
-    return (
-      <p role="alert" class="error">
-        Quiz not found, or it belongs to someone else.
-      </p>
-    )
-  }
+  if (quiz === null) return <QuizLoading stalled={stalled} onRetry={retry} />
+  if (quiz === 'missing') return <QuizNotFound />
+  if (quiz === 'error') return <QuizLoadError onRetry={retry} />
   return (
     <section>
       <PageHeading name="Link and opening times" quizTitle={quiz.title} />

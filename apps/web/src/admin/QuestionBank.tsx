@@ -11,12 +11,12 @@ import { QuestionEditor } from './QuestionEditor.js'
 import { toBatchRow, toQuestionRow, type BatchRow, type QuestionRow } from './question-doc.js'
 import { draftFromRow, emptyDraft, type QuestionDraft } from './question-form.js'
 import { questionMessage } from './question-messages.js'
-import { QuizLoadError, QuizNotFound, useQuizRow } from './use-quiz-row.js'
+import { QuizLoadError, QuizLoading, QuizNotFound, useQuizRow } from './use-quiz-row.js'
 import { link } from '../router.js'
 
 /** Question bank page: bank-size panel, questions by category, import batches with Undo. */
 export function QuestionBank({ quizId }: { quizId: string }) {
-  const { quiz, retry } = useQuizRow(quizId)
+  const { quiz, retry, stalled } = useQuizRow(quizId)
   const [questions, setQuestions] = useState<QuestionRow[] | null>(null)
   const [batches, setBatches] = useState<BatchRow[]>([])
   const [editing, setEditing] = useState<QuestionDraft | null>(null)
@@ -52,7 +52,7 @@ export function QuestionBank({ quizId }: { quizId: string }) {
     return m
   }, [questions])
 
-  if (quiz === null) return <p>Loading…</p>
+  if (quiz === null) return <QuizLoading stalled={stalled} onRetry={retry} />
   if (quiz === 'missing') return <QuizNotFound />
   if (quiz === 'error') return <QuizLoadError onRetry={retry} />
   const { config } = quiz

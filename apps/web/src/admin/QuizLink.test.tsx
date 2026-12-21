@@ -12,7 +12,12 @@ vi.mock('./api.js', () => ({
 const qr = vi.hoisted(() => ({ toDataURL: vi.fn() }))
 vi.mock('qrcode', () => ({ default: qr }))
 
-type Doc = { exists(): boolean; data(): Record<string, unknown> | undefined }
+type Doc = {
+  id: string
+  metadata: { fromCache: boolean }
+  exists(): boolean
+  data(): Record<string, unknown> | undefined
+}
 type Snap = { docs: { id: string; data: () => Record<string, unknown> }[] }
 const state = vi.hoisted(() => ({
   listeners: {} as Record<string, (s: never) => void>,
@@ -20,8 +25,9 @@ const state = vi.hoisted(() => ({
 vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, ...p: string[]) => p.join('/'),
   collection: (_db: unknown, path: string) => path,
-  onSnapshot: (path: string, next: (s: never) => void) => {
-    state.listeners[path] = next
+  onSnapshot: (path: string, ...rest: unknown[]) => {
+    // (ref, next, error) for collections; (ref, { includeMetadataChanges }, next, error) for the quiz doc
+    state.listeners[path] = rest.find((r) => typeof r === 'function') as (s: never) => void
     return () => undefined
   },
 }))
@@ -31,6 +37,8 @@ const { QuizLink } = await import('./QuizLink.js')
 
 const ts = (ms: number) => ({ toMillis: () => ms })
 const quizDoc = (manual: Record<string, unknown> | null = null): Doc => ({
+  id: 'quiz1',
+  metadata: { fromCache: false },
   exists: () => true,
   data: () => ({
     title: 'Audition',
@@ -87,8 +95,28 @@ describe('link and QR code', () => {
 
   it('says so when the quiz does not exist', async () => {
     render(<QuizLink quizId="quiz1" />)
-    await push('quizzes/quiz1', { exists: () => false, data: () => undefined })
+    await push('quizzes/quiz1', {
+      id: 'quiz1',
+      metadata: { fromCache: false },
+      exists: () => false,
+      data: () => undefined,
+    })
     expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+
+  it('a cached "does not exist" keeps loading; the server snapshot then shows the page (Review J-M5)', async () => {
+    render(<QuizLink quizId="quiz1" />)
+    await push('quizzes/quiz1', {
+      id: 'quiz1',
+      metadata: { fromCache: true },
+      exists: () => false,
+      data: () => undefined,
+    })
+    expect(screen.queryByText(/Quiz not found/)).toBeNull()
+    expect(screen.getByText('Loading…')).toBeTruthy()
+    await push('quizzes/quiz1', quizDoc())
+    await push('quizzes/quiz1/windows', { docs: [] })
+    await screen.findByRole('heading', { name: 'Link and opening times' })
   })
 })
 
