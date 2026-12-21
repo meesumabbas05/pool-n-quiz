@@ -29,10 +29,14 @@ export function useQuizRow(quizId: string): { quiz: QuizLoad; retry: () => void 
     const subscribe = (again: boolean) => {
       off = onSnapshot(
         doc(firestore, 'quizzes', quizId),
+        { includeMetadataChanges: true },
         (s) => {
           if (!live) return
           try {
-            setQuiz(s.exists() ? toQuizRow(s.id, s.data()!) : 'missing')
+            if (s.exists()) setQuiz(toQuizRow(s.id, s.data()))
+            // A cached "does not exist" (offline, nothing cached yet) is not an answer: keep loading
+            // until the server confirms it.
+            else if (!s.metadata.fromCache) setQuiz('missing')
           } catch {
             setQuiz('error')
           }

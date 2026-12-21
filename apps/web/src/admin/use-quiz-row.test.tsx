@@ -10,7 +10,7 @@ const sub = vi.hoisted(() => ({
 }))
 vi.mock('firebase/firestore', () => ({
   doc: () => 'ref',
-  onSnapshot: (_ref: unknown, next: Next, fail: Fail) => {
+  onSnapshot: (_ref: unknown, _opts: unknown, next: Next, fail: Fail) => {
     const off = vi.fn()
     sub.calls.push({ next, fail, off })
     return off
@@ -29,7 +29,8 @@ function Harness() {
   return <p>Loaded {quiz.config.title}</p>
 }
 
-const snap = (exists: boolean) => ({
+const snap = (exists: boolean, fromCache = false) => ({
+  metadata: { fromCache },
   exists: () => exists,
   id: 'q1',
   data: () => ({
@@ -52,6 +53,23 @@ describe('useQuizRow (Review J-H1, J-H1b)', () => {
   it('a document that does not exist shows "not found"', async () => {
     render(<Harness />)
     last().next(snap(false))
+    expect(await screen.findByText(/Quiz not found/)).toBeTruthy()
+  })
+
+  it('a cached "does not exist" snapshot keeps loading; the server snapshot then renders the form (J-H1c)', async () => {
+    render(<Harness />)
+    last().next(snap(false, true))
+    await vi.advanceTimersByTimeAsync(50)
+    expect(screen.queryByText(/Quiz not found/)).toBeNull()
+    expect(screen.getByText('Loading…')).toBeTruthy()
+    last().next(snap(true, false))
+    expect(await screen.findByText('Loaded Audition')).toBeTruthy()
+  })
+
+  it('a server-confirmed missing document is "not found"', async () => {
+    render(<Harness />)
+    last().next(snap(false, true))
+    last().next(snap(false, false))
     expect(await screen.findByText(/Quiz not found/)).toBeTruthy()
   })
 
