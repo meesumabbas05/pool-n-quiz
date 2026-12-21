@@ -177,6 +177,7 @@
   background: #fff;
   border-radius: 18px;
   padding: 1.1rem 1.25rem;
+  padding-inline: min(1.25rem, 5vw);
   margin: 0 0 1rem;
   border: 1px solid #ecc97c66;
   box-shadow:
@@ -594,6 +595,7 @@
 .cq-sid {
   margin: 1rem 0;
   padding: 0.75rem 1rem;
+  padding-inline: min(1rem, 4vw);
   background: var(--gold-100);
   border-radius: 12px;
   text-align: center;
@@ -609,8 +611,8 @@
   display: block;
   margin: 0.25rem 0;
   font-family: var(--font-ui);
-  font-size: clamp(1.25rem, 8.5vw, 2rem);
-  font-size: clamp(1.25rem, 11cqi, 2rem);
+  font-size: min(2rem, max(8.5vw, min(1.25rem, 18vw)));
+  font-size: min(2rem, max(11cqi, min(1.25rem, 20cqi)));
   letter-spacing: 0.05em;
   white-space: normal;
   overflow-wrap: normal;
@@ -620,8 +622,8 @@
 }
 /* beats the Latin-on-Urdu-page scaling rule above, which would otherwise shrink the ID */
 .cq[lang='ur'] .cq-sid-code[lang='en'] {
-  font-size: clamp(1.25rem, 8.5vw, 2rem);
-  font-size: clamp(1.25rem, 11cqi, 2rem);
+  font-size: min(2rem, max(8.5vw, min(1.25rem, 18vw)));
+  font-size: min(2rem, max(11cqi, min(1.25rem, 20cqi)));
 }
 .cq-sid-part {
   white-space: nowrap;
