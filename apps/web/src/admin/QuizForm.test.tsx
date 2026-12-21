@@ -141,6 +141,19 @@ describe('QuizForm locked quizzes', () => {
     expect(container.querySelectorAll('.lock-note').length).toBe(1) // the slug never changes
   })
 
+  it('lock reasons are announced with their field (Review J-M3)', () => {
+    render(<QuizForm mode="edit" initial={filled()} locked={true} onSave={vi.fn()} />)
+    const slug = screen.getByLabelText('Link name (slug)')
+    const noteId = slug.getAttribute('aria-describedby')!
+    expect(document.getElementById(noteId)?.textContent).toMatch(/never changes/)
+    const duration = screen.getByLabelText('Duration (minutes)')
+    const d = document.getElementById(duration.getAttribute('aria-describedby')!)
+    expect(d?.textContent).toMatch(/Locked: attempts have started/)
+    // the note is inside the field's label row, not a separate absolutely placed element
+    expect(duration.closest('label')?.querySelector('.lock-note')).toBeTruthy()
+    expect(document.querySelector('.lock-note')?.closest('label')).toBeTruthy()
+  })
+
   it('title and category inputs follow the script of their text (A8)', () => {
     render(<QuizForm mode="edit" initial={filled()} locked={false} onSave={vi.fn()} />)
     expect(screen.getByLabelText('Title').getAttribute('dir')).toBe('auto')

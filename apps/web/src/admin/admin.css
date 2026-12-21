@@ -774,13 +774,26 @@
 .adm input[type='date']:focus-visible {
   border-color: var(--teal-500);
 }
-.adm .field.locked {
-  position: relative;
+.adm label > span.lbl-row:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
 }
-.adm .field.locked > .lock-note {
+.adm .lbl-row > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.adm .lbl-row > .lock-note {
+  flex: none;
+  margin-inline-start: auto;
+}
+.adm .sr-only {
   position: absolute;
-  inset-block-start: 0.1rem;
-  inset-inline-end: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .adm .lock-note {
   display: inline-flex;

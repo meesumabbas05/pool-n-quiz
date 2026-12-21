@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import type { ComponentChildren } from 'preact'
+import { cloneElement, type ComponentChildren, type VNode } from 'preact'
 import { LIMITS, type Lang, type QuizConfig } from '@quiz/shared'
 import { toApiError } from './api-error.js'
 import {
@@ -31,16 +31,16 @@ const LANGS: { id: Lang; label: string }[] = [
 const LOCKED = 'Locked: attempts have started'
 
 /** Small lock icon and reason next to a label whose field cannot be edited (docs/ui-audit.md A9). */
-function LockNote({ why = LOCKED }: { why?: string }) {
+function LockNote({ why = LOCKED, id }: { why?: string; id?: string }) {
   return (
-    <small class="lock-note" title={why}>
+    <small class="lock-note" id={id} title={why}>
       <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
         <path
           fill="currentColor"
           d="M8 1a3.5 3.5 0 0 0-3.5 3.5V6H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-.5V4.5A3.5 3.5 0 0 0 8 1Zm-2 3.5a2 2 0 1 1 4 0V6H6V4.5Z"
         />
       </svg>{' '}
-      Locked
+      Locked<span class="sr-only">{why.replace(/^Locked/, '')}</span>
     </small>
   )
 }
@@ -53,6 +53,7 @@ function NumberInput(props: {
   readOnly?: boolean
   disabled?: boolean
   step?: string
+  'aria-describedby'?: string
 }) {
   const [text, setText] = useState(Number.isNaN(props.value) ? '' : String(props.value))
   // Re-sync when the parent changes the value to something the text no longer represents.
@@ -63,6 +64,7 @@ function NumberInput(props: {
     <input
       type="number"
       aria-label={props.label}
+      aria-describedby={props['aria-describedby']}
       step={props.step ?? 'any'}
       value={Number.isNaN(props.value) && text.trim() === '' ? '' : shown}
       readOnly={props.readOnly}
@@ -141,15 +143,29 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
     input: ComponentChildren,
     errorField?: string,
     lockedField?: string | false,
-  ) => (
-    <div class={lockedField ? 'field locked' : 'field'}>
-      {lockedField && <LockNote why={lockedField} />}
-      <label>
-        <span>{label}</span> {input}
-      </label>
-      {errorField && errs(errorField)}
-    </div>
-  )
+    describedBy?: string,
+  ) => {
+    // The lock reason is read with the field: aria-describedby points at the note (or at an
+    // existing explanation such as the slug note), and the note sits inside the label row.
+    const lockId = `lock-${label.replace(/\W+/g, '-').toLowerCase()}`
+    const shown = lockedField
+      ? cloneElement(input as VNode<Record<string, unknown>>, {
+          'aria-describedby': describedBy ?? lockId,
+        })
+      : input
+    return (
+      <div class={lockedField ? 'field locked' : 'field'}>
+        <label>
+          <span class="lbl-row">
+            <span>{label}</span>
+            {lockedField && <LockNote why={lockedField} id={describedBy ? undefined : lockId} />}
+          </span>{' '}
+          {shown}
+        </label>
+        {errorField && errs(errorField)}
+      </div>
+    )
+  }
 
   return (
     <form onSubmit={submit} noValidate>
@@ -175,15 +191,19 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
         {field(
           'Link name (slug)',
           <input
+            aria-label="Link name (slug)"
             value={config.slug}
             readOnly={mode === 'edit'}
             onInput={(e) => patch({ slug: e.currentTarget.value })}
           />,
           'slug',
           mode === 'edit' && 'Locked: the link never changes',
+          'slug-note',
         )}
         {mode === 'edit' ? (
-          <p class="note">The quiz link never changes after creation.</p>
+          <p class="note" id="slug-note">
+            The quiz link never changes after creation.
+          </p>
         ) : (
           <p class="note">The quiz will be available at /q/{config.slug || 'your-link-name'}.</p>
         )}
@@ -333,6 +353,7 @@ export function QuizForm({ mode, initial, locked, onSave }: Props) {
         {field(
           'Default country code',
           <input
+            aria-label="Default country code"
             value={config.rules.defaultCountryCode}
             readOnly={frozen}
             onInput={(e) =>
