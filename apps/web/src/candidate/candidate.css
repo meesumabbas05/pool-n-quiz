@@ -597,7 +597,7 @@
   background: var(--gold-100);
   border-radius: 12px;
   text-align: center;
-  /* the ID's size follows the card's width, not the text size, so 200 % zoom cannot push it out */
+  /* the ID's size follows the card's width (clamped so it never shrinks below 1.25rem); at large text it wraps at the hyphen */
   container-type: inline-size;
 }
 .cq-sid .lbl {
@@ -609,14 +609,22 @@
   display: block;
   margin: 0.25rem 0;
   font-family: var(--font-ui);
-  font-size: min(2rem, 8.5vw);
-  font-size: min(2rem, 11.5cqi);
+  font-size: clamp(1.25rem, 8.5vw, 2rem);
+  font-size: clamp(1.25rem, 11cqi, 2rem);
   letter-spacing: 0.05em;
-  white-space: nowrap;
+  white-space: normal;
   overflow-wrap: normal;
   color: var(--teal-900);
   user-select: all;
   -webkit-user-select: all;
+}
+/* beats the Latin-on-Urdu-page scaling rule above, which would otherwise shrink the ID */
+.cq[lang='ur'] .cq-sid-code[lang='en'] {
+  font-size: clamp(1.25rem, 8.5vw, 2rem);
+  font-size: clamp(1.25rem, 11cqi, 2rem);
+}
+.cq-sid-part {
+  white-space: nowrap;
 }
 .cq-sid .hint {
   display: block;

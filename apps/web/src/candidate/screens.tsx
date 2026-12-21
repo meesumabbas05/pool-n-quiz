@@ -493,8 +493,13 @@ export function DoneScreen({ flow, s, lang }: { flow: Flow; s: FlowState; lang: 
             {t(lang, 'done.submissionId')}
           </span>
           {/* an ID is Latin letters and digits whatever the page language: always left to right */}
-          <strong class="cq-sid-code" dir="ltr" lang="en">
-            {s.submissionId}
+          {/* two nowrap halves: the code can only break after the hyphen; the label reads it as one code */}
+          <strong class="cq-sid-code" dir="ltr" lang="en" role="img" aria-label={s.submissionId}>
+            {s.submissionId.split(/(?<=-)/).map((part, i) => (
+              <span class="cq-sid-part" key={i}>
+                {part}
+              </span>
+            ))}
           </strong>
           <span class="hint">{t(lang, 'done.keepId')}</span>
         </div>
