@@ -1,7 +1,7 @@
 // Screenshots every candidate and admin screen against the LOCAL emulators + vite (port 5173) only.
 // Usage: node shots.mjs <seed.json> <outdir> [baseUrl] [cand|admin]
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -117,6 +117,9 @@ async function session(width, fn, { height = 900, mobile = width < 768 } = {}) {
   } finally {
     ws.close()
     proc.kill()
+    // each run uses a throwaway Chrome profile (~50 MB); remove it once Chrome has exited
+    await new Promise((r) => (proc.exitCode !== null ? r() : proc.once('exit', r)))
+    rmSync(dir, { recursive: true, force: true })
   }
 }
 

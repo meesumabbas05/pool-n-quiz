@@ -124,3 +124,11 @@ Format: stage · file:line · issue · reviewer suggestion
 - **R-I-L2 Stale admin tab clears the age limit.** A quiz settings tab opened before the Stage I deploy saves without `ageLimit`, which is stored as "no limit". Reload admin tabs after deploying.
 - **R-I-L3 Extra validation message.** A non-number minimum age with no "measured on" date also shows "date required". Harmless.
 - **R-I-L4 Wording check.** The Roman Urdu month names and the Urdu "Submission ID" label were written by the builder; a native speaker should read them with the other Urdu strings.
+
+## Stage J (UI polish and long data)
+
+- **R-J-L1 Results empty state.** "No results match these filters." also shows when the quiz has no attempts at all, and an empty table header still renders under it (`ResultsPage.tsx`). It could say "No attempts yet" and hide the header.
+- **R-J-L2 Quiz title in the browser tab.** Admin pages now show the quiz title as a subtitle under the page name, so it is no longer a heading. Putting "Results · <quiz title>" in the browser tab title would help people with several tabs open and screen-reader users.
+- **R-J-L3 Very wide results table.** With every column shown and extreme data, the results table at 1280 px still scrolls sideways inside its own box. Flags, Redo and the disqualify reason sit past the right edge, under the sticky Actions column, until you scroll. Everything is reachable; fitting it fully would mean hiding or merging columns.
+- **R-J-L4 One-frame flash when switching quizzes.** On an in-app switch between two quizzes' pages, the previous quiz shows for one frame before the loading state. Harmless, since nothing can be clicked in that frame.
+- **R-J-L5 Categories lock note.** The "Locked" note on the categories group isn't linked to each category input for screen readers (other locked fields are).
