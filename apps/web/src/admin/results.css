@@ -210,7 +210,7 @@
   max-width: 100%;
 }
 .wide table.results {
-  min-width: 84rem;
+  min-width: 76rem;
 }
 .wide table.results th,
 .wide table.results td {
@@ -295,4 +295,47 @@
 }
 .wide .tbl-wrap table:not(.results) td[dir] {
   min-width: 12rem;
+}
+
+/* Compact columns so little scrolls at 1280: headers may wrap, tighter cell padding. */
+.wide table.results th {
+  vertical-align: bottom;
+  line-height: 1.25;
+}
+.wide table.results th,
+.wide table.results td {
+  padding-inline: 0.4rem;
+}
+.wide table.results td.nm {
+  min-width: 10rem;
+}
+.wide table.results td.nm > *,
+.wide table.results td.reason > * {
+  max-width: 12rem;
+}
+.wide table.results td.win > *,
+.wide table.results td.flags > * {
+  max-width: 8rem;
+}
+.wide table.results th.ph,
+.wide table.results th.num {
+  white-space: nowrap;
+}
+.wide table.results th.num:nth-child(12),
+.wide table.results th.num:nth-child(13) {
+  white-space: normal;
+  min-width: 5.5rem;
+}
+.wide table.results td.nm {
+  min-width: 9rem;
+}
+.wide table.results td.nm > *,
+.wide table.results td.reason > * {
+  max-width: 10rem;
+}
+.wide table.results td.win {
+  min-width: 6rem;
+}
+.wide table.results td.win > * {
+  max-width: 6rem;
 }

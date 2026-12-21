@@ -823,7 +823,7 @@ export function ResultsPage({ quizId }: { quizId: string }) {
             records={data.records}
           />
           {paged.pages > 1 && (
-            <p>
+            <p class="actions">
               <button
                 type="button"
                 disabled={paged.page === 0}

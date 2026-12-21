@@ -237,7 +237,7 @@ function OpenState(props: {
           {fieldError}
         </p>
       )}
-      <p>
+      <p class="actions">
         <button type="button" class="primary" disabled={busy} onClick={() => act('open')}>
           Open now
         </button>{' '}
@@ -390,7 +390,7 @@ function Windows({ quizId, windows }: { quizId: string; windows: WindowRow[] }) 
           {show('window.endAt')}
           {show('window')}
           {show('window.id')}
-          <p>
+          <p class="actions">
             <button type="submit" disabled={saving}>
               Save window
             </button>{' '}

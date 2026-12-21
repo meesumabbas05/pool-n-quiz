@@ -50,7 +50,7 @@ export function ConfirmDialog(props: {
             {state.error}
           </p>
         )}
-        <p>
+        <p class="actions">
           <button type="submit" class={destructive ? 'danger solid' : 'primary'} disabled={busy}>
             {busy ? 'Working…' : view.confirmLabel}
           </button>{' '}

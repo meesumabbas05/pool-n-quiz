@@ -132,7 +132,7 @@ export function QuestionEditor({ initial, languages, categories, onSave, onCance
           ))}
         </fieldset>
       ))}
-      <p>
+      <p class="actions">
         <button
           type="button"
           disabled={n >= QUESTION_LIMITS.maxOptions}
@@ -179,7 +179,7 @@ export function QuestionEditor({ initial, languages, categories, onSave, onCance
         />{' '}
         Active
       </label>
-      <p>
+      <p class="actions">
         <button type="submit" disabled={saving}>
           {saving ? 'Saving…' : 'Save question'}
         </button>{' '}

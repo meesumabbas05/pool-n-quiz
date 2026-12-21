@@ -754,6 +754,7 @@
   min-width: 28rem;
 }
 .adm table.bank td.cat {
+  min-width: 9rem;
   max-width: 16rem;
 }
 
@@ -808,18 +809,12 @@
 }
 
 /* Action groups (A10): one gold primary, outlined rest, one height, 8px gaps. */
-.adm .actions,
-.adm p:has(> button + button),
-.adm p:has(> button + a.btn) {
+.adm .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
 }
-.adm p:has(> button) > button,
 .adm .actions > button {
   min-height: 40px;
-}
-.adm table.bank td.cat {
-  min-width: 9rem;
 }
