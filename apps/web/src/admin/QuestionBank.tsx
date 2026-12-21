@@ -1,7 +1,7 @@
 import { PageHeading } from './PageHeading.js'
 import { textAttrs } from '../script.js'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { collection, doc, getDoc, onSnapshot } from 'firebase/firestore'
+import { collection, onSnapshot } from 'firebase/firestore'
 import type { Lang } from '@quiz/shared'
 import { saveQuestion, setQuestionActive, undoImportBatch } from './api.js'
 import { toApiError } from './api-error.js'
@@ -11,12 +11,12 @@ import { QuestionEditor } from './QuestionEditor.js'
 import { toBatchRow, toQuestionRow, type BatchRow, type QuestionRow } from './question-doc.js'
 import { draftFromRow, emptyDraft, type QuestionDraft } from './question-form.js'
 import { questionMessage } from './question-messages.js'
-import { toQuizRow, type QuizRow } from './quiz-doc.js'
+import { QuizLoadError, QuizNotFound, useQuizRow } from './use-quiz-row.js'
 import { link } from '../router.js'
 
 /** Question bank page: bank-size panel, questions by category, import batches with Undo. */
 export function QuestionBank({ quizId }: { quizId: string }) {
-  const [quiz, setQuiz] = useState<QuizRow | 'missing' | null>(null)
+  const { quiz, retry } = useQuizRow(quizId)
   const [questions, setQuestions] = useState<QuestionRow[] | null>(null)
   const [batches, setBatches] = useState<BatchRow[]>([])
   const [editing, setEditing] = useState<QuestionDraft | null>(null)
@@ -24,10 +24,6 @@ export function QuestionBank({ quizId }: { quizId: string }) {
   const [notice, setNotice] = useState<string | null>(null)
 
   useEffect(() => {
-    let live = true
-    getDoc(doc(firestore, 'quizzes', quizId))
-      .then((s) => live && setQuiz(s.exists() ? toQuizRow(s.id, s.data()) : 'missing'))
-      .catch(() => live && setQuiz('missing'))
     const base = `quizzes/${quizId}`
     const offQ = onSnapshot(
       collection(firestore, `${base}/questions`),
@@ -45,7 +41,6 @@ export function QuestionBank({ quizId }: { quizId: string }) {
       () => setBatches([]),
     )
     return () => {
-      live = false
       offQ()
       offB()
     }
@@ -58,13 +53,8 @@ export function QuestionBank({ quizId }: { quizId: string }) {
   }, [questions])
 
   if (quiz === null) return <p>Loading…</p>
-  if (quiz === 'missing') {
-    return (
-      <p role="alert" class="error">
-        Quiz not found, or it belongs to someone else.
-      </p>
-    )
-  }
+  if (quiz === 'missing') return <QuizNotFound />
+  if (quiz === 'error') return <QuizLoadError onRetry={retry} />
   const { config } = quiz
   const languages: Lang[] = config.languages
   const firstLang = languages[0]!

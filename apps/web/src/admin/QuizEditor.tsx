@@ -1,8 +1,5 @@
-import { useEffect, useState } from 'preact/hooks'
-import { doc, getDoc } from 'firebase/firestore'
 import { createQuiz, updateQuiz } from './api.js'
-import { firestore } from './firebase.js'
-import { toQuizRow, type QuizRow } from './quiz-doc.js'
+import { QuizLoadError, QuizNotFound, useQuizRow } from './use-quiz-row.js'
 import { defaultConfig } from './quiz-form.js'
 import { QuizForm } from './QuizForm.js'
 import { QuizAdminsCard } from './QuizAdmins.js'
@@ -31,17 +28,7 @@ export function NewQuiz() {
 }
 
 export function EditQuiz({ quizId, uid }: { quizId: string; uid: string }) {
-  const [row, setRow] = useState<QuizRow | 'missing' | null>(null)
-
-  useEffect(() => {
-    let live = true
-    getDoc(doc(firestore, 'quizzes', quizId))
-      .then((s) => live && setRow(s.exists() ? toQuizRow(s.id, s.data()) : 'missing'))
-      .catch(() => live && setRow('missing'))
-    return () => {
-      live = false
-    }
-  }, [quizId])
+  const { quiz: row, retry } = useQuizRow(quizId)
 
   return (
     <section>
@@ -49,9 +36,9 @@ export function EditQuiz({ quizId, uid }: { quizId: string; uid: string }) {
       {row === null ? (
         <p>Loading…</p>
       ) : row === 'missing' ? (
-        <p role="alert" class="error">
-          Quiz not found, or it belongs to someone else.
-        </p>
+        <QuizNotFound />
+      ) : row === 'error' ? (
+        <QuizLoadError onRetry={retry} />
       ) : (
         <QuizForm
           key={row.id}
@@ -61,7 +48,9 @@ export function EditQuiz({ quizId, uid }: { quizId: string; uid: string }) {
           onSave={(config) => updateQuiz(row.id, config).then(() => undefined)}
         />
       )}
-      {row !== null && row !== 'missing' && <QuizAdminsCard quizId={row.id} uid={uid} />}
+      {row !== null && row !== 'missing' && row !== 'error' && (
+        <QuizAdminsCard quizId={row.id} uid={uid} />
+      )}
       <p>
         <a href="/admin" onClick={link}>
           Back to quizzes

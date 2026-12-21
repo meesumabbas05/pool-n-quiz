@@ -1,6 +1,6 @@
 import { textAttrs } from '../script.js'
-import { useEffect, useMemo, useState } from 'preact/hooks'
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore'
+import { useMemo, useState } from 'preact/hooks'
+import { collection, getDocs } from 'firebase/firestore'
 import {
   autoMapColumns,
   buildImport,
@@ -37,7 +37,8 @@ import {
 import { questionMessage } from './question-messages.js'
 import { readTable, FileReadError, type Table } from './read-table.js'
 import { newCategoryId } from './quiz-form.js'
-import { toQuizRow, type QuizRow } from './quiz-doc.js'
+import { type QuizRow } from './quiz-doc.js'
+import { QuizLoadError, QuizNotFound, useQuizRow } from './use-quiz-row.js'
 import { link } from '../router.js'
 
 type How = 'exact' | 'synonym' | 'manual'
@@ -48,24 +49,10 @@ const STEP_NAMES = ['Upload', 'Match columns', 'Match values', 'Preview', 'Valid
 
 /** Loads the quiz, then shows the wizard. */
 export function ImportPage({ quizId }: { quizId: string }) {
-  const [quiz, setQuiz] = useState<QuizRow | 'missing' | null>(null)
-  useEffect(() => {
-    let live = true
-    getDoc(doc(firestore, 'quizzes', quizId))
-      .then((s) => live && setQuiz(s.exists() ? toQuizRow(s.id, s.data()) : 'missing'))
-      .catch(() => live && setQuiz('missing'))
-    return () => {
-      live = false
-    }
-  }, [quizId])
+  const { quiz, retry } = useQuizRow(quizId)
   if (quiz === null) return <p>Loading…</p>
-  if (quiz === 'missing') {
-    return (
-      <p role="alert" class="error">
-        Quiz not found, or it belongs to someone else.
-      </p>
-    )
-  }
+  if (quiz === 'missing') return <QuizNotFound />
+  if (quiz === 'error') return <QuizLoadError onRetry={retry} />
   return (
     <ImportWizard
       quiz={quiz}
