@@ -610,8 +610,9 @@
   margin: 0.25rem 0;
   font-family: var(--font-ui);
   font-size: min(2rem, 8.5vw);
-  font-size: min(2rem, 13cqi);
+  font-size: min(2rem, 11.5cqi);
   letter-spacing: 0.05em;
+  white-space: nowrap;
   overflow-wrap: normal;
   color: var(--teal-900);
   user-select: all;
