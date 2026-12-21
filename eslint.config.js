@@ -18,12 +18,17 @@ export default tseslint.config(
   prettier,
   {
     // load/: Node script (seed.mjs) and k6 script (runs in k6's own runtime, not Node)
-    files: ['load/**/*.{js,mjs}'],
+    files: ['load/**/*.{js,mjs}', 'scripts/**/*.mjs'],
     languageOptions: {
       globals: {
         process: 'readonly',
         console: 'readonly',
         fetch: 'readonly',
+        Buffer: 'readonly',
+        setTimeout: 'readonly',
+        WebSocket: 'readonly',
+        document: 'readonly',
+        getComputedStyle: 'readonly',
         URL: 'readonly',
         __ENV: 'readonly',
         __VU: 'readonly',

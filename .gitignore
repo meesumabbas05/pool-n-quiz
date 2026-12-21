@@ -16,3 +16,4 @@ functions/.env.*
 
 acceptance/node_modules/
 acceptance/*-debug.log
+scripts/ui-check/out/
